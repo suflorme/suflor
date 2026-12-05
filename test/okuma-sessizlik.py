@@ -12,7 +12,7 @@ ad = {"WH_SR", "WH_KARE", "WH_SESSIZ_MS", "WH_SESSIZ_OKUMA_MS", "WH_ON_MS", "WH_
 sec = [n for n in a.body if (isinstance(n, ast.FunctionDef) and n.name in ad) or (isinstance(n, ast.ClassDef) and n.name in ad) or (isinstance(n, ast.Assign) and any(
     (getattr(x, "id", None) in ad) or (isinstance(x, ast.Tuple) and any(getattr(e, "id", None) in ad for e in x.elts)) for x in n.targets))]
 OKUMA = [False]
-ns = {"collections": collections, "time": time, "audioop": None, "STATE": {"whisper": {"kanallar": {}, "kanal_son_parca": {}, "parca": {}, "kuyruk": 0}}, "WH_Q": queue.Queue(), "okuma_suruyor": lambda: OKUMA[0]}
+ns = {"collections": collections, "time": time, "audioop": None, "STATE": {"whisper": {"kanallar": {}, "kanal_son_parca": {}, "parca": {}, "kuyruk": 0}}, "WH_Q": queue.Queue(), "okuma_suruyor": lambda: OKUMA[0], "yt_kuyruga": lambda is_: False}  # ses düzeyinde yankı tanıma (v0.226) bu testin konusu değil: parça doğrudan kuyruğa
 exec(compile(ast.Module(sec, []), "whisper-hat.py", "exec"), ns)
 def kapanis(kanal, okuma, konusma_sn=1.0):  # → konuşma bitişinden parçanın kuyruğa girdiği ana kadar sn (yok: None)
     OKUMA[0] = okuma; ns["WH_Q"].queue.clear(); k = ns["Kanal"](kanal); t = 1000.0; kare = lambda g: struct.pack("<h", g) * 320

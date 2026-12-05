@@ -652,7 +652,7 @@ header #ay{display:none}  /* Ayarlar kenar çubuğunda; #ay görünmez ama tıkl
 #bnPanel .tzeylem{margin-top:var(--bo-16)}
 #bnPanel .armetin hr{border:0;border-top:1px solid var(--b-cizgi);margin:var(--bo-16) 0}
 
-#bgn .ksbag{display:block;margin:2px 0 6px;padding:6px 2px;background:none;border:0;color:var(--b-m2);font:inherit;font-size:var(--yz-3);cursor:pointer;text-align:left}#bgn .ksbag:hover,#bgn .ksbag:focus-visible{color:var(--b-murekkep)}
+#bgn .ksbag{display:block;margin:var(--bo-4) 0 var(--bo-8);padding:var(--bo-8) 0;background:none;border:0;color:var(--b-m2);font:inherit;font-size:var(--yz-13);cursor:pointer;text-align:left}#bgn .ksbag:hover,#bgn .ksbag:focus-visible{color:var(--b-murekkep)}
 
 /* "İş olarak ekle" penceresi (#aid, 13 Kasım): Eylem menüsü penceresinin (#emd) kuralları */
 #aid .b{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--bo-8);height:var(--d-yuk);padding:0 var(--bo-16);border:1px solid var(--b-cizgi2);border-radius:var(--r-8);background:transparent;color:var(--b-murekkep);font:500 var(--yz-13)/1 var(--f-govde);white-space:nowrap;cursor:pointer;text-decoration:none}

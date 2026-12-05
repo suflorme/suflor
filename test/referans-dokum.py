@@ -123,7 +123,7 @@ ok("teams (WebVTT, kaynak tahmini, +3 dk): kaydırma ±2 sn", rc == 0 and isinst
 tr = [json.loads(l) for l in open(os.path.join(canli, "referans-kiyas.jsonl"))]
 ok("eğilim: 3 farklı (kök, kaynak) = 3 satır", len(tr) == 3 and len({(x["kok"], x["kaynak"]) for x in tr}) == 3, [(x["kok"], x["kaynak"]) for x in tr])
 # toplantı verilmeyince en yenisi (mtime)
-os.utime(os.path.join(canli, KOK + ".jsonl"), (base, base + 5)); 
+_s = datetime.datetime.now().timestamp(); os.utime(os.path.join(canli, KOK2 + ".jsonl"), (_s - 3600, _s - 3600)); os.utime(os.path.join(canli, KOK + ".jsonl"), (_s, _s))  # göreli: sabit tarih (base) 19 Kasım 23:50Z geçince KOK2 daha yeni kalıyordu
 env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=os.path.join(T, "yok.json"))
 p = subprocess.run([sys.executable, "-B", os.path.join(KOD, "toplanti-claude.py"), "--dir", canli, "--relay", "http://127.0.0.1:1", "referans-dokum", "--dosya", f_cm], capture_output=True, text=True, env=env, cwd=T, timeout=300)
 ok("--toplanti yok: en yeni toplantı seçilir", p.returncode == 0 and KOK in p.stdout.splitlines()[0], p.stdout[:200] + p.stderr[-200:])

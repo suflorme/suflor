@@ -17,7 +17,7 @@ TEST = os.path.join(KOD, "test"); YEDEK = os.path.join(os.path.dirname(KOD), "_y
 KATMAN_J = os.path.join(TEST, "katman.json"); KIRIK_J = os.path.join(TEST, "bilinen-kirik.json"); SON_J = os.path.join(KOD, "testler", "kos-son.json")
 REHBER = os.path.join(KOD, "testler", "TEST-REHBERI.md")
 SINIR = {"A": 90, "B": 240, "C": 600}
-DISLA = {"bosport.py", "katman.json", "kos.py"}  # yardımcılar, test değil
+DISLA = {"bosport.py", "katman.json", "kos.py", "sahte-tazi.py"}  # yardımcılar, test değil (sahte-tazi: Tazı istemci testlerinin sahte hizmeti, argümansız "islem_yok" döner)
 
 def yukle(p, vars_=None):
     try: return json.load(open(p, encoding="utf-8"))
