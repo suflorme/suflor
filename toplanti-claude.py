@@ -2898,8 +2898,11 @@ def rapor_cmd():
     except Exception as e: v, sf = {"olcu": {}, "rol": "?"}, {}
     satir = [r for r in rs if "text" in r]; kaynak = {}
     for r in satir: kaynak[r.get("src") or r.get("source") or "?"] = kaynak.get(r.get("src") or r.get("source") or "?", 0) + 1
-    zam = [zaman(r["at"]) for r in rs if r.get("at")]
+    # süre yalnız döküm satırlarından (aktarıcının toplantı paketiyle aynı): not ve kanıt satırlarının "at"ı istemciden gelir, doğrulanmaz —
+    # 3 Aralık beta raporu 33 dk'lık toplantıyı 678 dk gösterdi (#113). 24 saati aşan süre güvenilmez sayılır, rapora "?" girer.
+    zam = [zaman(r["at"]) for r in satir if r.get("at")]
     t0, t1 = (min(zam).astimezone(), max(zam).astimezone()) if zam else (None, None)
+    sure_dk = round((t1 - t0).total_seconds() / 60) if t0 and (t1 - t0).total_seconds() <= 86400 else None
     g = []
     try:
         for l in open(GUNLUK, encoding="utf-8", errors="replace"):
@@ -2922,7 +2925,7 @@ def rapor_cmd():
            f"- Claude modeli (ayar): {AYAR.get('claude_model') or 'varsayılan'} · platform {x.get('platform') or '?'} · rol {v.get('rol') or ag.get('rol') or '?'} · dil {ag.get('dil') or '?'}",
            f"- Whisper: {wv.get('durum', '?')} · ses modeli {wv.get('ses_model', '?')} · yankı {wv.get('yanki', 0)}", "",
            "## Toplantı (sayılar)",
-           f"- Süre ~{round((t1 - t0).total_seconds() / 60) if t0 else '?'} dk · satır {len(satir)} (kaynak: " + ", ".join(f"{k} {n}" for k, n in kaynak.items()) + f") · not {sum(1 for r in rs if 'note' in r)} · kanıt {sum(1 for r in rs if 'kanit' in r)}",
+           f"- Süre ~{sure_dk if sure_dk is not None else '?'} dk · satır {len(satir)} (kaynak: " + ", ".join(f"{k} {n}" for k, n in kaynak.items()) + f") · not {sum(1 for r in rs if 'note' in r)} · kanıt {sum(1 for r in rs if 'kanit' in r)}",
            f"- Kartlar: {sf.get('kart', '?')} ({sf.get('saatte', '?')}/saat; " + ", ".join(f"{k} {n}" for k, n in (sf.get("tur") or {}).items()) + f") · isabet ✓/(✓+✕) {sf.get('isabet')} · SORU→CEVAP ortanca {sf.get('cevap_ortanca_sn')} sn",
            f"- Toplantı çıktısı: gündem {v['olcu'].get('gundem', '?')} · " + " · ".join(f"{a} {round(b[0])}" for a, b in (v.get("boyut") or {}).items()), "", "## Ölçüm (`olcum`)", "```", ort(_calistir(olcum, dosya=md)), "```", "",
            "## Gözlemler (Claude ve kullanıcı)", A.notlar.strip() or "(yok)", "",
@@ -2943,7 +2946,7 @@ def rapor_cmd():
         "## Gözlemler (süzülmüş)", gozlem_gh, "", f"## Aktarıcı günlüğü (süzülmüş; {len(g_gh)} satır)", "```", *(g_gh or ["(yok)"]), "```"]) + "\n"
     # beta teşhis (S141: beta şartı, teshis.acik): toplantı sonu teknik paketi geliştiriciye (yalnız sayılar; ad, metin, not, gözlem yok)
     import hashlib  # toplantı kimliği aktarıcınınkiyle aynı (dosya adının özeti): Worker iki paketi aynı konuda birleştirir
-    paket = {"tur": "toplanti_sonu", "toplanti_kimlik": hashlib.sha1(os.path.basename(md).encode()).hexdigest()[:12], "kaynak": "claude", "toplanti": {"sure_dk": round((t1 - t0).total_seconds() / 60) if t0 else None, "satir": len(satir), "kaynak": kaynak,
+    paket = {"tur": "toplanti_sonu", "toplanti_kimlik": hashlib.sha1(os.path.basename(md).encode()).hexdigest()[:12], "kaynak": "claude", "toplanti": {"sure_dk": sure_dk, "satir": len(satir), "kaynak": kaynak,
              "not": sum(1 for r in rs if "note" in r), "kanit": sum(1 for r in rs if "kanit" in r), "rol": v.get("rol") or ag.get("rol"), "dil": ag.get("dil"),
              "platform": x.get("platform"), "whisper": wv.get("durum"), "ses_modeli": wv.get("ses_model"), "yanki": wv.get("yanki", 0)},
              "kartlar": {k: sf.get(k) for k in ("kart", "saatte", "tur", "isabet", "cevap_ortanca_sn")},

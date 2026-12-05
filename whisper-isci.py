@@ -160,6 +160,16 @@ def cozme_ayari(sn):
 # (ECAPA) MLX'te kalır. Sunucu yalnız 127.0.0.1'de; işçi öldürülse de bekçi kabuk sunucuyu kapatır.
 # Açılamazsa (CppHata.sinif): dosya_yok · calismiyor (ikili başlamadı) · macos_surum (ikili bu macOS için derlenmemiş) · coreml (kodlayıcı yüklenemedi) ·
 # sunucu_kapandi (başka nedenle çıktı) · zaman_asimi · isinma (sunucu açık, ilk çözüm başarısız) · diger. main() bunu MLX yedeğine çevirir; sınıf beta verisine gider.
+# Çözüm sayacı (5 Aralık, 2 Aralık toplantısı: dalgalarda kullanıcı kanalının işi ses sn başına 0,24 → 1,49 sn, karşı kanal hızlı kaldı).
+# İş başına Whisper çözüm çağrısı sayısı ve süresi: yavaşlık yeniden çözümden mi (dil, dil geçişi, karışık dil), tek çözümün kendisinden mi
+# (whisper.cpp'nin iç sıcaklık yedeği tek istekte kalır, süreye yansır), çözüm dışından mı (ses izi, kapı) — whisper-isler.jsonl'de ayrılır.
+SAYAC = {"n": 0, "ms": 0.0}
+def _sayac(f):
+    def g(*x, **k):
+        t = time.time()
+        try: return f(*x, **k)
+        finally: SAYAC["n"] += 1; SAYAC["ms"] += (time.time() - t) * 1000
+    return g
 CPP_HATA = ("dosya_yok", "calismiyor", "macos_surum", "coreml", "sunucu_kapandi", "zaman_asimi", "isinma", "diger")
 class CppHata(RuntimeError):
     def __init__(s, sinif, mesaj): RuntimeError.__init__(s, mesaj); s.sinif = sinif
@@ -214,6 +224,7 @@ class CppMotor:
         except Exception:
             try: s.p.kill()
             except Exception: pass
+    @_sayac
     def istek(s, a, language=None, initial_prompt=None):
         import io, wave, uuid, urllib.request, numpy as np
         b = io.BytesIO()
@@ -448,6 +459,7 @@ def main():
             out({"hata": "whisper.cpp açılamadı, MLX modeli diskte yok", "cpp": cpp, "mlx_yok": True}); return 1
         try:
             import mlx_whisper
+            @_sayac
             def coz(a, **k): return mlx_whisper.transcribe(a, path_or_hf_repo=MODEL, **k)
             coz(np.zeros(16000, np.float32), language="tr")  # ısınma: model belleğe
         except Exception as e:
@@ -474,7 +486,7 @@ def main():
         except ValueError: continue
         try:
             a = np.frombuffer(base64.b64decode(p["pcm"]), np.int16).astype(np.float32) / 32768
-            t = time.time(); dusen = 0
+            t = time.time(); dusen = 0; SAYAC.update(n=0, ms=0.0)
             cozme = cozme_ayari(len(a) / SR)
             if tok: istem, dusen = istem_kur(tok, p.get("istem") or "", p.get("onceki") or "")
             else: istem = " ".join(x for x in (p.get("istem") or "", p.get("onceki") or "") if x).strip() or None
@@ -577,7 +589,7 @@ def main():
                     t_k = time.time(); pf = np.frombuffer(base64.b64decode(p["kapi_profil"]), np.float16).astype(np.float32); pf = pf / (np.linalg.norm(pf) + 1e-9)
                     kapi = {"kapi": kapi_benzerlik(iz, a, pf, np), "kapi_ms": round((time.time() - t_k) * 1000), "atilan_harf": sum(len(re.findall(r"\w", x)) for x in atilan)}
                 except Exception as e: kapi = {"kapi_hata": f"{e.__class__.__name__}: {str(e)[:80]}"}
-            out({"id": p.get("id"), "text": metin, "sn": round(time.time() - t, 2), "dil": r.get("language"), "atlanan": atla, **({"komsu": True} if r.get("komsu") else {}), **({"atilan": [x[:80] for x in atilan[:3]]} if atilan else {}), **({"dil_gecis": gec_dil[1]} if gec_dil and metin else {}), **({"istem_dusen": dusen} if dusen else {}), **({"sayi_suphe": True} if sayi_suphe(metin) else {}), **({"istem_tok": len(tok.encode(" " + istem))} if tok and istem else {}), **({"ses": ses} if ses else {}), **({"lp": round(min([s.get("avg_logprob", 0) for s, _ in tut] or [0]), 3), "kp": round(min([s.get("kp", 1) for s, _ in tut] or [1]), 3)} if p.get("dil_kilit") and tut else {}), **km, **kapi})
+            out({"id": p.get("id"), "text": metin, "sn": round(time.time() - t, 2), "coz_n": SAYAC["n"], "coz_ms": round(SAYAC["ms"]), "dil": r.get("language"), "atlanan": atla, **({"komsu": True} if r.get("komsu") else {}), **({"atilan": [x[:80] for x in atilan[:3]]} if atilan else {}), **({"dil_gecis": gec_dil[1]} if gec_dil and metin else {}), **({"istem_dusen": dusen} if dusen else {}), **({"sayi_suphe": True} if sayi_suphe(metin) else {}), **({"istem_tok": len(tok.encode(" " + istem))} if tok and istem else {}), **({"ses": ses} if ses else {}), **({"lp": round(min([s.get("avg_logprob", 0) for s, _ in tut] or [0]), 3), "kp": round(min([s.get("kp", 1) for s, _ in tut] or [1]), 3)} if p.get("dil_kilit") and tut else {}), **km, **kapi})
         except Exception as e:
             out({"id": p.get("id"), "hata": f"{e.__class__.__name__}: {str(e)[:200]}"})
     return 0

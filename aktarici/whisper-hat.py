@@ -765,11 +765,12 @@ def _birlestir(is_):
 # İşçinin her işi (satır bırakmayanlar dahil: boş, uydurma, yankı, eski, hata) canli/whisper-isler.jsonl'e: kuyruk gecikmesinin
 # nereden geldiği satır kaydından görünmüyordu (9 Ekim). olcum.py toplanti özetler. Uzun beklemede günlüğe ayrıca bir satır.
 WH_UZUN_BEKLEME_SN = 8
-def is_kaydet(is_, sonuc, bit, q_n, isci_sn=None, acildi=False):
+def is_kaydet(is_, sonuc, bit, q_n, isci_sn=None, acildi=False, j=None):  # j: işçi yanıtı (coz_n/coz_ms çözüm sayacı, kapi_ms; 5 Aralık)
     al = is_.get("t_al") or bit
     r = {"t": round(bit, 2), "kanal": is_.get("kanal"), "sonuc": sonuc, "parca_sn": round(is_["t1"] - is_["t0"], 2), "q": q_n,
          "bekleme": round(al - is_["kuyruga"], 2), "is_sn": round(bit - al, 2), **({"isci_sn": isci_sn} if isci_sn is not None else {}),
-         **({"birlesik": is_["birlesik"]} if is_.get("birlesik") else {}), **({"acildi": True} if acildi else {})}
+         **({"birlesik": is_["birlesik"]} if is_.get("birlesik") else {}), **({"acildi": True} if acildi else {}),
+         **{k: (j or {})[k] for k in ("coz_n", "coz_ms", "kapi_ms") if (j or {}).get(k) is not None}}
     _ISCI["son_is"] = {"kanal": r["kanal"], "sonuc": sonuc, "sure": r["is_sn"], "bit": bit}
     try: _log("whisper-isler.jsonl", r)
     except Exception: pass
@@ -912,7 +913,7 @@ def _isci_dongu():
             is_["t_ses"] = time.time(); sonuc = whisper_yaz(is_, metin, j.get("ses"), {k: j[k] for k in ("kume", "iz", "bol", "sayi_suphe") if j.get(k)} or None) or "satir"
         if j.get("komsu"): is_["komsu"] = True
         if is_["kanal"] == "karsi" and k is not None: k.komsu = (is_["t1"], bytes(is_["pcm"][-int(KOMSU_ONC_SN * 32000):]), metin, is_["baslik"])  # sonraki kısa parçanın komşusu
-        is_kaydet(is_, sonuc, time.time(), q_n, isci_sn=j.get("sn"), acildi=acildi)
+        is_kaydet(is_, sonuc, time.time(), q_n, isci_sn=j.get("sn"), acildi=acildi, j=j)
         kapi_kaydet(is_, sonuc, metin, j)
         if KANALLAR.get(is_["kanal"]) is not None: KANALLAR[is_["kanal"]].sonuclar.append((time.time(), sonuc))  # otonom: kanal sözsüz ses mi (kanal_sozsuz)
         if AYAR.get("parca_kaydet"): parca_kaydet(is_, istek, j, sonuc)

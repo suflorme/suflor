@@ -91,6 +91,7 @@ ok("Konuş kancası WebSearch'ü artık denetliyor", 'if ad == "WebSearch": retu
 tc = oku("toplanti-claude.py"); i = tc.index("def rapor_cmd")
 rc = tc[i:tc.index("\ndef ", i + 10)]
 ok("rapor --github: GitHub'a süzülmüş gövde (teshis.sade), ham dosya değil", "_ts.sade(" in rc and '"--body-file", gfp' in rc and '"--body-file", fp' not in rc and "gb_gizli()" in rc)
+ok("rapor: süre yalnız döküm satırlarından, 24 sa üstü '?' (#113: 33 dk → 678 dk)", 'zam = [zaman(r["at"]) for r in satir if r.get("at")]' in rc and "<= 86400 else None" in rc and '"sure_dk": sure_dk' in rc)
 
 # --- 2) Web metin kapısı ---------------------------------------------------------------------------------------------------------------------------------------
 W = {"__name__": "web_kapi"}; exec(compile(oku("aktarici/web-kapi.py"), "web-kapi.py", "exec"), W)
