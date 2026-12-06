@@ -6,6 +6,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/web-arastirma.py      (kaldı → çıkış 1)
 import json, os, re, shutil, subprocess, sys, tempfile, threading, time, datetime, urllib.request, urllib.error, importlib.util
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = tempfile.mkdtemp(prefix="webar-"); HATA = []
 def ok(ad, k):
     print(("✓ " if k else "✗ ") + ad)
@@ -144,7 +145,7 @@ for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "ba
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(E, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(E, "pano"))
 # geçmiş toplantı: Orbitek geçiyor; döküm satırında kanarya (yalnız yerelde kalmalı)
 open(os.path.join(canli, "2026-10-30-1000-Gecmis-Toplanti.md"), "w", encoding="utf-8").write("# Gecmis Toplanti\n\n| 10:01 | Deniz T | Orbitek Yazılım sözleşmesi KANARYA-DOKUM-7731 üzerinden konuşuldu. | |\n")
-ayar_y = os.path.join(E, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": E, "proje": proje, "ortak": "/Users/Shared/Suflor", "claude": sahte, "konus_on_ac": False,
+ayar_y = os.path.join(E, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": E, "proje": proje, "ortak": ORTAK_YOL, "claude": sahte, "konus_on_ac": False,
                                                     "pocket_python": "/yok/python", "pocket_hf": "/yok", "konusma": False}, open(ayar_y, "w"))
 p = subprocess.Popen([sys.executable, "relay.py", "--dir", canli, "--port", str(PORT)], cwd=E, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=ayar_y, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_KULAKLIK="0"),
                      stdout=open(os.path.join(E, "r.log"), "w"), stderr=subprocess.STDOUT)

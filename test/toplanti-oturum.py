@@ -7,6 +7,7 @@
 # Gerekenler: swiftc, kurulu Brifing.app (ayar.json'daki uygulama klasöründe; paket iskeleti için).
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8793)
 T = os.path.realpath(tempfile.mkdtemp(prefix="topo-")); canli = os.path.join(T, "canli"); os.makedirs(canli); proje = os.path.join(T, "proje"); os.makedirs(proje)
 HATA = []
@@ -123,7 +124,7 @@ os.chmod(sahte, 0o755)
 kisilik_d = os.path.join(T, "kisilik.md")  # kurgu kişilik: toplantı oturumunun sohbet cevaplarına giren metin
 open(kisilik_d, "w", encoding="utf-8").write("---\nad: Atlas\nhitap: Atlas\nhitap_bicimi: sen\n---\n## Kişilik: Atlas\nSen diye hitap edersin, samimi ve sıcaksın. KİŞİLİK-İŞARETİ-ATLAS\nCiddi anda espri yapmazsın.\n")
 ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "kisilik": kisilik_d, "port": PORT, "uygulama": T, "proje": proje, "kod": os.path.join(T, "kod"),
-                                               "ortak": "/Users/Shared/Suflor", "claude": sahte, "konusma": False, "yerel_ses": False,
+                                               "ortak": ORTAK_YOL, "claude": sahte, "konusma": False, "yerel_ses": False,
                                                "toplanti_bilgi_kaynaklari": [{"sunucu": "claude.ai Deneme Metrik", "araclar": ["get_*", "list_*", "query_*", "compare_*"],
                                                                               "konu": "deneme satış ve kanal metrikleri", "ad": "Deneme Metrik"}]}, open(ay, "w"))
 json.dump({"tc": os.path.join(T, "toplanti-claude.py"), "canli": canli, "relay": f"http://127.0.0.1:{PORT}", "ayar": ay}, open(os.path.join(T, "bin", "ortam.json"), "w"))

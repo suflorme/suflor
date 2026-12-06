@@ -70,6 +70,7 @@ kontrol("saatte 3'ten fazla çökünce durdu ve bir saat beslenmez", G["durum"] 
 ns["_GL"]["dur"] = 0
 # d) anlık ilk yazı (S191): ara satırları taslak deposuna, jsonl'a değil; Whisper tüketir; altyazı önceliği; ayar kapalı; gizli
 import datetime, re
+from ortak_yol import ORTAK as ORTAK_YOL
 kaynak = open(os.path.join(KOD, "aktarici", "whisper-hat.py"), encoding="utf-8").read()
 parca = kaynak[kaynak.index("T_LOCK = threading.Lock(); TASLAK"):kaynak.index("# --- Yankı ayıklama")]
 DUR = []; OKUMA = [True]
@@ -135,7 +136,7 @@ A.pop("tstt_taslak"); ns2["taslak_tuket"]("karsi", time.time()); ns2["taslak_tst
 kontrol("metin tüketilenden kısaysa yeni söz sayılır", [x["text"] for x in gor()] == ["bir"])
 AYAR["golge_tstt"] = False; time.sleep(6)
 # c) gerçek işçi ve model (yoksa atla)
-PY, MD = "/Users/Shared/Suflor/tstt-venv/bin/python", "/Users/Shared/Suflor/tstt-model"
+PY, MD = os.path.join(ORTAK_YOL, "tstt-venv", "bin", "python"), os.path.join(ORTAK_YOL, "tstt-model")
 WAV = os.path.join(os.path.dirname(KOD), "_yedek", "test-araclari", "gercek-ses", "calisma", "easyturkish208.wav")
 if os.path.exists(PY) and os.path.isdir(MD) and os.path.exists(WAV):
     os.environ.pop("SUFLOR_GOLGE_SAHTE", None); os.remove(JS)

@@ -18,7 +18,7 @@ DESTEK = os.path.join(EV, "Library", "Application Support")
 # Burada olmayan klasör "tanınmayan" diye yalnız raporlanır, hiçbir zaman taşınmaz.
 ORTAK_BILINEN = {
     "whisper-modeller", "whisper-venv", "whisper-cpp", "cevir-modeller", "cevir-venv", "anlam-modeller", "ses-modeller",
-    "smart-turn-venv", "tstt-model", "tstt-venv", "python312", "tts-deneme", "geri-bildirim", "pocket-venv", "pocket-modeller",
+    "smart-turn-venv", "tstt-model", "tstt-venv", "python312", "tts-deneme", "geri-bildirim", "pocket-venv", "pocket-modeller", "agir-kilit",
 }
 YEDEK_RX = re.compile(r"^(?P<taban>.+)-v(?P<sur>\d+(?:\.\d+)+)\.(?P<uz>[A-Za-z0-9]+)$")
 GUN = 86400

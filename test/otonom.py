@@ -15,6 +15,7 @@ def ok(ad, k):
     if not k: HATA.append(ad)
 # 30 Ekim test toplantısı: kullanıcının mikrofonunda sözsüz sürekli ses söz sırasını hiç bırakmadı. Saf karar (soz_firsati) aktarıcısız sınanır.
 import ast as _ast
+from ortak_yol import ORTAK as ORTAK_YOL
 _ns = {}; _a = _ast.parse(open(os.path.join(KOD, "aktarici", "otonom.py"), encoding="utf-8").read())
 exec(compile(_ast.Module([n for n in _a.body if (isinstance(n, _ast.FunctionDef) and n.name == "soz_firsati") or (isinstance(n, _ast.Assign) and any(
     getattr(t, "id", "") == "OTONOM_YEDEK_SN" for t in getattr(n.targets[0], "elts", n.targets)))], []), "otonom.py", "exec"), _ns)
@@ -32,7 +33,7 @@ for arg, bek, ad in [((2.0, 2.0, 1, 1.5, False, 99), "sessiz", "herkes sessiz �
 try: _uyg = json.load(open(os.path.expanduser("~/Library/Application Support/Suflor/ayar.json"), encoding="utf-8")).get("uygulama")
 except (OSError, ValueError): _uyg = None
 kaynak = os.path.join(os.path.expanduser(_uyg or "~/Library/Application Support/Suflor"), "Suflor Brifing.app")
-if not os.path.isdir(kaynak) or not shutil.which("swiftc") or not os.path.exists("/Users/Shared/Suflor/whisper-venv/bin/python"): sys.exit("atlandı: Brifing.app, swiftc ya da whisper-venv yok")
+if not os.path.isdir(kaynak) or not shutil.which("swiftc") or not os.path.exists(os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")): sys.exit("atlandı: Brifing.app, swiftc ya da whisper-venv yok")
 app = os.path.join(T, "Suflor Brifing.app"); shutil.copytree(kaynak, app, symlinks=True)
 subprocess.run(["swiftc", "-O", "-D", "SUFLOR_DENEME", "-o", os.path.join(app, "Contents/MacOS/SuflorBrifing"), os.path.join(KOD, "brifing.swift")], check=True, capture_output=True)
 subprocess.run(["codesign", "-s", "-", "--force", "--deep", app], capture_output=True)
@@ -60,7 +61,7 @@ os.chmod(kis, 0o600)
 kis2 = os.path.join(T, "kisilik2.md")  # v0.61.0: toplantı dışı kişilik — toplantıda adıyla çağrılınca yalnız kullanıcıya, isterse toplantıya
 open(kis2, "w", encoding="utf-8").write("---\nad: MATLAS\nhitap: Matlas\nhitap_bicimi: sen\nkonusma_dili: evet\n---\n## Kişilik: MATLAS\nAdın MATLAS.\n")
 ay = os.path.join(T, "ayar.json")
-AY = {"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor",
+AY = {"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL,
       "claude": sahte, "toplantiya_ses": True, "kisilik": kis, "kisilik_toplanti_disi": kis2, "otonom_bekle_sn": 6, "karsi_onay_sn": 10}
 json.dump(AY, open(ay, "w"))
 for f in ("relay.py", "manifest.json", "whisper-isci.py", "baglam.py", "tur-isci.py"): shutil.copy(os.path.join(KOD, f), T)

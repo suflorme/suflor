@@ -9,10 +9,11 @@ KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HATA = []
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bosport  # noqa: F401  (AGIR_TESTLER: canlı Suflor meşgulse bekler)
 import numpy as np
+from ortak_yol import ORTAK as ORTAK_YOL
 def ok(ad, k):
     print(("✓ " if k else "✗ ") + ad)
     if not k: HATA.append(ad)
-ORTAK = "/Users/Shared/Suflor"
+ORTAK = ORTAK_YOL
 PY = os.path.join(ORTAK, "smart-turn-venv", "bin", "python"); MODEL = os.path.join(ORTAK, "ses-modeller", "silero-vad", "silero_vad.onnx")
 ISCI = os.path.join(KOD, "vad-isci.py"); SHA = "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
 KAYIT = os.path.join(os.path.dirname(KOD), "_yedek", "test-araclari", "hoparlor-yanki", "kayit3")

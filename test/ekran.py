@@ -5,6 +5,7 @@
 # Bölüm 2 (uçtan uca): yalıtılmış aktarıcı + gerçek Apple Vision; yalnız bölge okunur (altyazı dışarıda), ekran.jsonl, izle'de EKRAN olayı, gizli toplantıda kanıt/EKRAN yok.
 import base64, datetime, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HATA = []
 T = tempfile.mkdtemp(prefix="ekran-")
 def ok(ad, k):
@@ -72,7 +73,7 @@ else:
     ust = {"x": 0, "y": 0, "w": 1, "h": 0.45}
     o = json.loads(subprocess.run([ikili, g1, "--bolge", "0,0,1,0.45"], capture_output=True, text=True).stdout)
     ok("metin-tani --bolge: yalnız bölgedeki yazı (altyazı satırı yok)", any("Bütçe" in s for s in o["satirlar"]) and not any("Altyazı" in s for s in o["satirlar"]))
-    ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "ortak": "/Users/Shared/Suflor", "ekran_toplu_sn": 0}, open(ay, "w"))  # kanit_metin yok (varsayılan); ekran_toplu_sn 0 = her EKRAN hemen (eski davranış; toplu: test/ekran-toplu.py)
+    ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "ortak": ORTAK_YOL, "ekran_toplu_sn": 0}, open(ay, "w"))  # kanit_metin yok (varsayılan); ekran_toplu_sn 0 = her EKRAN hemen (eski davranış; toplu: test/ekran-toplu.py)
     R = os.path.join(T, "kod"); os.makedirs(R)
     for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "yapi.py", "baglam.py"):
         if os.path.exists(os.path.join(KOD, f)): shutil.copy(os.path.join(KOD, f), R)

@@ -5,8 +5,9 @@
 # Kurulu değilse (<ortak>/whisper-cpp yok) atlar. Çalıştır: PYTHONDONTWRITEBYTECODE=1 python3 test/whisper-cpp.py (~1 dk; ilk açılışta Core ML derlemesi)
 import base64, json, os, re, subprocess, sys, tempfile, time
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bosport  # noqa: canlı kullanım koruması (gerçek model)
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ORT = "/Users/Shared/Suflor"; CPP = os.environ.get("SUFLOR_TEST_WCPP_DIZIN") or os.path.join(ORT, "whisper-cpp")  # SUFLOR_TEST_WCPP_DIZIN: başka derlemeyi denemek
+ORT = ORTAK_YOL; CPP = os.environ.get("SUFLOR_TEST_WCPP_DIZIN") or os.path.join(ORT, "whisper-cpp")  # SUFLOR_TEST_WCPP_DIZIN: başka derlemeyi denemek
 PY = os.path.join(ORT, "whisper-venv", "bin", "python")
 ECAPA = os.path.join(ORT, "ses-modeller", "spkrec-ecapa-voxceleb", "ecapa-mlx.npz")
 if not (os.path.exists(os.path.join(CPP, "whisper-server")) and os.path.exists(PY)): print("whisper.cpp ya da whisper-venv kurulu değil — atlandı"); sys.exit(0)

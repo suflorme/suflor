@@ -6,6 +6,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/sohbet.py     (~3 dk; Brifing.app, swiftc, whisper-venv; smart-turn varsa bekleme seçicisi de)
 import base64, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, wave
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT, PORT2 = bos_port(8793), bos_port(8794)
 T = tempfile.mkdtemp(prefix="sohbet-"); canli = os.path.join(T, "canli"); os.makedirs(canli); proje = os.path.join(T, "proje"); os.makedirs(proje)
 HATA = []
@@ -15,7 +16,7 @@ def ok(ad, k):
 try: _uyg = json.load(open(os.path.expanduser("~/Library/Application Support/Suflor/ayar.json"), encoding="utf-8")).get("uygulama")
 except (OSError, ValueError): _uyg = None
 kaynak = os.path.join(os.path.expanduser(_uyg or "~/Library/Application Support/Suflor"), "Suflor Brifing.app")
-if not os.path.isdir(kaynak) or not shutil.which("swiftc") or not os.path.exists("/Users/Shared/Suflor/whisper-venv/bin/python"): sys.exit("atlandı: Brifing.app, swiftc ya da whisper-venv yok")
+if not os.path.isdir(kaynak) or not shutil.which("swiftc") or not os.path.exists(os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")): sys.exit("atlandı: Brifing.app, swiftc ya da whisper-venv yok")
 app = os.path.join(T, "Suflor Brifing.app"); shutil.copytree(kaynak, app, symlinks=True)
 subprocess.run(["swiftc", "-O", "-D", "SUFLOR_DENEME", "-o", os.path.join(app, "Contents/MacOS/SuflorBrifing"), os.path.join(KOD, "brifing.swift")], check=True, capture_output=True)
 subprocess.run(["codesign", "-s", "-", "--force", "--deep", app], capture_output=True)
@@ -32,7 +33,7 @@ for l in sys.stdin:
 ''')
 os.chmod(sahte, 0o755)
 ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje,
-    "ortak": "/Users/Shared/Suflor", "claude": sahte, "sohbet_ses_izi": True, "whisper_motor": "mlx"}, open(ay, "w"))
+    "ortak": ORTAK_YOL, "claude": sahte, "sohbet_ses_izi": True, "whisper_motor": "mlx"}, open(ay, "w"))
 for f in ("relay.py", "manifest.json", "whisper-isci.py", "baglam.py", "tur-isci.py"): shutil.copy(os.path.join(KOD, f), T)
 for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(T, d))
 def ses(metin, v="Yelda"):
@@ -64,14 +65,14 @@ try:
     r_, K = baslat(PORT, "1", ay); pler.append(r_); post, st = istemci(PORT, K)
     log = lambda: open(os.path.join(T, f"relay{PORT}.log")).read()
     # ses izi süzgeci (v0.51.0): kullanıcı profili Yelda'nın sesinden (gerçekte toplantılarda öğrenilir); başka ses (Daniel) soru olmamalı
-    ECAPA = "/Users/Shared/Suflor/ses-modeller/spkrec-ecapa-voxceleb/ecapa-mlx.npz"; profil = os.path.exists(ECAPA)
+    ECAPA = os.path.join(ORTAK_YOL, "ses-modeller", "spkrec-ecapa-voxceleb", "ecapa-mlx.npz"); profil = os.path.exists(ECAPA)
     if profil:
         pw = os.path.join(T, "profil.wav")
         with wave.open(pw, "wb") as f: f.setnchannels(1); f.setsampwidth(2); f.setframerate(16000); f.writeframes(ses("Merhaba, bugün toplantıda bütçeyi, takvimi ve yedekleme planını konuştuk. Sonra herkes görüşünü söyledi, kararları yarın netleştireceğiz."))
         kod = ("import sys,json,base64,importlib.util,wave,numpy as np,mlx.core as mx\nsp=importlib.util.spec_from_file_location('w',sys.argv[1]);m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)\n"
                "e=m.Ecapa(sys.argv[2],np,mx);f=wave.open(sys.argv[3]);a=np.frombuffer(f.readframes(f.getnframes()),np.int16).astype(np.float32)/32768\n"
                "v=np.asarray(e(a),np.float32).reshape(-1);v=v/np.linalg.norm(v);json.dump({'iz':base64.b64encode(v.astype(np.float16).tobytes()).decode(),'sn':30},open(sys.argv[4],'w'))")
-        subprocess.run(["/Users/Shared/Suflor/whisper-venv/bin/python", "-I", "-B", "-c", kod, os.path.join(T, "whisper-isci.py"), ECAPA, pw, os.path.join(T, f"canli{PORT}", "ses-izi-ben.json")], check=True)
+        subprocess.run([os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python"), "-I", "-B", "-c", kod, os.path.join(T, "whisper-isci.py"), ECAPA, pw, os.path.join(T, f"canli{PORT}", "ses-izi-ben.json")], check=True)
     def akit(b, hiz=2.0):  # ~0,5 sn'lik parçalar (pano gibi 2 × 4096 örnek: 50 ms pencerelere hizalı değil), gerçek zamanın hiz katı
         son = {}
         for i in range(0, len(b), 16384):

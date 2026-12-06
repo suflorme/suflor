@@ -7,6 +7,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/sohbet-yerel.py
 import base64, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HATA = []
 def ok(ad, k):
     print(("✓ " if k else "✗ ") + ad)
@@ -47,7 +48,7 @@ def bekle(kosul, sn=8.0):
     return bool(kosul())
 def baslat(kulak, ayar, sunucu_var):
     port = bos_port(8795); d = os.path.join(T, f"canli{port}"); os.makedirs(d, exist_ok=True); yol = os.path.join(T, f"ayar{port}.json")
-    json.dump(dict({"alan": "Deneme", "ad": "Deniz T", "port": port, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor", "claude": sahte, "gelistirici": True}, **ayar), open(yol, "w"))
+    json.dump(dict({"alan": "Deneme", "ad": "Deniz T", "port": port, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL, "claude": sahte, "gelistirici": True}, **ayar), open(yol, "w"))
     p = subprocess.Popen([sys.executable, "relay.py", "--dir", d, "--port", str(port)], cwd=T, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=yol, SUFLOR_TEST_BASLAT="1",
                          SUFLOR_TEST_KULAKLIK=kulak, SUFLOR_UYGULAMA=T), stdout=open(os.path.join(T, f"relay{port}.log"), "w"), stderr=subprocess.STDOUT)
     for _ in range(80):

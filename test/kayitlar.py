@@ -7,6 +7,7 @@ AT = "@"  # e-posta biçimi kaynakta geçmesin (açık depo taraması)
 import datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)  # kod önce: test/yapi.py adı çakışır
 import yapi; from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 hata = []
 def bak(ad, k):
     print(("✓ " if k else "✗ ") + ad)
@@ -66,7 +67,7 @@ try:
     ol = lambda i, b, kat, n, ks: {"id": i, "baslik": b, "baslangic": f"{g0}T23:40:00+03:00", "bitis": f"{g0}T23:55:00+03:00", "platform": "teams", "katilimcilar": kat, "katilimci_eposta": ["can.ornek"+AT+"firma.test"], "kisi_sayisi": ks, "notlar": n, "tum_gun": False, "hesap": "D", "takvim": "T"}
     json.dump({"durum": "ok", "olaylar": [ol("ev1", "Haftalık durum paylaşımı", ["can.ornek"+AT+"firma.test"], "Gündem:\n- Haftalık özet ve durum güncellemesi\n- Duyurular\nhttps://ornek.test", 4),
                                           ol("ev2", "Bütçe kararı", ["Can Örnek"], "- Bütçe için karar", 2)]}, open(os.path.join(T, "takvim.json"), "w", encoding="utf-8"), ensure_ascii=False)
-    json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "uygulama": T, "proje": T, "ortak": "/Users/Shared/Suflor", "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False}, open(os.path.join(T, "ayar.json"), "w"))
+    json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "uygulama": T, "proje": T, "ortak": ORTAK_YOL, "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False}, open(os.path.join(T, "ayar.json"), "w"))
     rl = subprocess.Popen([sys.executable, "relay.py", "--dir", C, "--port", str(PORT)], cwd=KOD, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_TEST_BASLAT="1", SUFLOR_AYAR=os.path.join(T, "ayar.json")),
                           stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT)
     for _ in range(40):

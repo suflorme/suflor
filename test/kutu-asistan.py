@@ -6,6 +6,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/kutu-asistan.py      (kaldı → çıkış 1)
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8792)
 T = tempfile.mkdtemp(prefix="kutu-"); canli = os.path.join(T, "canli"); os.makedirs(canli); proje = os.path.join(T, "proje"); os.makedirs(proje)
 HATA = []
@@ -41,7 +42,7 @@ for l in sys.stdin:
 os.chmod(sahte, 0o755)
 os.makedirs(os.path.join(T, "bin2")); bozuk = os.path.join(T, "bin2", "claude"); open(bozuk, "w").write("#!/bin/sh\nexit 1\n"); os.chmod(bozuk, 0o755)  # açılır açılmaz çıkan claude: asistan çalışamıyor
 def ayar(ad, **ek):
-    yol = os.path.join(T, ad + ".json"); json.dump(dict({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor",
+    yol = os.path.join(T, ad + ".json"); json.dump(dict({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL,
         "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0, "konus_ara_sn": 0, "konus_on_ac": False, "pocket_python": "/yok/python", "pocket_hf": "/yok"}, **ek), open(yol, "w")); return yol
 for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "baglam.py", "whisper-isci.py"): shutil.copy(os.path.join(KOD, f), T)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(T, "pano"))

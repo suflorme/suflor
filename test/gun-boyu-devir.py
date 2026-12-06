@@ -7,6 +7,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/gun-boyu-devir.py      (kaldı → çıkış 1)
 import datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8794)
 T = os.path.realpath(tempfile.mkdtemp(prefix="gdevir-")); proje = os.path.join(T, "proje"); os.makedirs(proje)
 HATA = []
@@ -57,7 +58,7 @@ class Uc:
     def __init__(s, ad, **ek):
         s.port = bos_port(PORT if ad == "a" else PORT + 7); s.d = os.path.join(T, ad); os.makedirs(s.d); s.log = os.path.join(T, ad + ".log"); yol = os.path.join(T, ad + ".json")
         json.dump(dict({"alan": "Deneme", "ad": "Deniz T", "port": s.port, "uygulama": T, "proje": proje, "kod": os.path.join(T, "kod"),
-                        "ortak": "/Users/Shared/Suflor", "claude": sahte, "konusma": False, "yerel_ses": False, "konus_gecmis": True, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0,
+                        "ortak": ORTAK_YOL, "claude": sahte, "konusma": False, "yerel_ses": False, "konus_gecmis": True, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0,
                         "konus_ara_sn": 0, "konus_on_ac": False, "pocket_python": "/yok/python", "pocket_hf": "/yok"}, **ek), open(yol, "w"))
         s.p = subprocess.Popen([sys.executable, "relay.py", "--dir", s.d, "--port", str(s.port)], cwd=T, stdout=open(s.log, "w"), stderr=subprocess.STDOUT,
                                env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=yol, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_OTURUM="1", SUFLOR_TEST_KULAKLIK="0"))

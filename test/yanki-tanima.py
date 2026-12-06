@@ -6,10 +6,11 @@
 # kayıt yoksa o bölüm atlanır; başka kayıt için YT_KAYIT=<ses arşivi klasörü>).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/yanki-tanima.py      (kaldı → çıkış 1; numpy yoksa whisper-venv Python'uyla kendini yeniden açar)
 import ast, collections, glob, json, math, os, re, subprocess, sys, tempfile, threading, time
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 try: import numpy as np
 except ImportError:
-    py = "/Users/Shared/Suflor/whisper-venv/bin/python"
+    py = os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")
     if os.path.exists(py) and not os.environ.get("YT_ICERDE"): os.environ["YT_ICERDE"] = "1"; os.execv(py, [py, "-B", __file__])
     print("yanki-tanima: numpy yok, atlandı"); sys.exit(0)
 ns = {"re": re, "math": math, "collections": collections, "threading": threading}

@@ -3,8 +3,9 @@
 # eskiler silinir; her parçanın en yeni gömmesi kalır, vektör parçaya doğru bağlı kalır. Model yüklenmez (eksik parça yok), sahte paketler.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/gomme-sikistir.py      (<ortak>/cevir-venv gerekir; ~3 sn)
 import glob, json, os, shutil, sqlite3, subprocess, sys, tempfile, zlib
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VPY = "/Users/Shared/Suflor/cevir-venv/bin/python"
+VPY = os.path.join(ORTAK_YOL, "cevir-venv", "bin", "python")
 if not os.path.exists(VPY): sys.exit("atlandı: cevir-venv yok")
 T = tempfile.mkdtemp(prefix="gomme-sik-"); K = os.path.join(T, "gomme"); DB = os.path.join(T, "dizin.sqlite"); os.makedirs(K)
 ok = []

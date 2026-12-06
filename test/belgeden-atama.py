@@ -9,6 +9,7 @@ import datetime, hashlib, json, os, shutil, subprocess, sys, tempfile, time, url
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)
 T = tempfile.mkdtemp(prefix="suflor-belge-"); AY = os.path.join(T, "ayar.json"); json.dump({"ad": "Ece Deneme"}, open(AY, "w")); os.environ["SUFLOR_AYAR"] = AY
 import yapi; from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 hata = []
 def bak(ad, k, ek=None):
     print(("✓ " if k else "✗ ") + ad + ("" if k or ek is None else f" → {ek}"))
@@ -123,7 +124,7 @@ TODO: Lisans yenilemesini kontrol et, sorumlu: Doruk Ersoy, 15.12.2026
     # sonra veritabanına yalnız orada duran bir iş eklenir: sonuçta çıkmazsa aktarıcı dosyayı açmamıştır.
     vc = sqlite3.connect(VDB); json.dump({"satirlar": [list(r) for r in vc.execute(GQ)], "t": 1}, open(os.path.join(C, "vt-gorevler.json"), "w", encoding="utf-8"), ensure_ascii=False)
     vc.execute("INSERT INTO is_kaydi (tur, baslik, sahip, ne_zaman, acik) VALUES ('is', 'Yalnız veritabanında duran iş', 'Doruk Ersoy', '', 1)"); vc.commit(); vc.close()
-    json.dump({"alan": "Deneme", "ad": "Ece Deneme", "uygulama": UY, "veritabani": {"yol": VDB, "gorevler": GQ}, "proje": T, "ortak": "/Users/Shared/Suflor", "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False}, open(AY, "w"))
+    json.dump({"alan": "Deneme", "ad": "Ece Deneme", "uygulama": UY, "veritabani": {"yol": VDB, "gorevler": GQ}, "proje": T, "ortak": ORTAK_YOL, "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False}, open(AY, "w"))
     rl = subprocess.Popen([sys.executable, "relay.py", "--dir", C, "--port", str(PORT)], cwd=KOD, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_TEST_BASLAT="1", SUFLOR_AYAR=AY),
                           stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT)
     for _ in range(40):

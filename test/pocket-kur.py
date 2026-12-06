@@ -4,6 +4,7 @@
 # Gerçek kurulum (PyPI + Hugging Face'ten ~1,3 GB, ~2 dk; geçici ortak klasöre, sonra silinir): SUFLOR_POCKET_GERCEK=1 — canlı toplantıda bekler (bosport AGIR_TESTLER).
 # Çalıştır: PYTHONDONTWRITEBYTECODE=1 python3 test/pocket-kur.py
 import os, sys, json, tempfile, shutil, importlib.util, stat
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 EV = tempfile.mkdtemp(prefix="pocket-kur-"); os.environ["SUFLOR_EV"] = EV; sys.dont_write_bytecode = True
 os.environ.pop("SUFLOR_TEST_POCKET", None)
@@ -11,7 +12,7 @@ sp = importlib.util.spec_from_file_location("kurulum", os.path.join(KOD, "kurulu
 ORT = os.path.join(EV, "ortak"); os.makedirs(ORT); K.ORTAK = ORT
 if os.environ.get("SUFLOR_POCKET_GERCEK"):
     import time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bosport  # noqa: F401 — canlı toplantı sürerken bekler
-    if os.path.isdir("/Users/Shared/Suflor/python312"): os.symlink("/Users/Shared/Suflor/python312", os.path.join(ORT, "python312"))  # 17 MB'ı yeniden indirme
+    if os.path.isdir(os.path.join(ORTAK_YOL, "python312")): os.symlink(os.path.join(ORTAK_YOL, "python312"), os.path.join(ORT, "python312"))  # 17 MB'ı yeniden indirme
     t = time.time(); sonuc = K.pocket_kur(ORT); sn = time.time() - t; a = K.ayar(); vpy, hf = K.pocket_yollar(ORT)
     iyi = sonuc and a.get("pocket_python") == vpy and a.get("pocket_hf") == hf and K.pocket_hazir(ORT)
     print(("✓ " if iyi else "✗ ") + f"gerçek kurulum {sn:.0f} sn, {sum(K._boyut(y) for y in (os.path.join(ORT, 'pocket-venv'), hf)) / 2 ** 30:.2f} GB, ayar yazıldı, deneme açılışı geçti")

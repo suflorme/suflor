@@ -18,6 +18,7 @@
 # aktarici/toplanti.py, ingest/not/kanıt yönlendirmesi, /ping, /masaustu, /ses-yerel değişince koştur:  PYTHONDONTWRITEBYTECODE=1 python3 test/toplanti.py
 import base64, datetime, glob, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HATA = []
 def ok(ad, k, ek=""):
@@ -37,7 +38,7 @@ class Aktarici:
         if not T:
             json.dump({"durum": "ok", "olaylar": list(olaylar)}, open(os.path.join(self.T, "takvim.json"), "w"), ensure_ascii=False)
             os.makedirs(os.path.join(self.T, "Suflor Ses.app"))  # yerel ses "kurulu" sayılsın (nabızla dinliyor)
-            json.dump({"alan": "Deneme", "ad": "Ali T", "port": self.port, "uygulama": self.T, "ortak": "/Users/Shared/Suflor", "konusma": False}, open(os.path.join(self.T, "ayar.json"), "w"))
+            json.dump({"alan": "Deneme", "ad": "Ali T", "port": self.port, "uygulama": self.T, "ortak": ORTAK_YOL, "konusma": False}, open(os.path.join(self.T, "ayar.json"), "w"))
             for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py"): shutil.copy(os.path.join(KOD, f), self.T)
             for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(self.T, d))
         self.ac()
@@ -323,7 +324,7 @@ def oturumlu(ek_ayar=None):  # O, P: sahte claude + sahte toplantı oturumu + na
     cl = os.path.join(T, "claude"); open(cl, "w").write("#!/bin/sh\necho '{\"loggedIn\": true}'\n"); os.chmod(cl, 0o755)
     port = bos_port(8783); json.dump({"durum": "ok", "olaylar": []}, open(os.path.join(T, "takvim.json"), "w"))
     os.makedirs(os.path.join(T, "Suflor Ses.app")); os.makedirs(os.path.join(T, "calisma"))
-    json.dump({"alan": "Deneme", "ad": "Ali T", "port": port, "uygulama": T, "ortak": "/Users/Shared/Suflor", "konusma": False, "claude": cl, "calisma": os.path.join(T, "calisma"),
+    json.dump({"alan": "Deneme", "ad": "Ali T", "port": port, "uygulama": T, "ortak": ORTAK_YOL, "konusma": False, "claude": cl, "calisma": os.path.join(T, "calisma"),
                **(ek_ayar or {})}, open(os.path.join(T, "ayar.json"), "w"))
     for f in ["manifest.json"] + glob.glob(os.path.join(KOD, "*.py")): shutil.copy(os.path.join(KOD, f), T)  # P: izle (toplanti-claude.py) baglam vb. ister
     for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(T, d))

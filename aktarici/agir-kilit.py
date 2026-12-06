@@ -4,9 +4,14 @@
 # Kural: ağır model YÜKLERKEN ortak bir kilit tutulur; ikincisi bekler. Model yüklendikten sonra kilit bırakılır (çalışırken kilit yok).
 # Kilit = ortak dizinde tek dosya (fcntl.flock — süreç ölünce çekirdek kendiliğinden bırakır) + içinde {hesap, pid, model, t} (günlük için).
 # Bekleme tavanlıdır (toplantıdaki Whisper'ı aç bırakmasın); tavan dolarsa ya da kilidin içindeki zaman 10 dk'dan eskiyse (bayat: takılmış yükleyici)
-# kilit atılır ve yükleme kilitsiz sürer. Dizin yazılamıyorsa kilit atlanır. Yerleşim /Users/Shared (herkese yazılır); iki hesap da aynı dizini görmeli.
+# kilit atılır ve yükleme kilitsiz sürer. Dizin yazılamıyorsa kilit atlanır. Yerleşim /Users/Shared (herkese yazılır; iki hesap da aynı dizini görmeli); ortak klasör hesabın içindeyse <ortak>/agir-kilit.
 import os, sys, time, json, fcntl, getpass, contextlib
-AGIR_KILIT_DIZIN = os.environ.get("SUFLOR_AGIR_KILIT") or "/Users/Shared/suflor-agir-kilit"
+def _ak_varsayilan():  # 6 Aralık: ortak klasör /Users/Shared dışındaysa (tek hesap; ör. ~/Library/Application Support/Suflor-ortak) kilit onun içinde durur
+    o = os.environ.get("SUFLOR_ORTAK") or str((globals().get("AYAR") or {}).get("ortak") or "")  # aktarıcıda AYAR, gomme-isci'de SUFLOR_ORTAK
+    o = os.path.normpath(os.path.expanduser(o)) if o else ""
+    if o and not (o + "/").startswith("/Users/Shared/"): return os.path.join(o, "agir-kilit")
+    return "/Users/Shared/suflor-agir-kilit"
+AGIR_KILIT_DIZIN = os.environ.get("SUFLOR_AGIR_KILIT") or _ak_varsayilan()
 AGIR_KILIT_BAYAT_SN = 600
 def _ak_dizin():
     try:

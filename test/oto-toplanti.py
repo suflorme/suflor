@@ -7,6 +7,7 @@
 # aktarici/toplanti.py, baslat, paths/ensure_header (ad eşleme) değişince koştur:  PYTHONDONTWRITEBYTECODE=1 python3 test/oto-toplanti.py
 import datetime, glob, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8781)
 T = os.path.realpath(tempfile.mkdtemp(prefix="oto-")); canli = os.path.join(T, "canli"); os.makedirs(canli); proje = os.path.join(T, "proje"); os.makedirs(proje)
 HATA = []
@@ -42,7 +43,7 @@ json.dump({"durum": "ok", "olaylar": [olay("e1", "Deniz ile proje", "meet", -3, 
                                       olay("e2", "Haftalık plan", "teams", -1, 29, "https://teams.microsoft.com/l/meetup-join/x"),
                                       olay("e3", "Akşam görüşmesi", "meet", 240, 270, "https://meet.google.com/zzz-yyyy-xxx")]}, open(os.path.join(T, "takvim.json"), "w"), ensure_ascii=False)
 ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje,
-                                               "ortak": "/Users/Shared/Suflor", "claude": sahte, "konusma": False, "yerel_ses": False, "oto_haric": ["haftalık"]}, open(ay, "w"))
+                                               "ortak": ORTAK_YOL, "claude": sahte, "konusma": False, "yerel_ses": False, "oto_haric": ["haftalık"]}, open(ay, "w"))
 for f in ("relay.py", "manifest.json", "baglam.py", "toplanti-claude.py", "baglayici.py"): shutil.copy(os.path.join(KOD, f), T)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(T, "pano"))
 LOG = os.path.join(T, "relay.log")

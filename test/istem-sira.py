@@ -5,9 +5,10 @@
 # yakınlık/sıklık, yaşlandırma (elle eklenen ve yeni öğrenilen yaşlanmaz), kayıt yoksa eski sıra, 215 belirteç sınırı. Model yüklenmez (yalnız belirteçleyici; whisper-venv yoksa atlanır, ~2 sn).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/istem-sira.py      (kaldı → çıkış 1)
 import ast, datetime, importlib.util, json, math, os, re, sqlite3, sys, tempfile, time
+from ortak_yol import ORTAK as ORTAK_YOL
 sys.dont_write_bytecode = True
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VENV = "/Users/Shared/Suflor/whisper-venv/bin/python"
+VENV = os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")
 if not os.path.exists(VENV): print("whisper-venv yok — atlandı"); sys.exit(0)
 if sys.executable != VENV: os.execv(VENV, [VENV, "-I", os.path.abspath(__file__)])
 ns = {"re": re, "math": math, "datetime": datetime, "json": json, "os": os, "time": time, "BEN_ESKI": {"ben", "kullanici"}, "AYAR": {}}

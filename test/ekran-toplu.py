@@ -5,6 +5,7 @@
 # süre dolunca tek olay, başka olay (soru) yanında gider, süre 0 = eski, toplantı bitince birikim kaybolmaz.
 import ast, datetime, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HATA = []; T = tempfile.mkdtemp(prefix="ekran-toplu-")
 def ok(ad, k):
     print(("✓ " if k else "✗ ") + ad)
@@ -31,7 +32,7 @@ ok("görsel ağırlıklı ipucu korunur", "GÖRSEL AĞIRLIKLI (tablo)" in b3 and
 # --- Bölüm 2 -----------------------------------------------------------------------------------------------------
 def kos(toplu, sen):
     PORT = bos_port(8791); canli = os.path.join(T, f"canli{toplu}"); os.makedirs(canli)
-    ay = os.path.join(T, f"ayar{toplu}.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "ortak": "/Users/Shared/Suflor", "ekran_toplu_sn": toplu}, open(ay, "w"))
+    ay = os.path.join(T, f"ayar{toplu}.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "ortak": ORTAK_YOL, "ekran_toplu_sn": toplu}, open(ay, "w"))
     Rk = os.path.join(T, f"kod{toplu}"); os.makedirs(Rk)
     for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "yapi.py", "baglam.py"):
         if os.path.exists(os.path.join(KOD, f)): shutil.copy(os.path.join(KOD, f), Rk)

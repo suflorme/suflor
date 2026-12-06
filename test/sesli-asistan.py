@@ -148,12 +148,13 @@ for l in sys.stdin:
 '''.replace("@P@", str(P)))
 os.chmod(sahte, 0o755)
 sys.path.insert(0, T); import yapi
+from ortak_yol import ORTAK as ORTAK_YOL
 A_ = "2026-11-04-1000-Plan-Toplantisi"; c_ = yapi._db(d)
 with c_:
     c_.execute("INSERT INTO kayit (id, toplanti, baslik, tarih, tur, sahip, metin, durum) VALUES (?,?,?,?,?,?,?,?)", (3, A_ + ".md", "Deneme toplantısı", "2026-11-04", "is", "Deniz T", "Raporu hazırla", "acik"))
 c_.close()
 open(os.path.join(d, "son-toplantilar.jsonl"), "w", encoding="utf-8").write(json.dumps({"id": "s1", "at": "2026-11-04T11:00:00", "dosya": A_ + ".md", "baslik": "Deneme toplantısı", "ozet": "", "kopya": ""}) + "\n")
-yol = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor", "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0,
+yol = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL, "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0,
     "konus_ara_sn": 0, "konus_on_ac": False, "konus_devam_sn": 3, "pocket_python": "/yok/python", "pocket_hf": "/yok"}, open(yol, "w"))
 P = None
 class Uc:

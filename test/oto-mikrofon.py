@@ -8,6 +8,7 @@
 # aktarici/toplanti.py, relay.py yerel_ses_al ya da heartbeat döngüsü değişince:  PYTHONDONTWRITEBYTECODE=1 python3 test/oto-mikrofon.py
 import datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8783)
 T = os.path.realpath(tempfile.mkdtemp(prefix="otomik-")); canli = os.path.join(T, "canli"); os.makedirs(canli); proje = os.path.join(T, "proje"); os.makedirs(proje)
 os.makedirs(os.path.join(T, "Suflor Ses.app"))  # yerel_ses_durum "yok" demesin (yalnız dizin denetlenir)
@@ -23,7 +24,7 @@ olay = lambda i, ad, b, s: {"id": i, "baslik": ad, "baslangic": iso(simdi + date
                             "tum_gun": False, "takvim": "İş", "platform": None, "baglanti": None, "katilimcilar": ["Deniz Yıldız"], "kisi_sayisi": 2}
 takvim([olay("e0", "Akşam görüşmesi", 240, 270)])
 ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje,
-                                               "ortak": "/Users/Shared/Suflor", "claude": sahte, "konusma": False}, open(ay, "w"))
+                                               "ortak": ORTAK_YOL, "claude": sahte, "konusma": False}, open(ay, "w"))
 for f in ("relay.py", "manifest.json", "baglam.py", "toplanti-claude.py", "baglayici.py"): shutil.copy(os.path.join(KOD, f), T)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(T, "pano"))
 LOG = os.path.join(T, "relay.log")

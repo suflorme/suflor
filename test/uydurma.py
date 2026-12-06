@@ -5,10 +5,11 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/uydurma.py      (kaldı → çıkış 1)
 import base64, json, os, subprocess, sys, tempfile
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bosport  # noqa: canlı kullanım koruması (gerçek model)
+from ortak_yol import ORTAK as ORTAK_YOL
 
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VENV = "/Users/Shared/Suflor/whisper-venv/bin/python"
-MODEL = "/Users/Shared/Suflor/whisper-modeller/hub/models--suflor--whisper-large-v3-turbo-q8/snapshots/yerel"
+VENV = os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")
+MODEL = os.path.join(ORTAK_YOL, "whisper-modeller", "hub", "models--suflor--whisper-large-v3-turbo-q8", "snapshots", "yerel")
 if not (os.path.exists(VENV) and os.path.isdir(MODEL)): print("Whisper kurulu değil — atlandı"); sys.exit(0)
 # numpy whisper-venv'de; -I: test/ klasörü yola girmesin (eski test/platform.py — artık platformlar.py —, numpy'ın yüklediği platform modülünün önüne geçiyordu)
 if sys.executable != VENV: os.execv(VENV, [VENV, "-I", os.path.abspath(__file__)])

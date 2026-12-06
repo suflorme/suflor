@@ -19,7 +19,7 @@ _UYG = os.path.dirname(os.path.abspath(__file__)); _APP = AYAR["uygulama"]; _ORT
 if "agir_kilit_al" not in globals():  # 28 Ekim: iki hesap aynı anda ağır model yüklemesin (aktarici/agir-kilit.py)
     _ak = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aktarici", "agir-kilit.py"); exec(compile(open(_ak, encoding="utf-8").read(), _ak, "exec"), globals())
 def _ilk(*yollar): return next((y for y in yollar if os.path.exists(y)), yollar[-1])
-# önce ortak klasör (/Users/Shared/Suflor, iki hesap), sonra eski yerler (aktarıcının yanı, hesabın App Support'u)
+# önce ortak klasör (ayar ortak; varsayılan /Users/Shared/Suflor), sonra eski yerler (aktarıcının yanı, hesabın App Support'u)
 WH_PY = _ilk(os.path.join(_ORT, "whisper-venv", "bin", "python"), os.path.join(_UYG, "whisper-venv", "bin", "python"), os.path.join(_APP, "whisper-venv", "bin", "python"))
 WH_ISCI = _ilk(os.path.join(_UYG, "whisper-isci.py"), os.path.join(_APP, "whisper-isci.py"))
 WH_MODELLER = _ilk(os.path.join(_ORT, "whisper-modeller"), os.path.join(_UYG, "whisper-modeller"), os.path.join(_APP, "whisper-modeller"))

@@ -6,9 +6,10 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/cevir.py      (kaldı → çıkış 1)
 import importlib.util, json, os, shutil, subprocess, sys, tempfile, time
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bosport  # noqa: canlı kullanım koruması (gerçek model)
+from ortak_yol import ORTAK as ORTAK_YOL
 
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ORTAK = "/Users/Shared/Suflor"; VPY = os.path.join(ORTAK, "cevir-venv", "bin", "python")
+ORTAK = ORTAK_YOL; VPY = os.path.join(ORTAK, "cevir-venv", "bin", "python")
 # v0.247.0: Markdown temizleme yardımcısı Docling'siz de denenir (cevir-isci.py'nin docling içe aktarması tembel)
 _sp = importlib.util.spec_from_file_location("cevir_isci_t", os.path.join(KOD, "cevir-isci.py")); _ci = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(_ci)
 _g = _ci.md_temizle("Ar&amp;Ge\n<!-- image -->\n\n\n\nsatis\\_adet \\* \\# not")

@@ -13,7 +13,8 @@ sys.dont_write_bytecode = True
 BURA = os.path.dirname(os.path.abspath(__file__)); KOD = os.path.dirname(BURA); sys.path.insert(0, BURA)
 import bosport  # noqa: canlı kullanım koruması (gerçek model)
 from bosport import bos_port
-ORT = "/Users/Shared/Suflor"; PY = os.path.join(ORT, "whisper-venv", "bin", "python")
+from ortak_yol import ORTAK as ORTAK_YOL
+ORT = ORTAK_YOL; PY = os.path.join(ORT, "whisper-venv", "bin", "python")
 Q8 = os.path.join(ORT, "whisper-modeller", "hub", "models--suflor--whisper-large-v3-turbo-q8", "snapshots", "yerel")
 GERCEK_SUNUCU = os.path.join(ORT, "whisper-cpp", "whisper-server")
 if not os.path.exists(PY): print("whisper-venv kurulu değil — atlandı"); sys.exit(0)

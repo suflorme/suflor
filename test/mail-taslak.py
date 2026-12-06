@@ -5,6 +5,7 @@
 # aktarici/notlar.py (eposta_taslak, taslak_*) değişince koştur:   PYTHONDONTWRITEBYTECODE=1 python3 test/mail-taslak.py      (kaldı → çıkış 1)
 import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = os.path.realpath(tempfile.mkdtemp(prefix="taslak-")); HATA = []; AT = chr(64); BEN = "kullanici.deneme" + AT + "firma.test"
 def ok(ad, k):
@@ -56,7 +57,7 @@ def kos(ad, ek, govdeler):  # bir aktarıcı örneği: ad = alt klasör, ek = ay
     t = os.path.join(T, ad); d = os.path.join(t, "canli"); os.makedirs(os.path.join(d, "ozetler")); os.makedirs(os.path.join(t, "proje")); port = bos_port(8793)
     for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "baglam.py", "whisper-isci.py", "yapi.py"): shutil.copy(os.path.join(KOD, f), t)
     shutil.copytree(APP, os.path.join(t, "Suflor Brifing.app"), symlinks=True); shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(t, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(t, "pano"))
-    yol = os.path.join(t, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": port, "uygulama": t, "proje": os.path.join(t, "proje"), "ortak": "/Users/Shared/Suflor", "claude": sahte, "konus_zaman_asimi_sn": 0,
+    yol = os.path.join(t, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": port, "uygulama": t, "proje": os.path.join(t, "proje"), "ortak": ORTAK_YOL, "claude": sahte, "konus_zaman_asimi_sn": 0,
         "konus_bekle_sn": 0, "konus_ara_sn": 0, "konus_on_ac": False, "pocket_python": "/yok/python", "pocket_hf": "/yok", **ek}, open(yol, "w"))
     P = subprocess.Popen([sys.executable, "relay.py", "--dir", d, "--port", str(port)], cwd=t, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=yol, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_KULAKLIK="0", SUFLOR_TEST_METIN="1"),
                          stdout=open(os.path.join(t, "relay.log"), "w"), stderr=subprocess.STDOUT)

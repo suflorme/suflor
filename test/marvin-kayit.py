@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspa
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 T = tempfile.mkdtemp(prefix="marvin-kayit-"); AY0 = os.path.join(T, "ayar0.json"); json.dump({"ad": "Ayşe Deneme"}, open(AY0, "w")); os.environ["SUFLOR_AYAR"] = AY0
 import yapi
+from ortak_yol import ORTAK as ORTAK_YOL
 HATA = []
 def ok(ad, k, ek=None):
     print(("✓ " if k else "✗ ") + ad + ("" if k or ek is None else f" → {str(ek)[:300]}"))
@@ -97,7 +98,7 @@ for l in sys.stdin:
 ''')
 os.chmod(sahte, 0o755)
 ayar = os.path.join(T, "ayar.json")
-json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "port": PORT, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor", "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0, "konus_ara_sn": 0, "konus_on_ac": False,
+json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL, "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0, "konus_ara_sn": 0, "konus_on_ac": False,
            "pocket_python": "/yok/python", "pocket_hf": "/yok"}, open(ayar, "w"))
 for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "baglam.py", "whisper-isci.py", "yapi.py"): shutil.copy(os.path.join(KOD, f), T)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(T, "pano"))

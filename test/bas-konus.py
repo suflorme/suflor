@@ -3,11 +3,12 @@
 # bu sınamada derlenir) → sahte "claude" (stream-json konuşur, soruyu yankılar) → cümle cümle okuma (SUFLOR_TEST_BASLAT: ses çalınmaz).
 # Aktarıcıda konus_* / Whisper döngüsünün bas dalı / brifing.swift açık süreç kipi / panodaki Konuş değişince koştur:
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/bas-konus.py
-# Gerekenler: swiftc, kurulu Brifing.app (ayar.json'daki uygulama klasöründe; paket iskeleti için), whisper-venv (/Users/Shared/Suflor).
+# Gerekenler: swiftc, kurulu Brifing.app (ayar.json'daki uygulama klasöründe; paket iskeleti için), whisper-venv (ortak klasör).
 from esz_yardim import ESZ  # relay.py dosya_yaz_esz (bölüm ad alanı elle kurulduğu için)
 import glob, base64, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, wave
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8791)
+from ortak_yol import ORTAK as ORTAK_YOL
 T = tempfile.mkdtemp(prefix="bas-"); canli = os.path.join(T, "canli"); os.makedirs(canli); proje = os.path.join(T, "proje"); os.makedirs(proje)
 HATA = []
 def ok(ad, k):
@@ -16,7 +17,7 @@ def ok(ad, k):
 try: _uyg = json.load(open(os.path.expanduser("~/Library/Application Support/Suflor/ayar.json"), encoding="utf-8")).get("uygulama")
 except (OSError, ValueError): _uyg = None
 kaynak = os.path.join(os.path.expanduser(_uyg or "~/Library/Application Support/Suflor"), "Suflor Brifing.app")
-if not os.path.isdir(kaynak) or not shutil.which("swiftc") or not os.path.exists("/Users/Shared/Suflor/whisper-venv/bin/python"): sys.exit("atlandı: Brifing.app, swiftc ya da whisper-venv yok")
+if not os.path.isdir(kaynak) or not shutil.which("swiftc") or not os.path.exists(os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")): sys.exit("atlandı: Brifing.app, swiftc ya da whisper-venv yok")
 app = os.path.join(T, "Suflor Brifing.app"); shutil.copytree(kaynak, app, symlinks=True)
 subprocess.run(["swiftc", "-O", "-D", "SUFLOR_DENEME", "-o", os.path.join(app, "Contents/MacOS/SuflorBrifing"), os.path.join(KOD, "brifing.swift")], check=True, capture_output=True)
 subprocess.run(["codesign", "-s", "-", "--force", "--deep", app], capture_output=True)
@@ -51,7 +52,7 @@ for l in sys.stdin:
     pr({"type": "result", "duration_api_ms": 500, "total_cost_usd": 0.01 * n, "num_turns": n, "usage": {"input_tokens": 5, "cache_read_input_tokens": 95}})
 ''')
 os.chmod(sahte, 0o755)
-ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "soz_gece": False, "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor", "claude": sahte, "konus_tur_en_cok": 3, "konus_zaman_asimi_sn": 3, "konus_bekle_sn": 1.5, "konus_ara_sn": 2, "konus_gecmis": True, "konus_on_ac": True, "konus_iki_surec": True, "pocket_python": "/yok/python", "pocket_hf": "/yok", "hizli_ozet": True}, open(ay, "w"))  # 19 Kasım: hizli_ozet varsayılanı kapalı; uçtan uca hızlı özet denetimi için açık
+ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "soz_gece": False, "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL, "claude": sahte, "konus_tur_en_cok": 3, "konus_zaman_asimi_sn": 3, "konus_bekle_sn": 1.5, "konus_ara_sn": 2, "konus_gecmis": True, "konus_on_ac": True, "konus_iki_surec": True, "pocket_python": "/yok/python", "pocket_hf": "/yok", "hizli_ozet": True}, open(ay, "w"))  # 19 Kasım: hizli_ozet varsayılanı kapalı; uçtan uca hızlı özet denetimi için açık
 for f in ("relay.py", "manifest.json", "whisper-isci.py", "baglam.py", "baglayici.py"): shutil.copy(os.path.join(KOD, f), T)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici"))  # relay.py bölüm dosyaları
 import datetime as _dt

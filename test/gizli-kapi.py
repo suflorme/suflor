@@ -11,6 +11,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/gizli-kapi.py      (kaldı → çıkış 1)
 import ast, glob, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HATA = []
 def ok(ad, k, ek=None):
@@ -142,7 +143,7 @@ for ad in ("open", "claude"):  # sahte: her çağrıyı iz dosyasına yazar, hi�
     y = os.path.join(bin_, ad); open(y, "w").write(f'#!/bin/sh\necho "{ad} $*" >> "{iz}"\n' + ('[ "$1" = "--version" ] && echo "2.1.0 (Claude Code)"\n[ "$1" = "auth" ] && echo \'{{"loggedIn": true}}\'\n' if ad == "claude" else "") + "exit 0\n"); os.chmod(y, 0o755)
 json.dump({"bas": time.time()}, open(os.path.join(canli, "gizli.json"), "w"))
 ayar_y = os.path.join(E, "ayar.json")
-json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": E, "proje": proje, "calisma": proje, "ortak": "/Users/Shared/Suflor", "claude": os.path.join(bin_, "claude"), "konus_on_ac": False,
+json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": E, "proje": proje, "calisma": proje, "ortak": ORTAK_YOL, "claude": os.path.join(bin_, "claude"), "konus_on_ac": False,
            "pocket_python": "/yok/python", "pocket_hf": "/yok", "konusma": False, "talimat_hedefler": {}}, open(ayar_y, "w"))
 env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=ayar_y, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_KULAKLIK="0", SUFLOR_ORTAK_POSTA="", SUFLOR_TEST_SOZ_DONGU_YOK="1",
            PATH=bin_ + os.pathsep + os.environ.get("PATH", ""))

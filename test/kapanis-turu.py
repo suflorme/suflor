@@ -8,6 +8,7 @@ AT = "@"  # e-posta biçimi kaynakta geçmesin (açık depo taraması)
 import datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)
 import yapi; from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 hata = []
 def bak(ad, k):
     print(("✓ " if k else "✗ ") + ad)
@@ -67,7 +68,7 @@ try:
     PORT = bos_port(8799); U = f"http://127.0.0.1:{PORT}"
     json.dump({"at": "2026-11-06T10:00:00", "konu": "Haftalık Plan", "olay": {"id": "ev1", "baslik": "Haftalık Plan", "katilimcilar": ["Doruk Uzak"],
                "kisiler": [{"ad": "Can Örnek", "eposta": "can.ornek" + AT + "firma.test"}]}}, open(os.path.join(C, "takvim-secilen.json"), "w", encoding="utf-8"), ensure_ascii=False)
-    json.dump({"alan": "Deneme", "ad": BEN, "uygulama": T, "proje": T, "ortak": "/Users/Shared/Suflor", "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False}, open(os.path.join(T, "ayar.json"), "w"))
+    json.dump({"alan": "Deneme", "ad": BEN, "uygulama": T, "proje": T, "ortak": ORTAK_YOL, "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False}, open(os.path.join(T, "ayar.json"), "w"))
     rl = subprocess.Popen([sys.executable, "relay.py", "--dir", C, "--port", str(PORT)], cwd=KOD, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_TEST_BASLAT="1", SUFLOR_AYAR=os.path.join(T, "ayar.json")),
                           stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT)
     for _ in range(40):

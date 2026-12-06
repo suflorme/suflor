@@ -9,6 +9,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/masaustu-uyari.py      (kaldı → çıkış 1)
 import base64, datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HATA = []
 def ok(ad, k, ek=""):
@@ -24,7 +25,7 @@ class Aktarici:
         self.port = bos_port(8771); self.U = f"http://127.0.0.1:{self.port}"; self.log = os.path.join(self.T, "relay.log")
         json.dump({"durum": "ok", "olaylar": [TEAMS] if takvim else []}, open(os.path.join(self.T, "takvim.json"), "w"), ensure_ascii=False)
         os.makedirs(os.path.join(self.T, "Suflor Ses.app"))  # yerel ses "kurulu" sayılsın
-        json.dump({"alan": "Deneme", "ad": "Ali T", "port": self.port, "uygulama": self.T, "ortak": "/Users/Shared/Suflor", "konusma": False, "toplantiya_ses": toplantiya_ses},
+        json.dump({"alan": "Deneme", "ad": "Ali T", "port": self.port, "uygulama": self.T, "ortak": ORTAK_YOL, "konusma": False, "toplantiya_ses": toplantiya_ses},
                   open(os.path.join(self.T, "ayar.json"), "w"))
         for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py"): shutil.copy(os.path.join(KOD, f), self.T)
         for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(self.T, d))

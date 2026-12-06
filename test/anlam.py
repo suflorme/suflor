@@ -6,9 +6,10 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/anlam.py      (kaldı → çıkış 1)
 import importlib.util, json, os, shutil, subprocess, sys, tempfile, time
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bosport  # noqa: canlı kullanım koruması (gerçek model)
+from ortak_yol import ORTAK as ORTAK_YOL
 
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ORTAK = "/Users/Shared/Suflor"
+ORTAK = ORTAK_YOL
 if not (os.path.exists(os.path.join(ORTAK, "cevir-venv", "bin", "python")) and os.path.isdir(os.path.join(ORTAK, "anlam-modeller"))):
     print("anlam: atlandı (cevir-venv ya da anlam-modeller yok)"); sys.exit(0)
 T = tempfile.mkdtemp(prefix="suflor-anlam-"); P = os.path.join(T, "proje"); U = os.path.join(T, "uyg"); os.makedirs(os.path.join(U, "canli"))

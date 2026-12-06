@@ -554,7 +554,7 @@ def _talimat_uygula(eid):
     eylem_sonuc({"id": eid, "durum": "yapildi" if ok else "hata", "sonuc": sonuc})
     _talimat_kayit({"id": eid, "tur": x["tur"], "hedef": a.get("hedef"), "durum": "yapildi" if ok else "hata", "sonuc": sonuc})
     print(f"TALİMAT: {eid} {'uygulandı' if ok else 'uygulanamadı'} — {sonuc}")
-ORTAK_POSTA = os.environ.get("SUFLOR_ORTAK_POSTA") or ("" if "deneme_aktarici" in globals() and deneme_aktarici() else "/Users/Shared/Suflor/geri-bildirim")  # (deneme aktarıcısı gerçek klasöre yazmaz) iki hesaplı düzende ortak klasör (yalnız yerel dosya; ağa gitmez)
+ORTAK_POSTA = os.environ.get("SUFLOR_ORTAK_POSTA") or ("" if "deneme_aktarici" in globals() and deneme_aktarici() else os.path.join(os.path.expanduser(str(AYAR.get("ortak") or "/Users/Shared/Suflor")), "geri-bildirim"))  # (deneme aktarıcısı gerçek klasöre yazmaz) iki hesaplı düzende ortak klasör (yalnız yerel dosya; ağa gitmez)
 def _gelen_okuyucu_var(hedef):  # hedef oturumun kancası (toplanti-claude.py gelen) bu hedefi en az bir kez okudu mu: okundu işareti var
     return os.path.exists(os.path.join(BASE, "gelen", hedef + ".okundu"))
 def gelen_bekleyen_say(gun=14):  # Bugün "Bekleyenler" satırı: gelen kutusunda (canli/gelen/<hedef>.jsonl) hedef oturumun henüz okumadığı onaylı talimat sayısı; son `gun` gün (eski birikim sayılmaz). Yalnız okuma

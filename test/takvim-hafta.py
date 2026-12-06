@@ -7,6 +7,7 @@
 import datetime as dt, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, urllib.error
 from esz_yardim import ESZ  # relay.py dosya_yaz_esz (bölüm ad alanı elle kurulduğu için)
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8789)
 HATA = []
 def ok(ad, k, ayr=None):
@@ -183,7 +184,7 @@ ok("başka tekrarın (anahtarı farklı) brifingi bu toplantıyı hazır göster
 ad["BRIFING"] = {}; shutil.rmtree(HZ, ignore_errors=True)
 # --- uçtan uca: /takvim?gun=7 ve toplanti-claude.py takvim --gun 7 ------------------------------------------------------------------
 T = tempfile.mkdtemp(prefix="takvim-hafta-"); canli = os.path.join(T, "canli"); os.makedirs(canli)
-ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "ortak": "/Users/Shared/Suflor"}, open(ay, "w"))
+ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "ortak": ORTAK_YOL}, open(ay, "w"))
 for f in ("relay.py", "manifest.json", "baglam.py"): shutil.copy(os.path.join(KOD, f), T)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(T, "pano"))
 s0 = dt.datetime.now().astimezone().replace(minute=0, second=0, microsecond=0)

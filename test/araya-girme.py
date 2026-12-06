@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspa
 import bosport  # noqa: F401  (AGIR_TESTLER)
 from bosport import bos_port
 import numpy as np
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); HATA = []; SR = 16000
 HY = os.path.join(os.path.dirname(KOD), "_yedek", "test-araclari", "hoparlor-yanki")
 def ok(ad, k):
@@ -33,7 +34,7 @@ def oku(yol):  # wav (int16 ya da float32, çok kanallıysa ilk kanal) → float
 PORT = bos_port(8781); T = tempfile.mkdtemp(prefix="suflor-ag-")
 for f in ("relay.py", "manifest.json", "whisper-isci.py", "vad-isci.py", "tstt-golge-isci.py", "tur-isci.py", "baglam.py"): shutil.copy(os.path.join(KOD, f), T)
 for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(T, d))
-json.dump({"alan": "Deneme", "ad": "Ali K", "port": PORT, "uygulama": T, "proje": T, "ortak": "/Users/Shared/Suflor", "gelistirici": True, "yerel_araya_girme": "tam"},
+json.dump({"alan": "Deneme", "ad": "Ali K", "port": PORT, "uygulama": T, "proje": T, "ortak": ORTAK_YOL, "gelistirici": True, "yerel_araya_girme": "tam"},
           open(os.path.join(T, "ayar.json"), "w"))
 os.environ["SUFLOR_AYAR"] = os.path.join(T, "ayar.json")
 sys.argv = ["relay.py", "--dir", os.path.join(T, "canli"), "--port", str(PORT)]; os.chdir(T)

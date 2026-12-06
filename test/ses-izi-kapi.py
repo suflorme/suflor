@@ -5,11 +5,12 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/ses-izi-kapi.py      (kaldı → çıkış 1; whisper-venv + ECAPA gerekir, ~30 sn)
 import base64, json, os, subprocess, sys, tempfile, time
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bosport  # noqa: canlı kullanım koruması (gerçek model)
+from ortak_yol import ORTAK as ORTAK_YOL
 
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VENV = "/Users/Shared/Suflor/whisper-venv/bin/python"
-MODEL = "/Users/Shared/Suflor/whisper-modeller/hub/models--suflor--whisper-large-v3-turbo-q8/snapshots/yerel"
-ECAPA = "/Users/Shared/Suflor/ses-modeller/spkrec-ecapa-voxceleb/ecapa-mlx.npz"
+VENV = os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")
+MODEL = os.path.join(ORTAK_YOL, "whisper-modeller", "hub", "models--suflor--whisper-large-v3-turbo-q8", "snapshots", "yerel")
+ECAPA = os.path.join(ORTAK_YOL, "ses-modeller", "spkrec-ecapa-voxceleb", "ecapa-mlx.npz")
 if not (os.path.exists(VENV) and os.path.isdir(MODEL) and os.path.exists(ECAPA)): print("Whisper/ECAPA kurulu değil — atlandı"); sys.exit(0)
 if sys.executable != VENV: os.execv(VENV, [VENV, "-I", os.path.abspath(__file__)])
 import importlib.util, struct

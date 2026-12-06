@@ -43,6 +43,7 @@ for f in ("relay.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "ba
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(T, "pano"))
 # kayıtlar: açık toplantı A (k1 teyit bekliyor, k2 onaylı, s3 açık iş, q4 açık soru) ve gizli toplantı G (k5)
 sys.path.insert(0, T); import yapi
+from ortak_yol import ORTAK as ORTAK_YOL
 A_, G_ = "2026-11-04-1000-Plan-Toplantisi", "2026-11-04-1500-Gizli-Toplanti"  # S236: adında "Deneme" geçen toplantı deneme sayılır, kayıtları blokta görünmez
 c = yapi._db(d)
 with c:
@@ -65,7 +66,7 @@ open(os.path.join(d, "son-toplantilar.jsonl"), "w", encoding="utf-8").write(
     json.dumps({"id": "s2", "at": "2026-11-04T16:00:00", "dosya": G_ + ".md", "baslik": "Gizli", "ozet": kopya, "kopya": kopya, "gizli": True}) + "\n" +
     json.dumps({"id": "s3", "at": "2026-11-04T13:00:00", "dosya": B_ + ".md", "baslik": "İkinci toplantı", "ozet": asilB, "kopya": kopyaB}) + "\n")
 AYAR_PK = {"kayit_komutu": ["/usr/bin/python3", betik, "--yazan", "toplanti"], "kayit_alt_komutlar": ["karar", "olay", "uyu"], "kayit_bayraklar": ["--kim"], "kayit_sure_sn": 2}
-yol = os.path.join(T, "ayar.json"); json.dump({**AYAR_PK, "alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor",
+yol = os.path.join(T, "ayar.json"); json.dump({**AYAR_PK, "alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL,
     "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0, "konus_ara_sn": 0, "konus_on_ac": False, "pocket_python": "/yok/python", "pocket_hf": "/yok"}, open(yol, "w"))
 json.dump({"adlar": {"ayse ornek": {"ad": "Ayşe Örnek", "eposta": "ayse.ornek" + chr(64) + "firma.test", "kaynak": "elle", "guven": 1.0}}}, open(os.path.join(d, "kimlik.json"), "w"))  # kurgu kişi (ata)
 P = None

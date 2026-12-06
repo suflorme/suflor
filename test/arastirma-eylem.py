@@ -6,6 +6,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/arastirma-eylem.py      (kaldı → çıkış 1)
 import json, os, re, shutil, subprocess, sys, tempfile, threading, time, datetime, urllib.request, urllib.error, importlib.util
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD); T = tempfile.mkdtemp(prefix="areylem-"); HATA = []
 def ok(ad, k):
     print(("✓ " if k else "✗ ") + ad)
@@ -87,7 +88,7 @@ PORT = bos_port(8793); E = os.path.join(T, "e2e"); canli = os.path.join(E, "canl
 for f in ("relay.py", "yapi.py", "manifest.json", "toplanti-claude.py", "baglayici.py", "baglam.py", "whisper-isci.py"): shutil.copy(os.path.join(KOD, f), E)
 shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(E, "aktarici")); shutil.copytree(os.path.join(KOD, "pano"), os.path.join(E, "pano"))
 C = kayit_yaz(os.path.join(canli, "arastirma"), "20261112-120000-orbitek", "Orbitek Yazılım", now)
-ayar_y = os.path.join(E, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": E, "proje": proje, "ortak": "/Users/Shared/Suflor", "claude": "/yok/claude", "konus_on_ac": False,
+ayar_y = os.path.join(E, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": E, "proje": proje, "ortak": ORTAK_YOL, "claude": "/yok/claude", "konus_on_ac": False,
                                                     "pocket_python": "/yok/python", "pocket_hf": "/yok", "konusma": False, "talimat_hedefler": AYAR["talimat_hedefler"]}, open(ayar_y, "w"))
 p = subprocess.Popen([sys.executable, "relay.py", "--dir", canli, "--port", str(PORT)], cwd=E, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=ayar_y, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_KULAKLIK="0",
                      SUFLOR_ORTAK_POSTA=""), stdout=open(os.path.join(E, "r.log"), "w"), stderr=subprocess.STDOUT)

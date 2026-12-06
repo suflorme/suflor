@@ -5,13 +5,14 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/onara.py
 from esz_yardim import ESZ  # relay.py dosya_yaz_esz (bölüm ad alanı elle kurulduğu için)
 import os, re, sys, json, shutil, tempfile, time, threading, importlib.util
+from ortak_yol import ORTAK as ORTAK_YOL
 K = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = tempfile.mkdtemp(prefix="suflor-onara-"); hata = []
 def bak(ad, kosul): print(("✓ " if kosul else "✗ ") + ad); hata.extend([] if kosul else [ad])
 proje = os.path.join(T, "proje"); os.makedirs(os.path.join(proje, "notlar"))
 open(os.path.join(proje, "notlar", "yedekleme-politikasi.md"), "w").write("# Yedekleme politikası\n\nGünlük yedek her gece saat 02:00'de alınır. Sorumlu Ayla Örnek; geri yükleme denemesi ayda bir.\n")
 open(os.path.join(proje, "notlar", "butce.md"), "w").write("# Bütçe\n\nPazarlama bütçesi üçüncü çeyrekte yüzde on artırıldı. Onaylayan Deniz Test.\n")
 for i in range(30): open(os.path.join(proje, "notlar", f"dolgu-{i}.md"), "w").write(f"# Not {i}\n\nToplantı notu {i}: genel konular, takvim, ekip.\n")
-json.dump({"alan": "Deneme", "ad": "Deniz T", "uygulama": T, "proje": proje, "ortak": "/Users/Shared/Suflor"}, open(os.path.join(T, "ayar.json"), "w"))
+json.dump({"alan": "Deneme", "ad": "Deniz T", "uygulama": T, "proje": proje, "ortak": ORTAK_YOL}, open(os.path.join(T, "ayar.json"), "w"))
 os.environ["SUFLOR_AYAR"] = os.path.join(T, "ayar.json"); os.environ["SUFLOR_TEST_BASLAT"] = "1"; sys.dont_write_bytecode = True
 try:
     # bas-konus.py'nin ön arama bölümü, relay ad alanı yerine küçük taklitle (bölüm dosyası relay.py'nin ad alanında çalışır; __file__ relay.py yanında)

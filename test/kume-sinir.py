@@ -4,10 +4,11 @@
 # yoksa kümesiz kalır. 13 Kasım toplantısı: dört kısa gürültü kümesi sınırı doldurdu, üçüncü kişi kümesiz kaldı.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/kume-sinir.py      (kaldı → çıkış 1; numpy yoksa whisper-venv Python'uyla kendini yeniden açar)
 import os, re, sys
+from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 try: import numpy as np
 except ImportError:
-    py = "/Users/Shared/Suflor/whisper-venv/bin/python"
+    py = os.path.join(ORTAK_YOL, "whisper-venv", "bin", "python")
     if os.path.exists(py) and not os.environ.get("KS_ICERDE"): os.environ["KS_ICERDE"] = "1"; os.execv(py, [py, "-B", __file__])
     print("kume-sinir: numpy yok, atlandı"); sys.exit(0)
 kod = open(os.path.join(KOD, "whisper-isci.py"), encoding="utf-8").read(); ns = {"SR": 16000}
