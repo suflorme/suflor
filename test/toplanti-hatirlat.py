@@ -288,6 +288,27 @@ finally:
     p.terminate()
     try: p.wait(5)
     except Exception: p.kill()
+
+# ---------- v0.255.6: takvimden Whisper önceden ısıtma ----------
+ISIT = []
+def isit_ns(bas, ayar=None, **ek):
+    n = ns_kur([olay("w1", bas, bas + 30)], ayar, **dict({"modelleri_isit": lambda: ISIT.append(1), "STATE": {"whisper": {"durum": "kapali"}}, "bellek_view": lambda: {"uyari": ""}}, **ek))
+    n["_that_aday_liste"] = lambda: [(zm(bas), zm(bas + 30), n["TAKVIM_TAM"]["w1"])]; return n
+ISIT.clear(); n = isit_ns(3); n["that_tara"](SIMDI)
+ok("önceden ısıtma: 3 dk kala bir kez ısıtır", len(ISIT) == 1, ISIT)
+n["that_tara"](SIMDI + datetime.timedelta(seconds=30)); ok("önceden ısıtma: ikinci turda aynı olay için tekrar ısıtmaz", len(ISIT) == 1)
+ISIT.clear(); n = isit_ns(8); n["that_tara"](SIMDI); ok("önceden ısıtma: pencere (3 dk) dışında ısıtmaz", not ISIT)
+ISIT.clear(); n = isit_ns(3, toplanti_var=lambda: True); n["that_tara"](SIMDI); ok("önceden ısıtma: toplantı sürerken ısıtmaz", not ISIT)
+ISIT.clear(); n = isit_ns(3, {"whisper_onceden_dk": 0}); n["that_tara"](SIMDI); ok("önceden ısıtma: ayar 0 iken ısıtmaz", not ISIT)
+ISIT.clear(); n = isit_ns(3, gizli_acik=lambda: True); n["that_tara"](SIMDI); ok("önceden ısıtma: gizli kipte ısıtmaz", not ISIT)
+ISIT.clear(); n = isit_ns(3, bellek_view=lambda: {"uyari": "Bellek az"}); n["that_tara"](SIMDI); ok("önceden ısıtma: bellek azken ısıtmaz", not ISIT)
+B = {"u": "Bellek az"}; ISIT.clear(); n = isit_ns(3, bellek_view=lambda: {"uyari": B["u"]}); n["that_tara"](SIMDI); B["u"] = ""; n["that_tara"](SIMDI + datetime.timedelta(seconds=30))
+ok("önceden ısıtma: bellek az yüzünden atlanınca, bellek açılınca sonraki turda ısıtır", len(ISIT) == 1, ISIT)
+ISIT.clear(); n = isit_ns(3, STATE={"whisper": {"durum": "yok"}}); n["that_tara"](SIMDI); ok("önceden ısıtma: Whisper 'yok' iken ısıtmaz", not ISIT)
+ISIT.clear(); n = isit_ns(3, {"toplanti_hatirlat": False}); n["that_tara"](SIMDI); ok("önceden ısıtma: hatırlatma kapalı olsa da ısıtır (karardan bağımsız)", len(ISIT) == 1)
+ISIT.clear(); n = isit_ns(3, {"whisper_onceden_dk": 5}); n["that_tara"](SIMDI); ok("önceden ısıtma: ayar 5 dk ise 3 dk kala da ısıtır", len(ISIT) == 1)
+sifirla()
+
 shutil.rmtree(T, ignore_errors=True)
 print(f"\n{'KALDI: ' + str(len(HATA)) + ' — ' + '; '.join(HATA) if HATA else 'HEPSİ GEÇTİ'}")
 sys.exit(1 if HATA else 0)

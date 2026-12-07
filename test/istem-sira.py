@@ -5,6 +5,7 @@
 # yakınlık/sıklık, yaşlandırma (elle eklenen ve yeni öğrenilen yaşlanmaz), kayıt yoksa eski sıra, 215 belirteç sınırı. Model yüklenmez (yalnız belirteçleyici; whisper-venv yoksa atlanır, ~2 sn).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/istem-sira.py      (kaldı → çıkış 1)
 import ast, datetime, importlib.util, json, math, os, re, sqlite3, sys, tempfile, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ortak_yol import ORTAK as ORTAK_YOL
 sys.dont_write_bytecode = True
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

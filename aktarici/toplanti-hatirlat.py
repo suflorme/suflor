@@ -11,7 +11,7 @@
 # Sesle yanıt: sesli turun içinden that_sesli_yakala(metin) çağrılır ("evet" → hazırlık, "toplantıyı aç" → bağlantı, "hayır/sonra" → kapat); pencere THAT_PENCERE_SN.
 # Pano/menü: /status "toplanti_hatirlat" + POST /toplanti-hatirlat {islem: hazirlik | ac | kapat} (yalnız pano). Ayarlar: toplanti_hatirlat, toplanti_hatirlat_dk, toplanti_hatirlat_sesli.
 THAT_DOSYA = "toplanti-hatirlat.json"
-THAT = {"yapildi": {}, "bekleyen": None, "dongu": False, "kilit": threading.Lock()}
+THAT = {"yapildi": {}, "isitildi": {}, "bekleyen": None, "dongu": False, "kilit": threading.Lock()}
 THAT_TARAMA_SN, THAT_PENCERE_SN, THAT_RUTIN_GUN, THAT_RUTIN_EN_AZ, THAT_BRIFING_BEKLE_SN = 30, 120, 28, 3, 120
 THAT_GIZLI_RX = re.compile(r"(?i)\b(gizli|confidential|private)\b|🔒")
 THAT_EVET_RX = re.compile(r"^\W*(?:evet|olur|tamam|anlat|isterim|ister(?:im)?|hadi|lütfen|buyur|dinliyorum|başla|söyle|e\s*evet|yes|sure|okay|ok)\b", re.I)
@@ -169,8 +169,36 @@ def that_sesli_engel(simdi):  # → None (sesli söylenebilir) ya da neden
     if SOHBET["acik"] or ("_KS" in globals() and _KS.get("tur")): return "asistan meşgul"
     return None
 
+def that_isinma_dk():  # v0.255.6: ayar whisper_onceden_dk (varsayılan 3; 0 = kapalı)
+    try: x = float(AYAR.get("whisper_onceden_dk", 3)); return x if x > 0 else 0
+    except (TypeError, ValueError): return 3
+def that_isit(simdi=None, liste=None):  # v0.255.6: yaklaşan toplantı için Whisper'ı önceden ısıt (Başlat'ta 36 sn sürüyordu, ilk parçalar sırada bekledi); olay başına BİR KEZ, hatırlatma kararından bağımsız; → None | {"neden"|"sonuc"}
+    dk = that_isinma_dk()
+    if not dk or "modelleri_isit" not in globals(): return None
+    simdi = simdi or datetime.datetime.now().astimezone()
+    for b, s_, e in (liste if liste is not None else [x for x in _that_aday_liste() if that_toplanti_mi(x[2])]):
+        if b <= simdi: continue
+        kala = (b - simdi).total_seconds()
+        if kala > dk * 60: break  # sıralı: sonrakiler daha uzak
+        k = _that_anahtar(e)
+        if THAT["isitildi"].get(k, 0) > 1: continue  # 1 = bellek az yüzünden atlandı (yeniden denenir), zaman damgası = bitti
+        n = round(kala / 60)
+        if toplanti_var(): neden = "toplantı sürüyor"
+        elif gizli_acik(): neden = "gizli kip"
+        elif ((globals().get("STATE") or {}).get("whisper") or {}).get("durum") == "yok": neden = "Whisper yok"
+        elif "bellek_view" in globals() and (bellek_view() or {}).get("uyari"): neden = "bellek az"
+        else: neden = None
+        ilk = k not in THAT["isitildi"]
+        THAT["isitildi"] = {a: t for a, t in THAT["isitildi"].items() if t == 1 or time.time() - t < 36 * 3600}
+        THAT["isitildi"][k] = 1 if neden == "bellek az" else time.time()  # bellek az: sonraki turda (30 sn) yeniden denenir, günlüğe bir kez yazılır
+        if not neden: modelleri_isit(); print(f"WHISPER: takvimden önceden ısıtma ({n} dk kala)"); return {"sonuc": "isitildi"}  # başlık/katılımcı günlüğe yazılmaz
+        if ilk: print(f"WHISPER: takvimden önceden ısıtma atlandı ({neden}; {n} dk kala)")
+        return {"neden": neden}
+    return None
 def that_tara(simdi=None):  # → None (yapılacak yok) ya da {"neden"|"sonuc": …}; saniyede bir değil THAT_TARAMA_SN'de bir çağrılır, hata sessiz
     simdi = simdi or datetime.datetime.now().astimezone(); ts = simdi.timestamp()
+    try: that_isit(simdi)  # hatırlatma ayarından, rutin/yalnız-bildirim kararından bağımsız
+    except Exception as e: print(f"WHISPER: önceden ısıtma hatası ({e.__class__.__name__})")
     if not that_acik(): return {"neden": "kapalı"}
     if gizli_acik(): return {"neden": "gizli kip"}  # işaretlenmez: gizli kip toplantıdan önce kapanırsa hatırlatılır
     dk = that_dk(); liste = [x for x in _that_aday_liste() if that_toplanti_mi(x[2])]  # ardışıklık yalnız gerçek toplantılar arasında (öğle/odak bloğu saymaz)
