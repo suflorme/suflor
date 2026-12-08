@@ -8,8 +8,8 @@ KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="suflor-tz-")
 ok = []
 def kontrol(ad, kosul): ok.append(bool(kosul)); print(("✓ " if kosul else "✗ ") + ad)
-def yaz(yol, icerik="x", gun=0):
-    os.makedirs(os.path.dirname(yol), exist_ok=True); open(yol, "w").write(icerik)
+def yaz(yol, icerik=None, gun=0):  # varsayılan içerik yola özgü: yedek kalemi birebir aynı içeriği ayrıca ayıklar (7 Aralık)
+    os.makedirs(os.path.dirname(yol), exist_ok=True); open(yol, "w").write(yol if icerik is None else icerik)
     if gun: t = time.time() - gun * 86400; os.utime(yol, (t, t))
 def kos(*arg, env=None):
     e = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_TEMIZLIK_MESGUL=""); e.update(env or {})
@@ -65,7 +65,16 @@ try:
     yaz(os.path.join(cop, "pano-v0.0.1.html"), "eski çöp")
     r = kos(*ortak_arg, "--uygula"); 
     kontrol("çöpte aynı ad varsa ezilmez, zaman damgalı ad alır", r.returncode == 0 and open(os.path.join(cop, "pano-v0.0.1.html")).read() == "eski çöp" and any(f.startswith("pano-v0.0.1-") for f in os.listdir(cop)))
-    r = kos(*ortak_arg); kontrol("metin çıktısı Türkçe başlık içerir", "kuru koşu" in r.stdout and "Sürüm yedekleri" in r.stdout)
+    r = kos(*ortak_arg); kontrol("metin çıktısı Türkçe başlık içerir", "kuru koşu" in r.stdout and "tarihli yedekler" in r.stdout)
+    # 7 Aralık: varsayılan sakla=1, tarihli kopyalar ve birebir aynı içerik
+    y2 = os.path.join(T, "_yedek2")
+    for ad, ic in (("BRIEF-gecmis-20261115.md", "a"), ("BRIEF-gecmis-20261127.md", "b"), ("BRIEF-gecmis-20261205-oturum-sonu.md", "c"), ("veri-20261117-0930-kapi.json", "1"),
+                   ("veri-20261117-1830.json", "2"), ("relay-v0.1.0.py", "r1"), ("relay-v0.2.0.py", "r2"), ("kopya-a.txt", "AYNI"), ("kopya-b.txt", "AYNI"), ("tek-20261101.md", "t"), ("relay-v0.5.0-oncesi.py", "x")):
+        yaz(os.path.join(y2, ad), ic)
+    os.utime(os.path.join(y2, "kopya-a.txt"), (1, 1))
+    r = kos("--yedek-dizin", y2, "--kod", kod, "--ortak", ort, "--cop", cop, "--uygulama-dizin", os.path.join(T, "uyg"), "--ses-kok", f"ses-arsivi={ses}/ses-arsivi", "--okunan", okunan, "--ayar", ayar, "--json")
+    K = {k["kalem"]: k for k in json.loads(r.stdout)["kalemler"]}; gid = {os.path.basename(y) for y in K["yedek"]["yapilacak"]}
+    kontrol("varsayılan: her gruptan yalnız en yeni (tarihli ve sürümlü), aynı içerikten eskisi gider", gid == {"BRIEF-gecmis-20261115.md", "BRIEF-gecmis-20261127.md", "veri-20261117-0930-kapi.json", "relay-v0.1.0.py", "kopya-a.txt"})
 finally:
     shutil.rmtree(T, ignore_errors=True)
 print(f"\n{sum(ok)}/{len(ok)} geçti"); sys.exit(0 if all(ok) else 1)

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # Suflor.me düzenli temizlik: yedek sürümleri, __pycache__, büyük günlükler, ses arşivi, ortak klasör, geri bildirim kutusu.
-# Varsayılan kip yalnız rapordur (kuru koşu). --uygula verilince YALNIZ iki iş yapılır: sürüm yedeklerinin fazlası ve __pycache__
+# Varsayılan kip yalnız rapordur (kuru koşu). --uygula verilince YALNIZ iki iş yapılır: yedeklerin fazlası (sürümlü ve tarihli kopyalardan her grupta
+# yalnız en yenisi, birebir aynı içerikten tek kopya — "yedeğin yedeği olmasın", 7 Aralık) ve __pycache__
 # Çöp Sepeti'ne taşınır (kalıcı silme yok), okunmuş eski geri bildirim raporları kutudaki arsiv/ alt klasörüne taşınır.
 # Günlük, ses arşivi ve ortak klasör için hiçbir zaman değişiklik yapılmaz (aktarıcı yazıyor olabilir; saklama aktarıcının işi).
 #   python3 -B temizlik.py                         kuru koşu raporu
 #   python3 -B temizlik.py --uygula                taşı (toplantı/sohbet sürüyorsa durur)
 #   python3 -B temizlik.py --json                  makine okunur özet
 # Yollar değiştirilebilir (deneme için): --yedek-dizin --kod --ortak --cop --uygulama-dizin --ses-kok --okunan, ya da SUFLOR_TEMIZLIK_<AD> ortam değişkenleri.
-import argparse, datetime, json, os, re, shutil, subprocess, sys, time
+import argparse, datetime, hashlib, json, os, re, shutil, subprocess, sys, time
 sys.dont_write_bytecode = True
 
 KOD0 = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +22,8 @@ ORTAK_BILINEN = {
     "smart-turn-venv", "tstt-model", "tstt-venv", "python312", "tts-deneme", "geri-bildirim", "pocket-venv", "pocket-modeller", "agir-kilit",
 }
 YEDEK_RX = re.compile(r"^(?P<taban>.+)-v(?P<sur>\d+(?:\.\d+)+)\.(?P<uz>[A-Za-z0-9]+)$")
+# 7 Aralık ("yedeğin yedeği olmasın"): tarihli kopyalar da grup — ad-YYYYMMDD[-SSDD][-ek].uz (ör. BRIEF-gecmis-20261205-oturum-sonu.md)
+TARIH_RX = re.compile(r"^(?P<taban>.+?)-(?P<tarih>20\d{6})(?:-(?P<saat>\d{4}))?(?:-[A-Za-z0-9-]+)?\.(?P<uz>[A-Za-z0-9]+)$")
 GUN = 86400
 
 
@@ -76,15 +79,36 @@ def kalem_yedek(yedek_dizin, sakla):
         yol = os.path.join(yedek_dizin, ad)
         if os.path.islink(yol) or not os.path.isfile(yol): continue  # alt klasörlere ve bağlara dokunulmaz
         m = YEDEK_RX.match(ad)
-        if not m: continue
-        gruplar.setdefault((m["taban"], m["uz"]), []).append((surum_anahtari(m["sur"]), os.path.getmtime(yol), ad, yol))
+        if m:
+            gruplar.setdefault((m["taban"], m["uz"]), []).append((surum_anahtari(m["sur"]), os.path.getmtime(yol), ad, yol)); continue
+        t = TARIH_RX.match(ad)
+        if t: gruplar.setdefault((t["taban"] + " (tarihli)", t["uz"]), []).append(((int(t["tarih"]), int(t["saat"] or 0)), os.path.getmtime(yol), ad, yol))
     tasinacak, ozet = [], []
     for (taban, uz), l in sorted(gruplar.items()):
-        l.sort(key=lambda x: (x[0], x[1]), reverse=True)  # en yeni sürüm başta (eşitse değişiklik zamanı)
+        l.sort(key=lambda x: (x[0], x[1]), reverse=True)  # en yeni sürüm/tarih başta (eşitse değişiklik zamanı)
         fazla = l[sakla:]
         if fazla:
             tasinacak += [x[3] for x in fazla]; ozet.append(f"{taban}.{uz}: {len(l)} → {min(len(l), sakla)}")
-    return {"kalem": "yedek", "baslik": f"Sürüm yedekleri ({yedek_dizin}, her gruptan en yeni {sakla} kalır)", "toplam_grup": len(gruplar),
+    # birebir aynı içerikli üst düzey dosyalar (ad ne olursa olsun): en yenisi kalır
+    gidiyor = set(tasinacak); boyca = {}
+    for ad in adlar:
+        yol = os.path.join(yedek_dizin, ad)
+        if ad == ".DS_Store" or yol in gidiyor or os.path.islink(yol) or not os.path.isfile(yol): continue
+        boyca.setdefault(os.path.getsize(yol), []).append(yol)
+    ayni = 0
+    for l in boyca.values():
+        if len(l) < 2: continue
+        ozler = {}
+        for yol in l:
+            h = hashlib.sha256()
+            with open(yol, "rb") as f:
+                for parca in iter(lambda: f.read(1 << 20), b""): h.update(parca)
+            ozler.setdefault(h.hexdigest(), []).append(yol)
+        for k in ozler.values():
+            if len(k) < 2: continue
+            k.sort(key=os.path.getmtime, reverse=True); tasinacak += k[1:]; ayni += len(k) - 1
+    if ayni: ozet.append(f"birebir aynı içerik: {ayni} fazla kopya")
+    return {"kalem": "yedek", "baslik": f"Sürüm ve tarihli yedekler ({yedek_dizin}, her gruptan en yeni {sakla} kalır; aynı içerikten tek kopya)", "toplam_grup": len(gruplar),
             "dosya": len(tasinacak), "bayt": sum(agac_boyu(y) for y in tasinacak), "yapilacak": tasinacak, "eylem": "cop",
             "ayrinti": ozet[:12] + ([f"… +{len(ozet) - 12} grup"] if len(ozet) > 12 else [])}
 
@@ -209,7 +233,7 @@ def main(argv=None):
     E = lambda ad, varsayilan: os.environ.get("SUFLOR_TEMIZLIK_" + ad) or varsayilan
     ap = argparse.ArgumentParser(description="Suflor.me temizlik (varsayılan: kuru koşu)")
     ap.add_argument("--uygula", action="store_true", help="taşı (yedek fazlası + __pycache__ → Çöp Sepeti; okunmuş eski raporlar → kutu/arsiv)")
-    ap.add_argument("--json", action="store_true"); ap.add_argument("--yedek-sakla", type=int, default=5)
+    ap.add_argument("--json", action="store_true"); ap.add_argument("--yedek-sakla", type=int, default=1)  # 7 Aralık: yedeğin yedeği olmasın
     ap.add_argument("--gunluk-mb", type=int, default=50); ap.add_argument("--rapor-gun", type=int, default=90)
     ap.add_argument("--kod", default=E("KOD", KOD0)); ap.add_argument("--yedek-dizin", default=E("YEDEK", None))
     ap.add_argument("--ortak", default=E("ORTAK", None)); ap.add_argument("--cop", default=E("COP", os.path.join(EV, ".Trash")))
