@@ -101,6 +101,7 @@ final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }  // not/soru kutusuna yazılabilsin
 }
 final class Uygulama: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, UNUserNotificationCenterDelegate {
+    func applicationWillTerminate(_ n: Notification) { print("MENÜ: kapanıyor (pid \(getpid()))") }  // v0.255.8: yeniden başlamada kapanış saati günlükte
     var oge: NSStatusItem!; var panel: Panel!; var web: WKWebView!; var pano: PanoPencere?
     var durum: Durum = .bekliyor; var imza = ""; var gorulenKart = Set<String>(); var acikKart = Set<String>()
     var kayitci: Kayitci?; var sicakTus: EventHotKeyRef?; let masaustu = Masaustu(); var masaustuMic: MasaustuMic?; var masaustuKanit: MasaustuKanit?; var masaustuAltyazi: MasaustuAltyazi?
@@ -2257,6 +2258,19 @@ if args.contains("--izin-durum") {
     print("mikrofon=\(m) erisilebilirlik=\(AXIsProcessTrusted() ? "var" : "yok") ekran=\(CGPreflightScreenCaptureAccess() ? "var" : "yok")"); exit(0)
 }
 if args.contains("--ekran-izni") { print("ekran izni:", CGPreflightScreenCaptureAccess() ? "var" : (CGRequestScreenCaptureAccess() ? "verildi" : "soruldu")); exit(0) }
+// v0.255.8: macOS'un açtığı kopya (oturum açılışı, Ayarlar'da "Çık ve Yeniden Aç", Launchpad) `open --stdout` almaz; çıktı /dev/null'a gider ve
+// günlük kaybolur (9 Aralık: 14:38'deki yeniden başlamanın izi yoktu). Çıktı dosyaya, boruya ya da uçbirime gitmiyorsa günlüğü kendisi açar (ekleyerek).
+func gunlugeBagla() -> String {
+    var st = stat(); guard fstat(1, &st) == 0 else { return "bilinmiyor" }
+    let tur = st.st_mode & S_IFMT
+    if tur == S_IFREG { return "aktarıcı" }
+    if tur == S_IFIFO || isatty(1) != 0 { return "uçbirim" }
+    let lg = NSHomeDirectory() + "/Library/Logs/"
+    guard freopen(lg + "suflor-menu.log", "a", stdout) != nil else { return "macOS, günlük açılamadı" }
+    setvbuf(stdout, nil, _IOLBF, 0); _ = freopen(lg + "suflor-menu-hata.log", "a", stderr)
+    return "macOS"
+}
+print("MENÜ: açıldı (pid \(getpid()), açan: \(gunlugeBagla()), \(ELLE ? "argümansız" : "aktarıcı argümanlarıyla"))")
 let uyg = NSApplication.shared
 let d = Uygulama()
 uyg.delegate = d
