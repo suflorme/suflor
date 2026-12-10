@@ -647,17 +647,18 @@ def yaparken_degistir(durum=None, neden=None):  # durum: "ac" | "kapat" | None (
         n = sum(1 for k in STATE["kanitlar"].get(YAPARKEN["file"] or "", []) if k.get("kaynak") == "oto")
         _md(f"| {datetime.datetime.now().strftime('%H:%M:%S')} | **SUNULAN EKRAN** | {'paylaşım başladı (ekran değişince görüntü kendiliğinden)' if ac else f'paylaşım bitti ({n} görüntü)'} | |")
     print(f"EKRAN: paylaşım {'başladı — görüntü kaydı açık' if ac else f'bitti — {n} görüntü'}" + (f" · yol {neden}" if ac and neden else "")); return ac
-def ekran_arka_yaz(metin):  # 10 Aralık: toplantı sekmesi arkadayken paylaşım görüntüsü alınamadı — boşluk günlüğe ve (kayıt açıksa) toplantı dosyasına. metin: "HH:MM:SS|HH:MM:SS|sn"
+def ekran_arka_yaz(metin):  # 10 Aralık: toplantı sekmesi arkadayken paylaşım görüntüsü alınamadı — boşluk günlüğe ve (kayıt açıksa) toplantı dosyasına. metin: "HH:MM:SS|HH:MM:SS|sn[|neden]"
+    # Eklenti arka sekmede kareyi görüntü akışından alır; bu olay yalnız o dönemde hiç kare alınamadıysa gelir. neden: kısa etiket (oge-yok, srcobject-yok, hata adı)
     if gizli_acik(): return False
-    m = re.fullmatch(r"(\d{2}:\d{2}:\d{2})\|(\d{2}:\d{2}:\d{2})\|(\d{1,5})", str(metin or "").strip())
+    m = re.fullmatch(r"(\d{2}:\d{2}:\d{2})\|(\d{2}:\d{2}:\d{2})\|(\d{1,5})(?:\|([\w-]{1,30}))?", str(metin or "").strip(), re.A)
     if not m: return False
     for sa in m.group(1, 2):
         h, dk, sn = (int(x) for x in sa.split(":"))
         if h > 23 or dk > 59 or sn > 59: return False
     n = int(m.group(3))
     if not 5 <= n <= 36000: return False
-    print(f"EKRAN: toplantı sekmesi arkadaydı {m.group(1)}–{m.group(2)} ({n} sn) — bu sürede görüntü alınamadı")
-    if yaparken_acik(): _md(f"| {m.group(1)} | **SUNULAN EKRAN** | toplantı sekmesi arkadaydı ({n} sn) — bu sürede görüntü alınamadı | |")
+    print(f"EKRAN: toplantı sekmesi arkadaydı ve görüntü akışı okunamadı {m.group(1)}–{m.group(2)} ({n} sn) — bu sürede görüntü alınamadı" + (f" · neden {m.group(4)}" if m.group(4) else ""))
+    if yaparken_acik(): _md(f"| {m.group(1)} | **SUNULAN EKRAN** | toplantı sekmesi arkadaydı ve görüntü akışı okunamadı ({n} sn) — bu sürede görüntü alınamadı | |")
     return True
 def paylasim_bildir(var, neden=None):  # eklentinin nabzı (kararlı değer): paylaşım başlayınca kayıt açılır, bitince kapanır
     # neden: eklentinin hangi yoldan "var" dediği (yalnız harf/rakam/boşluk/x/%; ad içermez) — paylaşım yokken açılırsa günlükten bulunur

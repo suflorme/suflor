@@ -531,6 +531,12 @@ function paylasimOlcek() {
 // kapladığı dikdörtgen (sığdırma: kenar boşlukları atılır), görünen alana oranla {x,y,w,h}. Kendiliğinden kanıtın karşılaştırması ve kanıttaki
 // yazı yalnız bu bölgeye bakar: 4 Kasım toplantısında sekmenin geri kalanı (canlı altyazı, kameralar) her an değişiyordu. Bulunamazsa null.
 function paylasimBolge() {
+  const en = paylasimOge(); if (!en) return null;
+  const k = n => Math.round(n * 10000) / 10000;
+  return { x: k(en.x), y: k(en.y), w: k(en.w), h: k(en.h) };
+}
+// paylasimBolge'nin öğesi (10 Aralık: sekme arkadayken kare doğrudan bu öğeden alınır — aynı ölçüt): { el, alan, x, y, w, h } | null
+function paylasimOge() {
   let en = null; const W = innerWidth, H = innerHeight;
   for (const v of document.querySelectorAll("video, canvas")) {
     const gw = v.tagName === "CANVAS" ? v.width : v.videoWidth, gh = v.tagName === "CANVAS" ? v.height : v.videoHeight;
@@ -541,10 +547,9 @@ function paylasimBolge() {
     const x1 = Math.min(W, r.left + (r.width + cw) / 2), y1 = Math.min(H, r.top + (r.height + ch) / 2);
     const alan = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
     if (alan < W * H * 0.15 || (en && alan <= en.alan)) continue;
-    en = { alan, x: x0 / W, y: y0 / H, w: (x1 - x0) / W, h: (y1 - y0) / H };
+    en = { el: v, alan, x: x0 / W, y: y0 / H, w: (x1 - x0) / W, h: (y1 - y0) / H };
   }
-  const k = n => Math.round(n * 10000) / 10000;
-  return en && { x: k(en.x), y: k(en.y), w: k(en.w), h: k(en.h) };
+  return en;
 }
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     if (msg.type === "nabiz") { ping("arka-plan"); reply({ ok: true, vis: document.visibilityState }); return; }
@@ -846,24 +851,80 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     }
     // Ekran paylaşımı kaydı (eski "yaparken kaydet"; aktarıcı paylaşım sürerken açar): toplantı sekmesi 1,5 sn'de bir arka plana "kare" der;
     // karşılaştırma ve kendiliğinden kanıt background.js'te.
-    // Şerit ve uyarı alanı maskelenir (kart gelince "ekran değişti" sayılmasın). Sekme görünür değilse istenmez.
-    let otoZaman = null, otoArkaT = 0;
-    // sekme arkadayken görüntü alınamaz: boşluk (≥ 5 sn) sekme görününce ya da kayıt kapanınca aktarıcıya bildirilir (10 Aralık)
+    // Şerit ve uyarı alanı maskelenir (kart gelince "ekran değişti" sayılmasın).
+    // Sekme arkadayken (10 Aralık): captureVisibleTab çalışmaz; kare doğrudan paylaşılan video öğesinin akışından alınır (otoArkaKare).
+    let otoZaman = null, otoArkaT = 0, otoArkaOk = false, otoArkaNeden = "", otoArkaSuruyor = false, otoArkaSon = null;
+    // arka sekmede görüntü akışından hiç kare alınamadıysa boşluk (≥ 5 sn) sekme görününce ya da kayıt kapanınca aktarıcıya bildirilir;
+    // en az bir kare karara girdiyse bildirilmez. Neden (öğe yok / srcObject yok / hata adı) yalnız kısa etiket — içerik ya da ad yok.
     const otoSaat = t => new Date(t).toTimeString().slice(0, 8);
     function otoArkaKapat() {
       const t0 = otoArkaT; otoArkaT = 0; if (!t0) return;
       const sn = Math.round((Date.now() - t0) / 1000);
-      if (sn >= 5) olay("ekran-arka", `${otoSaat(t0)}|${otoSaat(Date.now())}|${sn}`);
+      if (sn >= 5 && !otoArkaOk) olay("ekran-arka", `${otoSaat(t0)}|${otoSaat(Date.now())}|${sn}` + (otoArkaNeden ? "|" + otoArkaNeden : ""));
+      otoArkaOk = false; otoArkaNeden = "";
+      if (otoArkaSon) { try { otoArkaSon.bmp.close(); } catch (e) {} otoArkaSon = null; }
     }
     function otoArkaBak() {
-      if (document.visibilityState !== "visible") { if (!otoArkaT) otoArkaT = Date.now(); }
+      if (document.visibilityState !== "visible") { if (!otoArkaT) { otoArkaT = Date.now(); otoArkaOk = false; otoArkaNeden = ""; } }
       else if (otoArkaT) otoArkaKapat();
     }
     document.addEventListener("visibilitychange", () => { if (otoZaman) otoArkaBak(); });  // zamanlayıcı arka sekmede kısılır; geçişin anı buradan
+    // Izgara boyutu ve gri formülü background.js otoKare ile birebir aynı olmalı (OTO_W/OTO_H, (r·77 + g·150 + b·29) >> 8);
+    // test/ekran-oto.py ikisini karşılaştırır.
+    const OTO_W = 128, OTO_H = 72;
+    const otoSure = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("Timeout")), ms))]);
+    // Paylaşılan öğeden tam çözünürlüklü kare → ImageBitmap. Öncelik: video.srcObject (MediaStream, WebRTC) canlı izinden ImageCapture.grabFrame
+    // (sayfa çizimi arka sekmede durmuş olsa da iz akar); olmazsa drawImage(video). Tuval (canvas) öğesi doğrudan çizilir — sayfa arka sekmede
+    // tuvali güncellemiyorsa kare bayattır (değişim görülmez, yanlış kayıt da üretmez). Hata atarsa neden kısa etiket (Error.name / durum).
+    async function otoArkaKare() {
+      const o = paylasimOge(); if (!o) throw Object.assign(new Error(), { name: "oge-yok" });
+      const v = o.el;
+      if (v.tagName === "VIDEO") {
+        const ms = v.srcObject;
+        const iz = ms && typeof ms.getVideoTracks === "function" ? ms.getVideoTracks().find(t => t.readyState === "live" && t.enabled) : null;
+        if (iz && typeof ImageCapture === "function") {
+          try { return await otoSure(new ImageCapture(iz).grabFrame(), 2000); } catch (e) { if (v.readyState < 2) throw e; }  // drawImage'a düş
+        } else if (!ms && v.readyState < 2) throw Object.assign(new Error(), { name: "srcobject-yok" });
+        if (!v.videoWidth || v.readyState < 2) throw Object.assign(new Error(), { name: "video-hazir-degil" });
+        return await createImageBitmap(v);
+      }
+      if (!v.width || !v.height) throw Object.assign(new Error(), { name: "tuval-bos" });
+      return await createImageBitmap(v);
+    }
+    async function otoArkaTur() {
+      if (otoArkaSuruyor) return; otoArkaSuruyor = true;
+      try {
+        const bmp = await otoArkaKare();
+        if (!bmp.width || !bmp.height) { bmp.close(); throw Object.assign(new Error(), { name: "bos-kare" }); }
+        const c = new OffscreenCanvas(OTO_W, OTO_H), x = c.getContext("2d", { willReadFrequently: true });
+        x.drawImage(bmp, 0, 0, OTO_W, OTO_H);
+        let d; try { d = x.getImageData(0, 0, OTO_W, OTO_H).data; } catch (e) { bmp.close(); throw e; }  // SecurityError: kirli (taint) kaynak
+        const g = new Array(OTO_W * OTO_H);
+        for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+        if (otoArkaSon) try { otoArkaSon.bmp.close(); } catch (e) {}
+        otoArkaSon = { bmp, w: bmp.width, h: bmp.height };  // kayıt kararı çıkarsa arka plan PNG'yi bundan ister (otoArkaPng)
+        otoArkaOk = true;
+        chrome.runtime.sendMessage({ type: "otoKareArka", g }).catch(() => {});
+      } catch (e) {
+        if (!otoArkaOk && !otoArkaNeden) otoArkaNeden = String(e && e.name || "hata").replace(/[^\w-]/g, "").slice(0, 30) || "hata";
+      } finally { otoArkaSuruyor = false; }
+    }
+    async function otoArkaPng() {
+      const s = otoArkaSon; if (!s) return null;
+      const c = new OffscreenCanvas(s.w, s.h); c.getContext("2d").drawImage(s.bmp, 0, 0);
+      const blob = await c.convertToBlob({ type: "image/png" });
+      const png = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+      return { png, w: s.w, h: s.h };
+    }
+    chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+      if (msg.type !== "otoArkaPng") return;
+      otoArkaPng().then(r => reply(Object.assign({ meeting: meetingInfo() }, r || {})), () => reply({ meeting: meetingInfo() })); return true;
+    });
     function otoAyarla(acik) {
       if (acik && !otoZaman && window.top === window) otoZaman = setInterval(() => {
         otoArkaBak();
-        if (document.visibilityState !== "visible" || !(inMeeting() || inCall())) return;
+        if (!(inMeeting() || inCall())) return;
+        if (document.visibilityState !== "visible") { otoArkaTur(); return; }  // arkada: görüntü akışından
         const maske = [...document.querySelectorAll("#suflor-serit, #suflor-toast")].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height)
           .map(r => ({ x: r.left / innerWidth, y: r.top / innerHeight, w: r.width / innerWidth, h: r.height / innerHeight }));
         let bolge = null; try { bolge = paylasimBolge(); } catch (e) {}

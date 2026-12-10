@@ -27,6 +27,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   }
   if (msg.type === "kanit") kanit(sender.tab, msg.kaynak, msg.istek, msg.not);
   if (msg.type === "otoKare") otoKare(sender.tab, msg.maske, msg.bolge);
+  if (msg.type === "otoKareArka") otoKareArka(sender.tab, msg.g);
   if (msg.type === "whisperKarsi") karsiBaslat(null, "popup");       // popup düğmesi (eklenti çağrıldı: izin var)
   if (msg.type === "whisperKarsiDur") offDur();                       // toplantıdan çıkıldı
   if (msg.type === "offBitti") karsiTab = null;
@@ -255,6 +256,28 @@ async function otoKare(tab, maske, bolge) {
   } catch (e) { return; }  // sekme o an çekilemiyor (pencere simge durumunda ya da sayfa değişiyor): sonraki karede
   const k = otoKarar(OTO, g, !!b, Date.now());
   if (k) return kanit(tab, "oto", null, k.donus ? "dönüş: önceki ekrana dönüldü" : k.yedek ? "küçük değişim (yedek)" : null);
+}
+// Sekme arkadayken (10 Aralık): içerik betiği kareyi paylaşılan video öğesinin akışından alır, 128×72 gri ızgarayı (aynı formül) yollar;
+// karar aynı durumla (OTO) verilir — önde/arkada geçişte bir fazla kayıt olabilir. Kayıt çıkarsa tam çözünürlüklü PNG içerik betiğinden
+// istenir ve kanıt ucuna "oto" olarak gider. Görüntünün tamamı paylaşılan içerik: bölge {0,0,1,1}. Şerit gizleme, toast, bildirim yok;
+// sekme öne getirilmez. Gizli toplantı, ekran_oto ve 200 sınırı aktarıcının /kanit kuralında.
+let arkaBusy = false;
+async function otoKareArka(tab, g0) {
+  if (!tab || busy || arkaBusy || !Array.isArray(g0) || g0.length !== OTO_W * OTO_H) return;
+  const k = otoKarar(OTO, Uint8Array.from(g0), true, Date.now());
+  if (!k) return;
+  arkaBusy = true;
+  try {
+    const not = ["sekme arkadayken (görüntü akışından)", k.donus ? "dönüş: önceki ekrana dönüldü" : k.yedek ? "küçük değişim (yedek)" : ""].filter(Boolean).join(" · ");
+    const r0 = await Promise.race([chrome.tabs.sendMessage(tab.id, { type: "otoArkaPng" }, { frameId: 0 }), new Promise(r => setTimeout(() => r(null), 5000))]).catch(() => null);
+    if (!r0 || !r0.png) return kanitOlay("oto: arka sekme görüntüsü alınamadı");
+    const r = await fetch((await relayAdr()) + "/kanit", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ png: r0.png, meeting: r0.meeting || { title: "Toplantı" }, kaynak: "oto", istek: null, not, w: r0.w, h: r0.h, paylasim: { olcek: 1, bolge: { x: 0, y: 0, w: 1, h: 1 } } }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.sinir && !OTO.sinir) { OTO.sinir = true; kanitOlay("oto: toplantı sınırı doldu, kendiliğinden kanıt durdu"); }
+    else if (!j.ok) kanitOlay("oto: " + (j.err || "aktarıcı HTTP " + r.status));
+  } catch (e) { kanitOlay("oto: " + String(e.message || e).slice(0, 160)); }
+  finally { arkaBusy = false; }
 }
 // toplantı hatırlatması: dakikada bir aktarıcının takvimine bakar (Mac Takvim, Suflor Takvim yardımcısı). Bir toplantı
 // ≤ 5 dk sonra başlıyorsa ve Claude bu alanda izlemiyorsa bildirim: "Suflor'u başlat" (Terminal'de /toplanti) · "Panoyu aç".

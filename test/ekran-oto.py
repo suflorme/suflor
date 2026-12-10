@@ -2,7 +2,7 @@
 # v0.187.0 (5 Kasım): kendiliğinden kanıtın karar kuralı (background.js OTO-KARAR-BAS/SON bloğu) headless Chrome'da yapay ızgaralarla sınanır:
 # ilk kararlı ekran, aynı ekran tekrar kaydedilmez, değişirken kaydedilmez, açılır pencere ve DÖNÜŞ kaydedilir, 10 sn aralık bekletir ama
 # kaybettirmez, gidip gelme 2 dk'da en çok 3 dönüş, sekme arkadayken (kare yok) geri gelince aynı ekran yeniden kaydedilmez.
-# background.js'te otoKarar değişince koştur:   PYTHONDONTWRITEBYTECODE=1 python3 test/ekran-oto.py   (~5 sn; headless Chrome — test kilidiyle)
+# background.js otoKarar ya da content.js otoArkaTur değişince koştur:   PYTHONDONTWRITEBYTECODE=1 python3 test/ekran-oto.py   (~5 sn; headless Chrome — test kilidiyle)
 import os, re, shutil, subprocess, sys, tempfile
 sys.dont_write_bytecode = True
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -11,6 +11,12 @@ if not os.path.exists(CHROME): sys.exit("atlandı: Chrome yok")
 bg = open(os.path.join(KOD, "background.js"), encoding="utf-8").read()
 m = re.search(r"^const OTO_W .*?(?=^// OTO-KARAR-SON)", bg, re.S | re.M)
 if not m: sys.exit("✗ background.js'te OTO-KARAR bloğu bulunamadı")
+# 10 Aralık: sekme arkadayken ızgara içerik betiğinde (content.js otoArkaTur) — boyut ve gri formülü background.js otoKare ile birebir aynı olmalı
+cs = open(os.path.join(KOD, "content.js"), encoding="utf-8").read()
+GRI = "(d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8"
+bw, cw = re.search(r"const OTO_W = (\d+), OTO_H = (\d+)", bg), re.search(r"const OTO_W = (\d+), OTO_H = (\d+);", cs)
+ESLES = bool(bw and cw and bw.groups() == cw.groups() and GRI in bg and GRI in cs and "otoKarar(OTO, Uint8Array.from(g0), true" in bg)
+print(("✓ " if ESLES else "✗ ") + "arka sekme ızgarası (content.js) background.js ile aynı boyut ve gri formülü")
 SENARYO = r"""
 const N = OTO_W * OTO_H, sonuc = [];
 function izgara(tohum, kutu) {  // tohum: zemin deseni; kutu: [x0,y0,x1,y1] hücrede açık renkli dikdörtgen (açılır pencere)
@@ -85,5 +91,5 @@ o = subprocess.run([CHROME, "--headless=new", "--disable-gpu", f"--user-data-dir
 shutil.rmtree(T, ignore_errors=True)
 g = re.search(r"SONUC\n(.*?)\nSON", o, re.S)
 if not g: print(o[-2000:]); sys.exit("✗ sonuç alınamadı (betik hatası?)")
-print(g.group(1)); n = g.group(1).count("✗ ")
+print(g.group(1)); n = g.group(1).count("✗ ") + (0 if ESLES else 1)
 print("kendiliğinden kanıt kuralı:", "✓ hepsi geçti" if not n else f"✗ {n} sorun"); sys.exit(1 if n else 0)
