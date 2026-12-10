@@ -647,6 +647,18 @@ def yaparken_degistir(durum=None, neden=None):  # durum: "ac" | "kapat" | None (
         n = sum(1 for k in STATE["kanitlar"].get(YAPARKEN["file"] or "", []) if k.get("kaynak") == "oto")
         _md(f"| {datetime.datetime.now().strftime('%H:%M:%S')} | **SUNULAN EKRAN** | {'paylaşım başladı (ekran değişince görüntü kendiliğinden)' if ac else f'paylaşım bitti ({n} görüntü)'} | |")
     print(f"EKRAN: paylaşım {'başladı — görüntü kaydı açık' if ac else f'bitti — {n} görüntü'}" + (f" · yol {neden}" if ac and neden else "")); return ac
+def ekran_arka_yaz(metin):  # 10 Aralık: toplantı sekmesi arkadayken paylaşım görüntüsü alınamadı — boşluk günlüğe ve (kayıt açıksa) toplantı dosyasına. metin: "HH:MM:SS|HH:MM:SS|sn"
+    if gizli_acik(): return False
+    m = re.fullmatch(r"(\d{2}:\d{2}:\d{2})\|(\d{2}:\d{2}:\d{2})\|(\d{1,5})", str(metin or "").strip())
+    if not m: return False
+    for sa in m.group(1, 2):
+        h, dk, sn = (int(x) for x in sa.split(":"))
+        if h > 23 or dk > 59 or sn > 59: return False
+    n = int(m.group(3))
+    if not 5 <= n <= 36000: return False
+    print(f"EKRAN: toplantı sekmesi arkadaydı {m.group(1)}–{m.group(2)} ({n} sn) — bu sürede görüntü alınamadı")
+    if yaparken_acik(): _md(f"| {m.group(1)} | **SUNULAN EKRAN** | toplantı sekmesi arkadaydı ({n} sn) — bu sürede görüntü alınamadı | |")
+    return True
 def paylasim_bildir(var, neden=None):  # eklentinin nabzı (kararlı değer): paylaşım başlayınca kayıt açılır, bitince kapanır
     # neden: eklentinin hangi yoldan "var" dediği (yalnız harf/rakam/boşluk/x/%; ad içermez) — paylaşım yokken açılırsa günlükten bulunur
     if gizli_acik(): return  # v0.89.1: gizli toplantıda kendiliğinden kanıt yok
@@ -2736,6 +2748,7 @@ class H(BaseHTTPRequestHandler):
             return self._json(sy)
         if self.path == "/olay":  # eklentiden tanı satırı (kanıt hatası, Whisper kanalı açıldı/kapandı) → günlük
             if p.get("tur") == "soyle-web": ts_web_durum(p.get("metin")); return self._json({"ok": True})
+            if p.get("tur") == "ekran-arka": ekran_arka_yaz(p.get("metin")); return self._json({"ok": True})
             if p.get("tur") == "konusmaci": print(f"KONUŞMACI: {' '.join(str(p.get('metin') or '').split())[:300]}"); return self._json({"ok": True})  # toplanti-claude.py ertelenen etiketleme
             print(f"EKLENTİ: {str(p.get('tur') or '?')[:40]} · {' '.join(str(p.get('metin') or '').split())[:300]}"); return self._json({"ok": True})
         if self.path == "/kanit-masaustu":  # menü uygulamasının toplantı penceresi görüntüsü (anahtarla; Origin yalnız aktarıcının kendisi ya da yok)

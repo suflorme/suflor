@@ -847,16 +847,29 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     // Ekran paylaşımı kaydı (eski "yaparken kaydet"; aktarıcı paylaşım sürerken açar): toplantı sekmesi 1,5 sn'de bir arka plana "kare" der;
     // karşılaştırma ve kendiliğinden kanıt background.js'te.
     // Şerit ve uyarı alanı maskelenir (kart gelince "ekran değişti" sayılmasın). Sekme görünür değilse istenmez.
-    let otoZaman = null;
+    let otoZaman = null, otoArkaT = 0;
+    // sekme arkadayken görüntü alınamaz: boşluk (≥ 5 sn) sekme görününce ya da kayıt kapanınca aktarıcıya bildirilir (10 Aralık)
+    const otoSaat = t => new Date(t).toTimeString().slice(0, 8);
+    function otoArkaKapat() {
+      const t0 = otoArkaT; otoArkaT = 0; if (!t0) return;
+      const sn = Math.round((Date.now() - t0) / 1000);
+      if (sn >= 5) olay("ekran-arka", `${otoSaat(t0)}|${otoSaat(Date.now())}|${sn}`);
+    }
+    function otoArkaBak() {
+      if (document.visibilityState !== "visible") { if (!otoArkaT) otoArkaT = Date.now(); }
+      else if (otoArkaT) otoArkaKapat();
+    }
+    document.addEventListener("visibilitychange", () => { if (otoZaman) otoArkaBak(); });  // zamanlayıcı arka sekmede kısılır; geçişin anı buradan
     function otoAyarla(acik) {
       if (acik && !otoZaman && window.top === window) otoZaman = setInterval(() => {
+        otoArkaBak();
         if (document.visibilityState !== "visible" || !(inMeeting() || inCall())) return;
         const maske = [...document.querySelectorAll("#suflor-serit, #suflor-toast")].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height)
           .map(r => ({ x: r.left / innerWidth, y: r.top / innerHeight, w: r.width / innerWidth, h: r.height / innerHeight }));
         let bolge = null; try { bolge = paylasimBolge(); } catch (e) {}
         chrome.runtime.sendMessage({ type: "otoKare", maske, bolge }).catch(() => {});
       }, 1500);  // 5 Kasım: 3 sn → 1,5 sn (kararlılık ~1,5 sn; kısa açılır pencere de görülsün)
-      else if (!acik && otoZaman) { clearInterval(otoZaman); otoZaman = null; }
+      else if (!acik && otoZaman) { clearInterval(otoZaman); otoZaman = null; otoArkaKapat(); }
     }
     // sesli çeviri okunurken toplantı sesi kısılır (v0.29.3): sayfadaki ses/video öğeleri %30'a, okuma bitince (ya da süre dolunca) eski düzeye.
     // Teams sesi Web Audio ile çalıyorsa öğe sesi etkisizdir — gerçek toplantıda doğrulanmadı.

@@ -20,9 +20,9 @@ function izgara(tohum, kutu) {  // tohum: zemin deseni; kutu: [x0,y0,x1,y1] hüc
   return g;
 }
 function gurultu(g, n) { const h = g.slice(); for (let i = 0; i < n; i++) h[(i * 997) % N] ^= 0x80; return h; }  // n hücre değişir
-const A = izgara(1), B = izgara(2), P = izgara(1, [20, 10, 44, 26]);  // P: A üstünde ~%16'lık açılır pencere
+const A = izgara(1), B = izgara(2), P = izgara(1, [40, 20, 88, 52]);  // P: A üstünde ~%16'lık açılır pencere (128×72 ızgarada 48×32 hücre)
 const D = otoYeni(); let t = 1000000; const kayit = [];
-const kare = (g, sn = 1.5, bolgeli = true) => { t += sn * 1000; const k = otoKarar(D, g, bolgeli, t); if (k) kayit.push([Math.round((t - 1000000) / 100) / 10, k.donus]); return k; };
+const kare = (g, sn = 1.5, bolgeli = true) => { t += sn * 1000; const k = otoKarar(D, g, bolgeli, t); if (k) kayit.push([Math.round((t - 1000000) / 100) / 10, k.donus, !!k.yedek]); return k; };
 const ok = (ad, k) => sonuc.push((k ? "✓ " : "✗ ") + ad);
 kare(A); ok("ilk kare tek başına kaydedilmez (kararlılık bekler)", kayit.length === 0);
 kare(A); ok("ikinci aynı kare (1,5 sn kararlı) → ilk ekran kaydedilir", kayit.length === 1 && kayit[0][1] === false);
@@ -50,13 +50,32 @@ ok("sekme 20 sn arkadaydı, aynı ekran yeniden kaydedilmez", kayit.length === n
 kare(izgara(30), 1.5, false); kare(izgara(30), 1.5, false);
 ok("bölgesiz ızgara bölgeliyle karşılaştırılmaz (ayrı geçmiş): kaydedilir", kayit.length === n0 + 1);
 const n1 = kayit.length; let Z = izgara(30);
-for (let i = 0; i < 40; i++) { Z = Z.slice(); for (let j = 0; j < 12; j++) Z[(i * 12 + j) * 7 % N] ^= 0x80; kare(Z, 1.5, false); }
-ok("bölgesiz: yavaş birikim (her karede %0,5, toplam ~%20) kayıt üretmez (altyazı birikimi)", kayit.length === n1);
-for (let i = 0; i < 40; i++) { Z = Z.slice(); for (let j = 0; j < 12; j++) Z[(i * 12 + j) * 7 % N] ^= 0x80; kare(Z); }
+for (let i = 0; i < 40; i++) { Z = Z.slice(); for (let j = 0; j < 48; j++) Z[(i * 48 + j) * 7 % N] ^= 0x80; kare(Z, 1.5, false); }
+ok("bölgesiz: yavaş birikim (her karede %0,5, toplam ~%20; ızgara 128×72) kayıt üretmez (altyazı birikimi)", kayit.length === n1);
+for (let i = 0; i < 40; i++) { Z = Z.slice(); for (let j = 0; j < 48; j++) Z[(i * 48 + j) * 7 % N] ^= 0x80; kare(Z); }
 const n2 = kayit.length; ok(`bölgeli: yavaş değişim (içerik kayması) son kayıttan %6 farklılaşınca yine kaydedilir, her karede değil (${n2 - n1} kayıt / 40 kare)`, n2 - n1 >= 2 && n2 - n1 <= 5);
 kare(A, 31 * 60); kare(A);
 ok("30 dk sonra (yeni toplantı) geçmiş sıfırlanır: aynı ekran yeniden ilk ekran", kayit.length === n2 + 1 && D.kayit.length === 1);
 D.sinir = true; kare(B); kare(B); ok("sınır doluysa kaydedilmez", kayit.length === n2 + 1);
+// güvenlik ağı (10 Aralık): eşiğin altında ama %3,5'in üstünde kalıcı değişim 45 sn sonra kaydedilir; %2'lik gürültü kaydedilmez
+function ayri(g, n) { const h = g.slice(); for (let i = 0; i < n; i++) h[(i * 997) % N] ^= 0x80; return h; }  // n hücre kesin değişir (%n/N)
+{
+  const Dy = otoYeni(); let ty = 5000000; const ky = [];
+  const ka = (g, sn = 1.5) => { ty += sn * 1000; const k = otoKarar(Dy, g, true, ty); if (k) ky.push([ty, k.donus, !!k.yedek]); return k; };
+  const Q = ayri(A, Math.round(N * 0.04));  // ~%4: %6'nın altı, %3,5'in üstü
+  ka(A); ka(A);
+  const t0 = ty; let ilk = null;
+  for (let i = 0; i < 60; i++) { ka(Q); if (ky.length === 2 && !ilk) ilk = ty - t0; }
+  ok(`yedek: %4'lük kalıcı değişim ≥ 45 sn sonra kaydedilir (${ilk === null ? "yok" : Math.round(ilk / 1000) + " sn"}), yedek true, dönüş değil`, ky.length === 2 && ky[1][2] === true && ky[1][1] === false && ilk >= 45000 && ilk < 50000);
+  ok("yedek kaydından sonra aynı ekran yeniden kaydedilmez", ky.length === 2);
+  const Dg = otoYeni(); let tg = 9000000, ng = 0; const kg = (g) => { tg += 1500; if (otoKarar(Dg, g, true, tg)) ng++; };
+  const R = ayri(A, Math.round(N * 0.02));
+  kg(A); kg(A); const ng0 = ng; for (let i = 0; i < 80; i++) kg(R);
+  ok("%2'lik değişim (gürültü) 2 dk boyunca kaydedilmez", ng0 === 1 && ng === 1);
+  const Db = otoYeni(); let tb = 12000000, nb = 0; const kb = (g) => { tb += 1500; if (otoKarar(Db, g, false, tb)) nb++; };
+  kb(A); kb(A); const nb0 = nb; for (let i = 0; i < 60; i++) kb(Q);
+  ok("bölgesiz durumda güvenlik ağı çalışmaz (altyazı birikimi)", nb0 === 1 && nb === 1);
+}
 document.body.textContent = "SONUC\n" + sonuc.join("\n") + "\nSON";
 """
 T = tempfile.mkdtemp(prefix="ekranoto-"); h = os.path.join(T, "t.html")

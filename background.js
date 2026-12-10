@@ -184,10 +184,16 @@ async function kanit(hint, kaynak, istek, not) {
 //  · Dönüş = son 8 kaydın birine (sonuncusu dışında) eş durum. Dönüşler 2 dk'da en çok 3 (iki ekran arasında gidip gelme görüntü sayısını
 //    patlatmasın); aşılırsa dönüş kaydedilmez, bir sonraki gerçekten yeni ekran yine kaydedilir.
 //  · Bölge yoksa ayrıca iki kare arasında belirgin sıçrama (≥ %6) gerekir: altyazının yavaş birikimi kayıt üretmesin.
+//  · Güvenlik ağı (10 Aralık): kararlı ekran son kaydedilenden ≥ %3,5 ama < %6 farklıysa ve son kayıttan ≥ 45 sn geçmişse yine kaydedilir
+//    (kaydın `yedek` alanı true; dönüş sayılmaz). Bölgesizde (altyazı birikimi) çalışmaz.
+//  · Izgara 64×36 → 128×72, durgunluk eşiği %1,5 → %2 (10 Aralık): 9 Aralık gerçek toplantısında koyu temalı yönetim sayfasında sayfa içi sekme
+//    değişimi 64×36'da %3,4–7,8 farklı çıktı (çoğu %6'nın altı) ve 69 sn hiç görüntü alınmadı. Gerçek görüntülerle ölçüm: 128×72'de aynı değişimler
+//    %8,2–17; aynı ekranın iki anı (imleç/satır vurgusu) %4,2, birebir aynı %0 — %6 eşiği ayırıyor, %4,2'lik oynama yedek eşiğine (%3,5) takılabilir
+//    ama 45 sn aralıkla en çok kayıt başına bir görüntü üretir.
 //  · İki kayıt arası en az 10 sn (bekleyen durum kaybolmaz: süre dolunca hâlâ farklıysa kaydedilir); toplantı başına 200 sınırı aktarıcıda.
 // 15 sn kare gelmezse (sekme arkada) yalnız kare karşılaştırması baştan başlar, kayıt geçmişi kalır (geri gelince aynı ekran yeniden
 // kaydedilmez); 30 dk kare gelmezse (yeni toplantı) geçmiş ve sınır işareti de sıfırlanır.
-const OTO_W = 64, OTO_H = 36, OTO_FARK = 24, OTO_DEGISIM = 0.06, OTO_DURGUN = 0.015, OTO_ARA = 10000,
+const OTO_W = 128, OTO_H = 72, OTO_FARK = 24, OTO_DEGISIM = 0.06, OTO_DURGUN = 0.02, OTO_ARA = 10000, OTO_YEDEK_FARK = 0.035, OTO_YEDEK_ARA = 45000,
   OTO_GECMIS = 8, OTO_DONUS_PENCERE = 120000, OTO_DONUS_EN_COK = 3, OTO_BOS = 15000, OTO_SIFIR = 30 * 60000;
 // OTO-KARAR-BAS (saf karar; test/ekran-oto.py bu bloğu headless Chrome'da sınar)
 function otoYeni() { return { kare: null, bolgeli: null, kayit: [], son: 0, donus: [], t: 0, sinir: false, degisti: true }; }
@@ -206,16 +212,24 @@ function otoKarar(D, g, bolgeli, simdi) {
   if (!bolgeli && !D.degisti) return null;
   const es = D.kayit.filter(k => k.bolgeli === bolgeli);
   const son = es[es.length - 1];
-  if (son && otoOran(g, son.g) < OTO_DEGISIM) { D.degisti = false; return null; }  // son kaydedilenle aynı ekran
+  let yedek = false;
+  if (son) {
+    const fark = otoOran(g, son.g);
+    if (fark < OTO_DEGISIM) {
+      // güvenlik ağı: küçük ama kalıcı değişim (koyu tema, sayfa içi sekme) uzun süre kaydedilmezse bir kez al; bölgesizde altyazı birikimi sayılır, çalışmaz
+      if (!(bolgeli && fark >= OTO_YEDEK_FARK && simdi - D.son >= OTO_YEDEK_ARA)) { D.degisti = false; return null; }
+      yedek = true;
+    }
+  }
   if (simdi - D.son < OTO_ARA) return null;  // çok erken: durum bekler, süre dolunca yeniden bakılır
-  const donus = es.slice(0, -1).some(k => otoOran(g, k.g) < OTO_DEGISIM);
+  const donus = !yedek && es.slice(0, -1).some(k => otoOran(g, k.g) < OTO_DEGISIM);
   if (donus) {
     D.donus = D.donus.filter(t => simdi - t < OTO_DONUS_PENCERE);
     if (D.donus.length >= OTO_DONUS_EN_COK) return null;
     D.donus.push(simdi);
   }
   D.kayit.push({ g, bolgeli, t: simdi }); if (D.kayit.length > OTO_GECMIS) D.kayit.shift();
-  D.son = simdi; D.degisti = false; return { donus, kayit: D.kayit.length };
+  D.son = simdi; D.degisti = false; return { donus, yedek, kayit: D.kayit.length };
 }
 // OTO-KARAR-SON
 const OTO = otoYeni();
@@ -240,7 +254,7 @@ async function otoKare(tab, maske, bolge) {
     }
   } catch (e) { return; }  // sekme o an çekilemiyor (pencere simge durumunda ya da sayfa değişiyor): sonraki karede
   const k = otoKarar(OTO, g, !!b, Date.now());
-  if (k) return kanit(tab, "oto", null, k.donus ? "dönüş: önceki ekrana dönüldü" : null);
+  if (k) return kanit(tab, "oto", null, k.donus ? "dönüş: önceki ekrana dönüldü" : k.yedek ? "küçük değişim (yedek)" : null);
 }
 // toplantı hatırlatması: dakikada bir aktarıcının takvimine bakar (Mac Takvim, Suflor Takvim yardımcısı). Bir toplantı
 // ≤ 5 dk sonra başlıyorsa ve Claude bu alanda izlemiyorsa bildirim: "Suflor'u başlat" (Terminal'de /toplanti) · "Panoyu aç".
