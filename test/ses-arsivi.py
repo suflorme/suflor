@@ -79,10 +79,13 @@ ns2 = dict(ns); ns2["subprocess"] = Sahte; exec(compile(blok.replace("def _sa_ko
 try: ns2["_sa_tmutil"]("/yok"); kontrol("tmutil hatası sessiz (günlüğe)", True)
 except Exception: kontrol("tmutil hatası sessiz (günlüğe)", False)
 # 9) dışarı giden yollar klasörü görmez
-for f in ("teshis.py", "aktarici/beta-veri.py", "aktarici/arsiv.py", "relay.py"):
+for f in ("teshis.py", "aktarici/beta-veri.py", "aktarici/toplantilar.py", "relay.py"):
     s = open(os.path.join(KOD, f), encoding="utf-8").read(); kontrol(f"{f}: ses-arsivi/ses_arsivi anılmaz", "ses-arsivi" not in s and "ses_arsivi" not in s)
-ar = open(os.path.join(KOD, "aktarici", "arsiv.py"), encoding="utf-8").read()
-kontrol("arsiv.py yalnız BASE altındaki .md dosyalarını sayar (klasör toplantı sayılmaz)", "ARSIV_DOSYA_RX.match" in ar and r"\.md$" in ar)
+ar = open(os.path.join(KOD, "aktarici", "toplantilar.py"), encoding="utf-8").read()
+kontrol("toplantilar.py yalnız BASE altındaki .md dosyalarını sayar (klasör toplantı sayılmaz)", "ARSIV_DOSYA_RX.match" in ar and r"\.md$" in ar)
+# 11 Aralık: toplantı sesi (tam kayıttan toplanti.m4a) yalnız ses bölümünde ve 127.0.0.1'den biletle/anahtarla; arama ve liste metni ses klasörüne bakmaz
+ara = ar.split("# --- Toplantılar: rapor, ekranlar, ses", 1)
+kontrol("toplantilar.py: arama/döküm bölümü ses arşivine bakmaz; ses okuması ayrı bölümde", len(ara) == 2 and "_sa_kok" not in ara[0] and "_sa_kok" in ara[1])
 # 10) eğitim havuzu (ses_arsivi_egitim)
 HK = os.path.join(BASE, "egitim-havuzu")
 def yap(ad, yas, bayt=1000):
@@ -118,7 +121,7 @@ shutil.rmtree(HK); open(HK, "w").write("x"); yap("e-eski", 20); yap("e-yeni", 1)
 ns["_SA"]["havuz_tm"] = True; kontrol("havuz yazılamıyorsa istisna yok, klasör silinir", ns["ses_arsivi_temizle"](gun=14) == 1 and not os.path.exists(os.path.join(KOK, "e-eski")))
 os.remove(HK)
 # havuz diğer yollara görünmez
-for f in ("teshis.py", "aktarici/beta-veri.py", "aktarici/arsiv.py", "relay.py", "kullanim.py"):
+for f in ("teshis.py", "aktarici/beta-veri.py", "aktarici/toplantilar.py", "relay.py", "kullanim.py"):
     s_ = open(os.path.join(KOD, f), encoding="utf-8").read(); kontrol(f"{f}: egitim-havuzu anılmaz", "egitim-havuzu" not in s_ and "egitim_havuzu" not in s_)
 shutil.rmtree(T, ignore_errors=True)
 print("\nTüm denetimler geçti." if not hatalar else f"\n{len(hatalar)} denetim kaldı: {hatalar}"); sys.exit(1 if hatalar else 0)

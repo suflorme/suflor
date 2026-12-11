@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Toplantı arşivi (aktarici/arsiv.py, v0.116.0): /toplantilar listesi, /toplantilar?q= araması (kök eşleşmesi, bütün sözcükler, özet satırları,
+# Toplantı arşivi (v0.116.0; 11 Aralık'tan aktarici/toplantilar.py, rapor/ses uçları test/toplantilar.py'de): /toplantilar listesi, /toplantilar?q= araması (kök eşleşmesi, bütün sözcükler, özet satırları,
 # vurgu parçaları), /toplantilar/dokum dökümü; anahtarsız 401, geçersiz kimlik. Yalıtılmış aktarıcı + yapay dökümler; gerçek _canli'ye dokunmaz.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/arsiv.py      (kaldı → çıkış 1; ~5 sn)
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request

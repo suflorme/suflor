@@ -1602,7 +1602,7 @@ def kesisim_geri_al(p):  # POST /kesisim {islem:"geri_al", id}: kesisim-coz.py g
     if not m: return {"ok": False, "err": "yok"}
     try: return {"ok": bool(m.geri_al(BASE, i)), "id": i}
     except Exception: return {"ok": False, "err": "hata"}
-VERI_GET = {"/status", "/animsatici", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/posta-uslup", "/eposta-onemli", "/vt-bellek", "/prova", "/bugun-veri", "/kayitlar", "/gundem-taslagi", "/kisi", "/kisi-ozet", "/kimlik", "/kayit-menu", "/izleme", "/arastirma", "/ortak", "/katilimcilar", "/kapanis-turu", "/belge-oneri", "/is-kopya", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
+VERI_GET = {"/status", "/animsatici", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/ses", "/posta-uslup", "/eposta-onemli", "/vt-bellek", "/prova", "/bugun-veri", "/kayitlar", "/gundem-taslagi", "/kisi", "/kisi-ozet", "/kimlik", "/kayit-menu", "/izleme", "/arastirma", "/ortak", "/katilimcilar", "/kapanis-turu", "/belge-oneri", "/is-kopya", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
 GECIS_YAZMA = {"/ingest", "/taslak", "/note", "/card-ack", "/ask", "/girdi", "/kanit", "/kanit-iste", "/komut", "/ses", "/olay",
                "/agenda-aktif", "/ping", "/agenda-tick", "/takvim-yenile"}
 # 13 Kasım 2026, güvenlik denetimi G4: Origin başlığı taklit edilebilir; kaynak başına onay kartı yüksek etkili yazmaları (sahte döküm satırı, Claude'a
@@ -2081,7 +2081,7 @@ bolum("sozluk-ogren")  # aktarici/sozluk-ogren.py — Kendi kendine öğrenen s�
 bolum("sozluk-hakem")  # aktarici/sozluk-hakem.py — Gemini hakemi: toplantı sonrası ses arşivi → Gemini dökümü → öğrenen sözlüğe kanıt + ölçüm (yalnız geliştiricide, S186; 3 Kasım)
 bolum("dokum-kontrol")  # aktarici/dokum-kontrol.py — toplantı sonrası döküm kontrolü: öncelikli satırlar, dinleme sayfası, ölçüm/sözlük adayı/eğitim havuzu (yalnız geliştiricide; 6 Kasım)
 bolum("notlar")  # aktarici/notlar.py — Notlar defteri: toplantı yokken kutu, soru asistana yazılı (v0.117.0, S136)
-bolum("arsiv")  # aktarici/arsiv.py — Toplantı arşivi: dökümler listesi, toplantılarda arama, dökümü panoda okuma (v0.116.0)
+bolum("toplantilar")  # aktarici/toplantilar.py — Toplantılar: dökümler listesi, arama, döküm (v0.116.0, eski arsiv.py) + rapor.json, ekranlar, toplantı sesi (plan Aşama 2)
 bolum("ceviri")  # aktarici/ceviri.py — Canlı çeviri (Faz 5)
 bolum("anlik")  # aktarici/anlik.py — Anlık uyarılar: adın geçti, uzun konuşma (Faz 6)
 bolum("gerginlik")  # aktarici/gerginlik.py — Toplantı gerginliği → kişiliğin ses tonu (v0.80.0, S87)
@@ -2520,6 +2520,8 @@ class H(BaseHTTPRequestHandler):
         k = str(self.headers.get("X-Suflor-Anahtar", ""))
         if not k and self.command == "GET" and self.path.startswith("/kanit/"):
             m = re.search(r"[?&]k=([0-9a-f]{32,64})(?:&|$)", self.path); k = m.group(1) if m else ""
+        if not k and self.command == "GET" and self.path.startswith("/toplantilar/ses?") and "tp_bilet_yetkili" in globals():
+            return tp_bilet_yetkili(self.path)  # <audio> başlık gönderemez: yalnız bu uçta, tek toplantıya bağlı kısa ömürlü bilet (aktarici/toplantilar.py)
         return bool(k) and secrets.compare_digest(k, CARD_KEY)
     def _anahtar_yok(self): return self._json({"ok": False, "err": "anahtar", "surum": SURUM}, 401)
     def _red(self):
@@ -2555,7 +2557,9 @@ class H(BaseHTTPRequestHandler):
             m = re.search(r"[?&]v=([0-9]{1,3}(?:\.[0-9]{1,3}){1,3})(?:&|$)", self.path)
             if m: STATE["_eklenti_kurulu"] = {"t": time.time(), "ver": m.group(1)}; anahtarsiz_kaydet("/takvim", str(self.headers.get("Origin", "")) or "chrome-extension://")
             return self._json({"surum": SURUM, "toplanti": toplanti_var(), "anahtar_gerekli": True})
-        if (yol in VERI_GET or yol.startswith("/kanit/")) and not self._yetkili(): return self._anahtar_yok()  # sayfa kabuğu (/, /mini) anahtarsız
+        if (yol in VERI_GET or yol.startswith("/kanit/")) and not self._yetkili():  # sayfa kabuğu (/, /mini) anahtarsız
+            if yol == "/toplantilar/ses" and re.search(r"[?&]b=", self.path): return self._json({"ok": False, "err": "bilet"}, 403)  # yanlış, bayat ya da başka toplantının bileti
+            return self._anahtar_yok()
         # Denetim sırası (değiştirme): 1) _koken (Host/Origin; değilse 403) → 2) /marka/ (anahtarsız) → 3) /kimlik?n= (anahtarsız imza) → 4) anahtarsız /takvim (sürüm)
         # → 5) VERI_GET ve /kanit/ anahtarsızsa 401 → 6) rota tablosu (ROTA_GET) → 7) eski zincir (/status, /kimlik ?ad=, /kisi…, menü yoklama işareti, /cards, kabuk sayfalar)
         r = ROTA_GET.get(yol)  # rota tablosu (tam yol); bulunmazsa aşağıdaki eski zincir
@@ -2819,8 +2823,14 @@ def _g_takvim(self, yol):  # ?tam=1 davet notları ve tüm katılımcılarla (to
 def _g_agenda(self, yol): return self._json(agenda())
 @rota("GET", "/dogrula")
 def _g_dogrula(self, yol): return self._json(dogrula_istek("yenile=1" in self.path))  # Faz D: Kurulumu denetle (aktarici/saglik.py)
-@rota("GET", "/toplantilar", "/toplantilar/dokum")
+@rota("GET", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor")
 def _g_toplantilar(self, yol): return self._json(arsiv_istek(yol, self.path))
+@rota("GET", "/toplantilar/ses")
+def _g_toplantilar_ses(self, yol): return tp_ses_sun(self)  # anahtar ya da bilet (_yetkili); Range → 206
+@rota("POST", "/toplantilar/ses-bilet", pano=True)
+def _p_toplantilar_ses_bilet(self, p, k): return self._json(tp_bilet_ver(p.get("id")))
+@rota("POST", "/toplanti-rapor")
+def _p_toplanti_rapor(self, p, k): return self._json(toplanti_rapor_yaz(p))  # Claude'un rapor taslağı → canli/toplantilar/<id>/rapor.json (anahtarlı; pano ya da toplanti-claude.py)
 @rota("GET", "/prova")
 def _g_prova(self, yol): return self._json(prova_view())  # Prova odası durumu (aktarici/prova.py; kişi adı/döküm içerir — anahtarlı)
 @rota("GET", "/bugun-veri")

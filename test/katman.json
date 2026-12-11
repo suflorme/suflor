@@ -284,6 +284,10 @@
   "sure": 0.4,
   "katman": "A"
  },
+ "test/toplantilar.py": {
+  "sure": 6.0,
+  "katman": "A"
+ },
  "test/vt-sor.py": {
   "sure": 1.0,
   "katman": "A"

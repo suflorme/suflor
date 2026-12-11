@@ -220,12 +220,12 @@
  },
  "http": {
   "/": {
-   "uzunluk": 731778,
-   "sha": "9f3a1b8f38f9f303"
+   "uzunluk": 731835,
+   "sha": "7ea815db32d73229"
   },
   "/mini": {
-   "uzunluk": 731778,
-   "sha": "9f3a1b8f38f9f303"
+   "uzunluk": 731835,
+   "sha": "7ea815db32d73229"
   },
   "/status": {
    "_ping_son": "float",
@@ -358,6 +358,7 @@
      "oto_haric": "str",
      "oto_toplanti": "bool",
      "ozet_iki_ses": "bool",
+     "ozet_sesli": "bool",
      "proaktif_aralik_dk": "int",
      "proaktif_bosta_dk": "int",
      "proaktif_gunluk_en_cok": "int",
@@ -459,6 +460,7 @@
      "oto_haric": "str",
      "oto_toplanti": "bool",
      "ozet_iki_ses": "bool",
+     "ozet_sesli": "bool",
      "proaktif_aralik_dk": "int",
      "proaktif_bosta_dk": "int",
      "proaktif_gunluk_en_cok": "int",
@@ -1132,7 +1134,7 @@
   "AÇIK SORU": 2,
   "BAĞLAM": 1,
   "DOSYA": 1,
-  "DURUM": 8,
+  "DURUM": 7,
   "DİNLE": 1,
   "HAZIR": 2,
   "HAZIR KARTLAR": 1,
