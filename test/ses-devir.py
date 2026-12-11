@@ -65,7 +65,10 @@ bak("yoksa Türkçe üslubun yalnız ilk cümlesi", m.kisilik_uslup({"ses_uslup"
 m.ton_sifirla(); _, o = cikti(m.seslendir, "<ton:sakin> Anlıyorum.", kuyruk=True); _, o2 = cikti(m.seslendir, "Bir de şuna bakalım.", kuyruk=True)
 bak("seslendir: etiket okunmaz, ton üsluba girer", "<ton" not in o and "The room is tense" in o)
 bak("aynı cevabın sonraki cümlesi de o tonla", "The room is tense" in o2)
-# 4) iki sesli özet
+# 4) iki sesli özet (v0.256.1: sesli özet varsayılan kapalı — kapalıyken okunmaz, açıkken eski davranış)
+_, o = cikti(m.ozet_sesli, {"dosya": "k.md", "degerlendirme": "Kapalı"})
+bak("sesli özet varsayılan kapalı: okunmaz", "sesli okuma kapalı (ayar ozet_sesli)" in o)
+m.AYAR["ozet_sesli"] = True
 m.STATE["_cagri_son"] = 0; _, o = cikti(m.ozet_sesli, {"dosya": "x.md", "degerlendirme": "Toplantı verimliydi", "oneri": "Bütçeyi haftaya bağlayın"})
 bak("özet iki sesle okunmaz (yalnız Pocket; bu denemede Pocket yok → okunmaz, Gemini/Mac yok)", "iki sesle" not in o and "ses Kore" not in o and "ses Charon" not in o and "özet sesli okunmadı — Pocket kurulu" in o)
 m.AYAR["ozet_iki_ses"] = False; _, o = cikti(m.ozet_sesli, {"dosya": "y.md", "degerlendirme": "İyi geçti"})

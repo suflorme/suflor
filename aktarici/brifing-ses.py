@@ -1064,6 +1064,8 @@ def _cumle(x):
     x = " ".join(re.sub(r"[*`_#>]", "", str(x or "")).split()).strip()
     return x if not x or x.endswith((".", "?", "!")) else x + "."
 def ozet_sesli(r):
+    if AYAR.get("ozet_sesli") is not True:  # v0.256.1 (11 Ara): toplantı sonu sesli özeti varsayılan kapalı — yeni toplantının başına denk gelip onu bastırıyordu; yazılı özet panoda
+        print("SES: toplantı özeti hazır — sesli okuma kapalı (ayar ozet_sesli)"); return False
     h = globals().get("HIZLI") or {}
     if h.get("okundu") and h.get("dosya") and h["dosya"] == r.get("dosya") and time.time() - h["t"] < 1800:  # v0.52.0: hızlı sesli özet okundu, yazılı özet yeniden okunmaz
         print("SES: yazılı özet hazır — hızlı özet okunmuştu, yeniden okunmadı"); return False
