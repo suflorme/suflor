@@ -1,15 +1,12 @@
 /* Suflor.me kurulum sihirbazı — Mac'in ilk kurulum yardımcısı gibi: her ekranda tek iş, ortada simge, ince başlık,
    tek cümle açıklama; altta Geri · noktalar · Devam. Tasarım dili Bugün sayfasıyla bir (pano/bugun.css): belirteçler
-   pano/renk.css (--b-* renkler) ve pano/yazi.css (yazı tipleri, --b-yz-* boylar, --b-k-* köşeler) — kurulum.py ikisini de sunar;
-   burada yalnız sihirbazın kendi adları ve yerleşim. Pirinç yalnız logo işaretinde; tek vurgu sahne yeşili; dikkat için küçük kiremit;
-   sarı/krem dolgu yok; çizgi yerine yüzey tonu. */
+   pano/renk.css (--b-* renkler, yazı aileleri) ve pano/yazi.css (--b-yz-* boylar, --b-k-* köşeler) — kurulum.py ikisini de sunar;
+   burada yalnız sihirbazın kendi adları ve yerleşim. 11 Aralık: nötr zemin, tek vurgu kayıt kırmızısı (yalnız işaret noktası ve seçili),
+   birincil düğme mürekkep; yazı aileleri renk.css'te (başlık serif, gövde sistem). */
 :root {
   --zemin: var(--b-zemin); --yuzey: var(--b-yuzey); --yuzey-2: var(--b-yuzey2); --murekkep: var(--b-murekkep); --ikincil: var(--b-m2); --soluk: var(--b-m3);
   --cizgi: var(--b-cizgi); --cizgi-2: var(--b-cizgi2); --uzerinde: var(--b-uzerinde); --sahne: var(--b-vurgu); --sahne-acik: var(--b-vurgu-hafif);
-  --pirinc: var(--b-pirinc); --iyi: var(--b-canli); --dikkat: var(--b-gec); --ana: var(--b-ana); --ana-yazi: var(--b-ana-yazi);
-  --f-baslik: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
-  --f-govde: "IBM Plex Sans", -apple-system, "Helvetica Neue", system-ui, sans-serif;
-  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --pirinc: var(--b-canli); --iyi: var(--ok); --dikkat: var(--b-gec); --ana: var(--b-ana); --ana-yazi: var(--b-ana-yazi);
   --gecis: var(--b-sure-y, .42s) var(--b-cikis, cubic-bezier(.2, .8, .2, 1));
   color-scheme: light;
 }
@@ -41,17 +38,17 @@ button, input, textarea, select { font: inherit; color: inherit }
 @keyframes gir-geri { from { opacity: 0; transform: translateX(-28px) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion: reduce) { .adim { animation: none } .selam span { animation: none !important } }
 
-.simge { width: 76px; height: 76px; display: grid; place-items: center; color: var(--sahne); margin-bottom: 8px }
+.simge { width: 76px; height: 76px; display: grid; place-items: center; color: var(--murekkep); margin-bottom: 8px }
 .simge svg { width: 56px; height: 56px }
 .simge.isaret svg { width: 72px; height: 72px }
-h1 { font: 300 clamp(30px, 4.2vw, 40px)/1.12 var(--f-baslik); letter-spacing: -.02em; margin: 0; text-wrap: balance }
+h1 { font:600 clamp(30px, 4.2vw, 40px)/1.12 var(--f-baslik); letter-spacing: -.02em; margin: 0; text-wrap: balance }
 .alt { margin: 0; color: var(--ikincil); max-width: 46ch; text-wrap: pretty; font-size: var(--b-yz-govde) }
 .icerik { width: 100%; display: grid; gap: 14px; margin-top: 20px; text-align: left }
 .dipnot { font-size: var(--b-yz-k); color: var(--soluk); text-align: center; margin: 4px 0 0; text-wrap: pretty }
 
 /* karşılama */
 .karsilama { gap: 28px }
-.selam { position: relative; height: 1.2em; font: 300 clamp(56px, 10vw, 92px)/1.2 var(--f-baslik); letter-spacing: -.035em; width: 100% }
+.selam { position: relative; height: 1.2em; font:400 clamp(56px, 10vw, 92px)/1.2 var(--f-baslik); letter-spacing: -.035em; width: 100% }
 .selam span { position: absolute; inset: 0; opacity: 0; animation: selam 7.2s infinite }
 .selam span:nth-child(2) { animation-delay: 3.6s }
 @keyframes selam { 0% { opacity: 0; transform: translateY(8px) } 8%, 42% { opacity: 1; transform: none } 50%, 100% { opacity: 0; transform: translateY(-6px) } }
@@ -95,7 +92,7 @@ input[type=text], input[type=password], textarea, select { width: 100%; backgrou
   font-size: var(--b-yz-govde); transition: border-color .2s, box-shadow .2s }
 input::placeholder, textarea::placeholder { color: var(--soluk) }
 textarea { min-height: 92px; resize: vertical; line-height: 1.5 }
-input[type=text]:focus, input[type=password]:focus, textarea:focus, select:focus { outline: none; border-color: var(--sahne); box-shadow: 0 0 0 3px var(--sahne-acik) }
+input[type=text]:focus, input[type=password]:focus, textarea:focus, select:focus { outline: none; border-color: var(--soluk) }
 .iki { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
 @media (max-width: 560px) { .iki { grid-template-columns: minmax(0, 1fr) } }
 
@@ -136,11 +133,11 @@ input[type=text]:focus, input[type=password]:focus, textarea:focus, select:focus
 kbd, code { font: 400 var(--b-yz-k) var(--f-mono); background: var(--yuzey-2); border-radius: var(--b-k-s); padding: 2px 7px; overflow-wrap: anywhere }
 
 .ozet { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: var(--b-k-m); padding: 16px 18px; display: grid; gap: 8px; text-align: left }
-.ozet h3 { margin: 0; font: 400 var(--b-yz-giris, 20px)/1.3 var(--f-baslik) }
+.ozet h3 { margin: 0; font:600 var(--b-yz-giris, 20px)/1.3 var(--f-baslik) }
 .ozet textarea { min-height: 180px; font-size: var(--b-yz-m) }
 
 .kilit { display: inline-flex; align-items: center; gap: 12px }
-.kilit .ad-yazi { font: 300 30px/1 var(--f-baslik); letter-spacing: -.01em }
+.kilit .ad-yazi { font:600 30px/1 var(--f-baslik); letter-spacing: -.01em }
 .kilit .ad-yazi i { font-style: normal; color: var(--pirinc) } .kilit .ad-yazi span { color: var(--ikincil) }
 .gizli { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
 /* proje hazırlığı (T6): kart satırları ve katlanan "çıktı sayılanlar" */

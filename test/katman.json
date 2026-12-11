@@ -12,7 +12,7 @@
   "katman": "A"
  },
  "test/baglayici.py": {
-  "sure": 0.2,
+  "sure": 0.1,
   "katman": "A"
  },
  "test/basecamp-oku.py": {
@@ -20,15 +20,15 @@
   "katman": "A"
  },
  "test/bellek.py": {
-  "sure": 0.3,
+  "sure": 0.2,
   "katman": "A"
  },
  "test/ben-kopuk.py": {
-  "sure": 0.1,
+  "sure": 0.2,
   "katman": "A"
  },
  "test/brifing-izin.py": {
-  "sure": 9.2,
+  "sure": 8.8,
   "katman": "A"
  },
  "test/brifing-oku.py": {
@@ -48,7 +48,7 @@
   "katman": "A"
  },
  "test/calisma.py": {
-  "sure": 1.6,
+  "sure": 0.2,
   "katman": "A"
  },
  "test/defter.py": {
@@ -60,7 +60,7 @@
   "katman": "A"
  },
  "test/derle.py": {
-  "sure": 3.2,
+  "sure": 2.9,
   "katman": "A"
  },
  "test/dil-kilit.py": {
@@ -92,7 +92,7 @@
   "katman": "A"
  },
  "test/gomme-sikistir.py": {
-  "sure": 0.4,
+  "sure": 0.3,
   "katman": "A"
  },
  "test/guncellik.py": {
@@ -108,7 +108,7 @@
   "katman": "A"
  },
  "test/hazirlik.py": {
-  "sure": 2.7,
+  "sure": 1.0,
   "katman": "A"
  },
  "test/hitap-bekleme.py": {
@@ -120,7 +120,7 @@
   "katman": "A"
  },
  "test/ikinci-dalga.py": {
-  "sure": 1.8,
+  "sure": 1.7,
   "katman": "A"
  },
  "test/ingilizce-ses.py": {
@@ -128,7 +128,7 @@
   "katman": "A"
  },
  "test/istem-sira.py": {
-  "sure": 2.0,
+  "sure": 1.9,
   "katman": "A"
  },
  "test/kapi-olcum.py": {
@@ -168,7 +168,7 @@
   "katman": "A"
  },
  "test/konus-ses-yardimci.py": {
-  "sure": 16.7,
+  "sure": 16.3,
   "katman": "A"
  },
  "test/konus-yuva.py": {
@@ -199,12 +199,16 @@
   "sure": 0.1,
   "katman": "A"
  },
+ "test/ortak_yol.py": {
+  "sure": 0.0,
+  "katman": "A"
+ },
  "test/otonom-yanki.py": {
   "sure": 0.3,
   "katman": "A"
  },
  "test/pano-sozdizimi.py": {
-  "sure": 5.0,
+  "sure": 5.1,
   "katman": "A"
  },
  "test/posta-dizini.py": {
@@ -233,7 +237,7 @@
   "katman": "A"
  },
  "test/ses-arsivi-tam.py": {
-  "sure": 38.6,
+  "sure": 38.7,
   "katman": "A"
  },
  "test/ses-duzen.py": {
@@ -249,7 +253,7 @@
   "katman": "A"
  },
  "test/so-yaz-esz.py": {
-  "sure": 0.3,
+  "sure": 0.2,
   "katman": "A"
  },
  "test/surec-yenileme.py": {
@@ -265,7 +269,7 @@
   "katman": "A"
  },
  "test/takvim-suzgec.py": {
-  "sure": 1.8,
+  "sure": 1.6,
   "katman": "A"
  },
  "test/tara.py": {
@@ -281,7 +285,7 @@
   "katman": "A"
  },
  "test/temiz-dokum.py": {
-  "sure": 0.4,
+  "sure": 0.3,
   "katman": "A"
  },
  "test/toplantilar.py": {
@@ -309,7 +313,7 @@
   "katman": "A"
  },
  "test/yetim-surec.py": {
-  "sure": 11.0,
+  "sure": 11.2,
   "katman": "A"
  },
  "test/zeka-altin.py": {
@@ -317,7 +321,7 @@
   "katman": "A"
  },
  "test/zeka.py": {
-  "sure": 0.4,
+  "sure": 0.3,
   "katman": "A"
  }
 }

@@ -23,7 +23,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
     const queued = msg.queued || 0;
     // rozet yalnız eylem gerektiğinde: bekleyen satır sayısı ya da "!" (aktarıcıya ulaşılamıyor); her şey yolundayken boş
     chrome.action.setBadgeText({ text: queued ? String(Math.min(queued, 99)) : (msg.ok ? "" : "!") });
-    chrome.action.setBadgeBackgroundColor({ color: "#b3412e" });
+    chrome.action.setBadgeBackgroundColor({ color: "#B3202C" });
   }
   if (msg.type === "kanit") kanit(sender.tab, msg.kaynak, msg.istek, msg.not);
   if (msg.type === "otoKare") otoKare(sender.tab, msg.maske, msg.bolge);

@@ -16,11 +16,26 @@ def L(h):
     h = h.strip().lstrip("#"); h = "".join(c * 2 for c in h) if len(h) == 3 else h; c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]; return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 def oran(a, b): x, y = sorted([L(a), L(b)], reverse=True); return (x + 0.05) / (y + 0.05)
+def ust(renk, alt):  # saydam rengi (rgba) alttaki opak zeminle karıştırıp #rrggbb verir (11 Aralık: durum zeminleri %9/%14 saydam)
+    m = re.fullmatch(r"rgba\((\d+),(\d+),(\d+),([0-9.]+)\)", renk.strip())
+    if not m: return renk.strip()
+    a = float(m.group(4)); b = alt.strip().lstrip("#"); return "#" + "".join(f"{round(int(m.group(i + 1)) * a + int(b[2 * i:2 * i + 2], 16) * (1 - a)):02x}" for i in range(3))
 for ad, j in (("açık", acik), ("koyu", koyu)):
-    en = min(oran(j["t3"], j[z]) for z in ("bg", "s1", "s2", "gr-bg"))
+    en = min(oran(j["t3"], ust(j[z], j["bg"])) for z in ("bg", "s1", "s2", "gr-bg"))
     kontrol(f"{ad}: soluk yazı tüm zeminlerde ≥ 4,5 ({en:.2f})", en >= 4.5)
-    kontrol(f"{ad}: ana düğme yazısı dolguda ≥ 4,5 ({oran('#ffffff', j['ac-dolgu']):.2f})", oran("#ffffff", j["ac-dolgu"]) >= 4.5)
-kontrol(f"açık: uyarı yüzeyde ve kendi zemininde ≥ 4,5 ({min(oran(acik['wa'], acik['s1']), oran(acik['wa'], acik['wa-bg'])):.2f})", min(oran(acik["wa"], acik["s1"]), oran(acik["wa"], acik["wa-bg"])) >= 4.5)
+    kontrol(f"{ad}: ana düğme yazısı (mürekkep dolgu) ≥ 4,5 ({oran(j['b-ana-yazi'], j['ac-dolgu']):.2f})", oran(j["b-ana-yazi"], j["ac-dolgu"]) >= 4.5 and j["ac-dolgu"] == j["b-ana"] == j["tx"])
+    en = min(oran(j[k], ust(j[z], j["bg"])) for k in ("ac", "b-vurgu", "er", "ok", "wa") for z in ("bg", "s1", "s2"))
+    kontrol(f"{ad}: vurgu ve durum yazıları tüm zeminlerde ≥ 4,5 ({en:.2f})", en >= 4.5)
+    en = min(oran(j[k], ust(j[k + "-bg"], j["s1"])) for k in ("wa", "er", "ok"))
+    kontrol(f"{ad}: uyarı/hata/başarı kendi saydam zemininde ≥ 4,5 ({en:.2f})", en >= 4.5)
+    kontrol(f"{ad}: kayıt kırmızısı çizimde ≥ 3 ({oran(j['b-canli'], j['bg']):.2f})", oran(j["b-canli"], j["bg"]) >= 3)
+# 11 Aralık yeni görsel dil: krem/bej, pirinç ve yeşil takım kalktı; gömülü yazı tipi yok; aileler renk.css'te
+ESKI_PALET = re.compile(r"#(F8F3E8|FFFCF5|F0E9D8|17140F|1F1B15|25201A|175E46|3E9B78|123F31|0E2E24|C9973A|D8A849|F1E6CF|f4f5f1|18201c|FBF6EC)\b", re.I)
+kontrol("renk.css nötr: krem, pirinç, yeşil takım (data-renk) ve --br/--krem yok", not ESKI_PALET.search(R) and "data-renk" not in R and not re.search(r"--(br|br-tx|br-bg|krem|b-pirinc):", R))
+kontrol("yazı aileleri renk.css'te: başlık ui-serif, gövde system-ui, sayı ui-monospace", all(x in R for x in ("--serif:ui-serif", "--sans:system-ui", "--mono:ui-monospace", "--f-baslik:var(--serif)", "--f-govde:var(--sans)", "--f-mono:var(--mono)")))
+YZ = [oku(p) for p in ("pano/yazi.css", "pano/pano.html", "pano/bugun.css", "popup.html", "sihirbaz/sihirbaz.css", "pano/kesisim.html", "pano/dokum-kontrol.html")]
+kontrol("gömülü yazı tipi (@font-face, Bricolage, IBM Plex) ve ayrı aile tanımı yok", not any(re.search(r"@font-face|Bricolage|IBM Plex|--f-(baslik|govde|mono)\s*:", y) for y in YZ))
+kontrol("yüzeylerde eski renk kodu yok (pano, eklenti, şerit, sihirbaz)", not any(ESKI_PALET.search(oku(p)) for p in ("pano/pano.html", "pano/bugun.css", "popup.html", "content.js", "sihirbaz/sihirbaz.css", "sihirbaz/sihirbaz.js", "pano/kesisim.html", "pano/dokum-kontrol.html")))
 # v0.194.1: şerit Bugün belirteçlerini (--b-*) taşır; eski adlar pano.html'deki eşlemeyle aynı karşılığa bakar. Toast (Teams sayfasında, değişken yok) TON tablosundaki değerler de --b-*'den.
 C = oku("content.js"); i = C.index(".w{font:"); wa, wk = jetonlar(C[i:C.index("@media", i)]), jetonlar(C[C.index("@media (prefers-color-scheme:dark){.w{", i):C.index(".pill{", i)])
 ESLE = {"s1": "b-yuzey", "s2": "b-yuzey2", "tx": "b-murekkep", "t2": "b-m2", "t3": "b-m3", "bd": "b-cizgi", "bd2": "b-cizgi2", "hov": "b-uzerinde", "ac": "b-vurgu", "ac-yazi": "b-ana-yazi", "dikkat": "b-gec"}
@@ -79,8 +94,8 @@ kontrol("tek düğme bileşeni: .b-ana/.b-iki/.b-sade/.b-k, 36 (küçük 32), 13
         and yt.get("d-yuk") == "36px" and yt.get("d-yuk-k") == "32px" and "button.pri{" in PANO["pano/pano.html"] and "button.gh{" in PANO["pano/pano.html"] and "button.lnk," in PANO["pano/pano.html"])
 kontrol("tek durum etiketi: .etiket (12/500, köşe 6, 4×8) ve gec/bekliyor/uyari/notr/olumlu türleri; Onaylanmadı, gecikti, dış kayıt, Monitör nedeni bağlı",
         all(x in PANO["pano/bugun.css"] for x in (".etiket,.chip{", "padding:var(--bo-4) var(--bo-8)", "border-radius:var(--r-6)", ".etiket.gec{", ".etiket.bekliyor,.etiket.uyari{", ".etiket.olumlu{", ".etiket.notr")) and 'class="etiket gec onayis son"' in PANO["pano/pano.html"] and 'class="etiket notr"' in PANO["pano/pano.html"])
-kontrol("tek bağlantı biçimi: a ve a:visited vurgu yeşili, alt çizgisiz, hover'da alt çizgi; pano.html'de başka bağlantı rengi/alt çizgisi yok",
-        "a,a:link,a:visited{color:var(--b-vurgu);text-decoration:none}a:hover" in PANO["pano/bugun.css"] and not re.search(r"(?<![\w-])a(?:\.[a-z]+)?\s*\{[^}]*(?:#[0-9a-f]{3,6}|blue)", PANO["pano/pano.html"], re.I) and not re.search(r"(?:^|[ ,}])[.#a-z0-9 ]*\ba\{[^}]*text-decoration:underline", PANO["pano/pano.html"]))
+kontrol("tek bağlantı biçimi: a ve a:visited mürekkep, ince alt çizgi, hover'da koyu alt çizgi; pano.html'de başka bağlantı rengi/alt çizgisi yok",
+        "a,a:link,a:visited{color:var(--b-murekkep);text-decoration:underline;text-decoration-color:var(--b-cizgi2)" in PANO["pano/bugun.css"] and not re.search(r"(?<![\w-])a(?:\.[a-z]+)?\s*\{[^}]*(?:#[0-9a-f]{3,6}|blue)", PANO["pano/pano.html"], re.I) and not re.search(r"(?:^|[ ,}])[.#a-z0-9 ]*\ba\{[^}]*text-decoration:underline", PANO["pano/pano.html"]))
 kontrol("göreli tarih: tek yardımcı goreliTarih/goreliTam/goreliSpan; bnVadeEt, kisaGun, gunTxt, arTarih ona bağlı", all(x in PANO["pano/pano.html"] for x in ("function goreliTarih(t,vadeli)", "function goreliTam(t)", "const goreliSpan=", "function kisaGun(at){return goreliTarih(at)}", "return goreliTarih(d)+' '+sa", "return goreliSpan(x.vade,x.gecikti?'etiket gec':'vade',true)")))
 kontrol("işaretlenemeyen satırda (Monitör, dış kayıt, açık soru) boş yuvarlak gizli", ".kaynakn,#bgn .onay.soru{display:none}" in PANO["pano/bugun.css"])
 print(f"{sum(ok)}/{len(ok)}"); sys.exit(0 if all(ok) else 1)

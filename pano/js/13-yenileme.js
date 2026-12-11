@@ -11,7 +11,7 @@ const wasBottom=atBottom
 renderLines(s.tail); renderTaslak(s.taslak)
 if(wasBottom)main.scrollTop=main.scrollHeight
 paintCards(document.getElementById("kc"),s); paintMini(s); renderTakvim(s); renderNotlar(s); renderBrifing(s); renderKonus(s); renderHat(document,s); renderSon(s); renderKapanis(s); renderOturum(s); bnYukle(); renderEposta(s); bnVeriYukle(); bnEkYukle(); bnCiz(s)
-if(s.ayarlar&&s.ayarlar.deger)temaUygula(s.ayarlar.deger.tema||'sistem');if(s.ayarlar&&s.ayarlar.deger){const h=document.documentElement;if(s.ayarlar.deger.renk_duzeni!=='notr')h.dataset.renk='yesil';else delete h.dataset.renk}  // taslak varsayılanı yeşil kenar çubuğu; yalnız açıkça 'notr' seçilince gri  // tema başka pencereden (Ayarlar) değiştiyse de
+if(s.ayarlar&&s.ayarlar.deger)temaUygula(s.ayarlar.deger.tema||'sistem');  // 11 Aralık: renk_duzeni (yeşil kenar çubuğu) kalktı, eski ayar değeri okunmaz  // tema başka pencereden (Ayarlar) değiştiyse de
 // arayüz dili başka pencereden (Ayarlar) değiştiyse bu sayfa da yeni dille yeniden yüklenir
 if(s.ayarlar&&s.ayarlar.deger&&s.ayarlar.deger.dil&&s.ayarlar.deger.dil!==DIL&&!new URLSearchParams(location.search).get('dil')&&!window._dilYeni){window._dilYeni=1;location.reload()}
 // Mac penceresi (html.mac, v0.106.0): toplantıda mı (araç çubuğundaki toplantı düğmeleri), toplantı dışında yan sütun boş mu (gizlenir)
@@ -62,7 +62,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)yDongu()})
 const BOLUM_YOL={bugun:'bugun',kararlar:'kayit',isler:'kayit',takvim:'takvim',ekip:'ekip',gecmis:'gecmis'},BOLUM_EL={bugun:'#bgn',kararlar:'.knb',isler:'.knb',takvim:'#tvb',ekip:'#bgn',gecmis:'#bgn',sohbet:'#shp'};let bolumT=0
 function panoBolum(b){b=String(b||'').toLowerCase();if(!/^[a-z]{1,12}$/.test(b)||(!BOLUM_YOL[b]&&b!=='sohbet'))return false
   if(b==='sohbet')shAc(true,false);else git(BOLUM_YOL[b])
-  clearInterval(bolumT);let n=0;bolumT=setInterval(()=>{const e=document.querySelector(BOLUM_EL[b]);if(e&&!e.hidden&&e.offsetParent!==null){clearInterval(bolumT);e.scrollIntoView({block:'start',behavior:'smooth'});e.classList.remove('yeni');void e.offsetWidth;e.classList.add('yeni');setTimeout(()=>e.classList.remove('yeni'),2600)}else if(++n>12)clearInterval(bolumT)},300);return true}
+  clearInterval(bolumT);let n=0;bolumT=setInterval(()=>{const e=document.querySelector(BOLUM_EL[b]);if(e&&!e.hidden&&e.offsetParent!==null){clearInterval(bolumT);e.scrollIntoView({block:'start',behavior:'smooth'})}else if(++n>12)clearInterval(bolumT)},300);return true}  // 11 Aralık: bölüm başlığında vurgu çerçevesi (nabız) kalktı
 function bolumHash(){const m=/^#bolum=([a-z]+)$/.exec(location.hash||'');if(!m)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}panoBolum(m[1])}
 window.addEventListener('hashchange',bolumHash)
 bolumHash()

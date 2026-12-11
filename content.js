@@ -199,18 +199,18 @@
   // (önceden üst ortada doygun renkli hap, 15 sn'ye kadar — toplantıda göz kaydırıyordu). Tıklayınca kapanır; ekran okuyucu okur (role=status).
   // v0.194.1: toast renkleri Bugün belirteçlerinden (kaynak: pano/renk.css --b-*; Teams sayfasında CSS değişkeni yok, değerler burada) — ton adı ("dikkat" kiremit,
   // "vurgu" sahne yeşili, "notr" gri) ya da eski altıgen (background.js'ten gelen) → [açık, koyu]
-  const TON = { dikkat: ["#B0533A", "#DE8467"], vurgu: ["#175E46", "#3E9B78"], notr: ["#6E6E73", "#8A8A8F"] };
+  const TON = { dikkat: ["#B3202C", "#FF7A82"], vurgu: ["#BC2A15", "#FF7459"], notr: ["#666D77", "#838A95"] };
   const TON_ESKI = { "#b26a00": "dikkat", "#b4690e": "dikkat", "#b00020": "dikkat", "#c0503b": "dikkat", "#b3412e": "dikkat", "#c0392b": "dikkat", "#1b8a3a": "vurgu", "#0a8f5a": "vurgu", "#1b6ef3": "vurgu", "#646c66": "notr" };
   function toast(msg, renk, ms) {
     let t = document.getElementById("suflor-toast");
     if (!t) {
       t = document.createElement("div"); t.id = "suflor-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite");
       Object.assign(t.style, { position: "fixed", right: "16px", bottom: "16px", zIndex: 999999, padding: "8px 12px 8px 12px", borderRadius: "8px", cursor: "pointer",
-        font: "13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.16)", maxWidth: "min(360px,70vw)", boxSizing: "border-box" });
+        font: "13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif", boxShadow: "0 1px 2px rgba(15,18,22,.06),0 12px 32px -8px rgba(15,18,22,.18)", maxWidth: "min(360px,70vw)", boxSizing: "border-box" });
       t.onclick = () => { t.style.display = "none"; }; document.body.appendChild(t);
     }
     const koyu = matchMedia("(prefers-color-scheme: dark)").matches, ton = TON[renk] ? renk : TON_ESKI[String(renk || "").toLowerCase()] || (renk ? "" : "dikkat"), r = ton ? TON[ton][koyu ? 1 : 0] : renk;
-    Object.assign(t.style, { background: koyu ? "#1C1C1E" : "#FFFFFF", color: koyu ? "#F2F2F2" : "#1D1D1F", border: `1px solid ${koyu ? "rgba(242,242,242,.15)" : "rgba(29,29,31,.16)"}`, borderLeft: `3px solid ${r}` });
+    Object.assign(t.style, { background: koyu ? "#16191E" : "#FFFFFF", color: koyu ? "#ECEEF1" : "#0F1216", border: `1px solid ${koyu ? "#383E47" : "#C5C9D0"}`, borderLeft: `3px solid ${r}` });
     t.textContent = msg; t.style.display = "block"; clearTimeout(t._h);
     t._h = setTimeout(() => t.style.display = "none", Math.min(ms || 8000, ton === "dikkat" ? 8000 : 4000));
   }
@@ -610,18 +610,18 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     const CSS = `
         :host,:root{--yz-1:11px;--yz-2:12px;--yz-3:13px;--yz-4:14px;--yz-5:16px;--kose-s:6px;--kose:6px;--kose-l:12px;--kose-tam:999px}  /* yazı boyu ve köşe ölçeği pano/renk.css'ten (gölge DOM ve kart penceresi; test/renk.py denetler) */
         .w{font:var(--yz-3)/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",system-ui,sans-serif;
-          --s1:#FFFCF5;--s2:#F0E9D8;--tx:#1D1D1F;--t2:#5E5E63;--t3:#6E6E73;--bd:rgba(29,29,31,.08);--bd2:rgba(29,29,31,.16);--hov:rgba(29,29,31,.045);--ac:#175E46;--ac-yazi:#FFFFFF;--dikkat:#B0533A;color:var(--tx)}  /* kaynak: pano/renk.css --b-* (yüzey, yüzey2, mürekkep, m2, m3, çizgi, çizgi2, üzerinde, vurgu, ana-yazı, geç); test/renk.py denetler */
-        @media (prefers-color-scheme:dark){.w{--s1:#1F1B15;--s2:#25201A;--tx:#F2F2F2;--t2:#A1A1A6;--t3:#8A8A8F;--bd:rgba(242,242,242,.08);--bd2:rgba(242,242,242,.15);--hov:rgba(242,242,242,.05);--ac:#3E9B78;--ac-yazi:#0E1411;--dikkat:#DE8467}}
+          --s1:#FFFFFF;--s2:#F1F2F4;--tx:#0F1216;--t2:#414852;--t3:#666D77;--bd:#E1E3E7;--bd2:#C5C9D0;--hov:rgba(15,18,22,.045);--ac:#BC2A15;--ac-yazi:#FBFBFC;--dikkat:#B3202C;color:var(--tx)}  /* kaynak: pano/renk.css --b-* (yüzey, yüzey2, mürekkep, m2, m3, çizgi, çizgi2, üzerinde, vurgu, ana-yazı, geç); test/renk.py denetler */
+        @media (prefers-color-scheme:dark){.w{--s1:#16191E;--s2:#1C2026;--tx:#ECEEF1;--t2:#AEB4BD;--t3:#838A95;--bd:#22262C;--bd2:#383E47;--hov:rgba(236,238,241,.06);--ac:#FF7459;--ac-yazi:#0D0F12;--dikkat:#FF7A82}}
         .pill{display:inline-flex;align-items:center;gap:6px;background:var(--s1);color:var(--tx);border:1px solid var(--bd2);border-radius:var(--kose-tam);padding:5px 10px;min-height:28px;box-sizing:border-box;
-          box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;user-select:none;font-size:var(--yz-2);font-weight:600;white-space:nowrap}
+          box-shadow:0 1px 2px rgba(15,18,22,.06),0 12px 32px -8px rgba(15,18,22,.18);cursor:pointer;user-select:none;font-size:var(--yz-2);font-weight:600;white-space:nowrap}
         .pill i{width:8px;height:8px;border-radius:50%;background:var(--pc,var(--t3));flex:none}.pill:empty{display:none}
         .w{position:relative}.pill{touch-action:none}
-        .list{display:none;position:absolute;left:0;bottom:calc(100% + 8px);width:320px;max-height:58vh;overflow:auto;background:var(--s2);border:1px solid var(--bd2);border-radius:var(--kose);box-shadow:0 8px 24px rgba(0,0,0,.22);padding:8px;box-sizing:border-box;max-width:calc(100vw - 24px)}
+        .list{display:none;position:absolute;left:0;bottom:calc(100% + 8px);width:320px;max-height:58vh;overflow:auto;background:var(--s2);border:1px solid var(--bd2);border-radius:var(--kose);box-shadow:0 1px 2px rgba(15,18,22,.06),0 12px 32px -8px rgba(15,18,22,.18);padding:8px;box-sizing:border-box;max-width:calc(100vw - 24px)}
         .w.acik .list{display:block}.w.sag .list{left:auto;right:0}.w.alt .list{bottom:auto;top:calc(100% + 8px)}
         .row{display:none;position:absolute;top:50%;left:calc(100% + 6px);transform:translateY(-50%);align-items:center;gap:4px;padding:2px;touch-action:none;cursor:grab;flex-direction:row}
         .w.acik .row,.w.sabit .row{display:flex}.w.sag .row{left:auto;right:calc(100% + 6px);flex-direction:row-reverse}
         .w.suruk,.w.suruk .pill,.w.suruk .row{cursor:grabbing}
-        .row button.rb{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--s1);color:var(--t2);border:1px solid var(--bd2);box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;flex:none}
+        .row button.rb{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--s1);color:var(--t2);border:1px solid var(--bd2);box-shadow:0 1px 2px rgba(15,18,22,.06),0 12px 32px -8px rgba(15,18,22,.18);cursor:pointer;flex:none}
         .row button.rb:hover{color:var(--tx);background:var(--s2)}.row button.rb svg.i{width:15px;height:15px}
         .row button.rb.on{color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);border-color:var(--ac)}
         .row button.rb.bas{color:var(--ac-yazi);background:var(--ac);border-color:var(--ac)}.row button.rb.tmm{animation:tm .9s}

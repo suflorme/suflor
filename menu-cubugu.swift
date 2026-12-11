@@ -361,19 +361,19 @@ final class Uygulama: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKU
 func kRenk(_ h: UInt32, _ a: CGFloat = 1) -> NSColor { NSColor(srgbRed: CGFloat((h >> 16) & 255) / 255, green: CGFloat((h >> 8) & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: a) }
 func kDinamik(_ acik: NSColor, _ koyu: NSColor) -> NSColor { NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? koyu : acik } }
 func TE(_ tr: String, _ en: String) -> String { ARAYUZ_EN ? en : tr }
-enum KR {  // pano/renk.css ile aynı aile; zemin krem
-    // Kartın saydamlığı tek sabitte: cam üstündeki krem tülün örtücülüğü (açık görünüm); koyu görünümde KOYU_KAT katı — sistem camı arkadaki
+enum KR {  // pano/renk.css ile aynı aile (11 Aralık: nötr zemin, kırmızı vurgu; krem kalktı)
+    // Kartın saydamlığı tek sabitte: cam üstündeki nötr tülün örtücülüğü (açık görünüm); koyu görünümde KOYU_KAT katı — sistem camı arkadaki
     // görüntünün parlaklığına uyar, açık zeminde koyu kartın açık yazısı yalnız böyle okunur (31 Ekim: 0.10 koyu tül beyaz zeminde okunmuyordu). macOS 26+'da kart Bildirim Merkezi'nin
     // camı (NSGlassEffectView .regular): arkadaki görüntü bulanık ve hafif seçilir, renk ve ışık geçer; tül yalnız yazıyı her zeminde okunur tutar.
     // 31 Ekim ölçümü (gerçek ekran görüntüsü): NSVisualEffectView'in arka pencere malzemeleri (hudWindow, popover, menu…) macOS 27'de arkayı
     // tamamen eritip tek renge çeviriyor — kart buzlu değil düz renkli kutu gibi görünüyordu; üstündeki 0.32 tül bunu daha da opak yapıyordu.
     static let ORTU: CGFloat = 0.14, KOYU_KAT: CGFloat = 2.5
     static let MALZEME: NSVisualEffectView.Material = .popover  // yalnız macOS 26 öncesi yedek (cam yok)
-    static func zemin(_ a: CGFloat = ORTU) -> NSColor { kDinamik(kRenk(0xFBF6EC, a), kRenk(0x1B221E, min(1, a * KOYU_KAT))) }
-    static let cizgi = kDinamik(kRenk(0x18201C, 0.14), kRenk(0xE8EBE6, 0.16))
-    static let yazi = kDinamik(kRenk(0x18201C), kRenk(0xE8EBE6)), yazi2 = kDinamik(kRenk(0x5C655F), kRenk(0xA5ADA7)), yazi3 = kDinamik(kRenk(0x7A827C), kRenk(0x8A928C))
-    static let dur = kDinamik(kRenk(0xB3412E), kRenk(0xE0705C)), soyle = kDinamik(kRenk(0x1F7A4F), kRenk(0x47B07C))
-    static let cevap = kDinamik(kRenk(0x2C62A8), kRenk(0x6EA0E0)), not = kDinamik(kRenk(0x6B736D), kRenk(0xA5ADA7)), onay = kDinamik(kRenk(0x94600F), kRenk(0xD9A03C))
+    static func zemin(_ a: CGFloat = ORTU) -> NSColor { kDinamik(kRenk(0xFBFBFC, a), kRenk(0x16191E, min(1, a * KOYU_KAT))) }
+    static let cizgi = kDinamik(kRenk(0x0F1216, 0.12), kRenk(0xECEEF1, 0.14))
+    static let yazi = kDinamik(kRenk(0x0F1216), kRenk(0xECEEF1)), yazi2 = kDinamik(kRenk(0x414852), kRenk(0xAEB4BD)), yazi3 = kDinamik(kRenk(0x666D77), kRenk(0x838A95))
+    static let dur = kDinamik(kRenk(0xB3202C), kRenk(0xFF7A82)), soyle = kDinamik(kRenk(0x414852), kRenk(0xAEB4BD))
+    static let cevap = kDinamik(kRenk(0x2A62A6), kRenk(0x78AEEB)), not = kDinamik(kRenk(0x666D77), kRenk(0x838A95)), onay = kDinamik(kRenk(0x9A4A00), kRenk(0xF29D52))
     static func tur(_ c: [String: Any]) -> NSColor {
         if c["onay"] != nil || c["eylem"] != nil { return onay }
         switch c["kind"] as? String { case "dur": return dur; case "soyle": return soyle; case "cevap": return cevap; default: return not }

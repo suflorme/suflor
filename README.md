@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-175E46?style=flat-square">
-  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-M%20serisi-175E46?style=flat-square">
-  <img alt="Durum: beta" src="https://img.shields.io/badge/durum-beta-C9973A?style=flat-square">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-0F1216?style=flat-square">
+  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-M%20serisi-0F1216?style=flat-square">
+  <img alt="Durum: beta" src="https://img.shields.io/badge/durum-beta-666D77?style=flat-square">
   <img alt="Lisans: MIT" src="https://img.shields.io/badge/lisans-MIT-6B6F68?style=flat-square">
 </p>
 
