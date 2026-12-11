@@ -52,6 +52,8 @@ bak("rapor_kur: kendiliğinden gönderim yok (kendi tarihli işinde de)", i1["go
 kp = r["konusma_payi"]
 bak("rapor_kur: konuşma payı satır sürelerinden, sistem satırı yok, toplam ~%100", [x["kim"] for x in kp] == ["Ayşe Deneme", "Can Örnek"] and abs(sum(x["oran"] for x in kp) - 100) < 0.5
     and sum(x["satir"] for x in kp) == 5, kp)
+e2 = R["eski_gorunum"]({"id": "2026-12-10-1000-Depo", "baslik": "Depo", "bas": "2026-12-10T10:00:00", "platform": None}, DOKUM + [("10:31:00", "Can Örnek", "Görüşürüz.", "", False)], [], None, "", None)  # v0.257.1: aynı saniyede iki satır
+bak("konuşma payı: aynı saniyeye düşen iki satır çökertmez", sum(x["satir"] for x in e2["konusma_payi"]) == 6, e2.get("konusma_payi"))
 bak("rapor_kur: ses alanı (tam.json), ofset = toplantı başı − t0", r["ses"]["var"] is True and r["ses"]["sure_sn"] == 1900.0 and r["ses"]["ofset_sn"] == 15.0, r["ses"])
 bak("rapor_kur: soru bölümü, katılımcılar dökümden, proje, kuruldu", r["sorular"][0]["bolum"] == 1 and [k["ad"] for k in r["katilimcilar"]] == ["Ayşe Deneme", "Can Örnek"]
     and r["proje"]["ad"] == "Depo" and r["kuruldu"] == "2026-12-10T11:00:00" and r["surum"] == 1 and r["tur"] == "rapor")

@@ -155,7 +155,7 @@ def _bolum_bul(bolumler, sn):
     return i
 
 def _konusma_payi(satirlar, cz):
-    ks = sorted((cz.sn(x["saat"]), x) for x in satirlar if not x["sistem"] and x["kim"].strip())
+    ks = sorted(((cz.sn(x["saat"]), x) for x in satirlar if not x["sistem"] and x["kim"].strip()), key=lambda a: a[0])  # yalnız saate göre: aynı saniyede iki satır sözlükleri karşılaştırmasın
     pay, adet = {}, {}
     for i, (sn, x) in enumerate(ks):
         tahmin = max(2.0, len(x["metin"].split()) * 0.45)
