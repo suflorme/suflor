@@ -155,7 +155,7 @@ document.addEventListener('click',async ev=>{const d=document.getElementById('hf
     if(!r.ok){hh.disabled=false;geciciDurum(L('Brifing başlatılamadı'),r.err||'');return}hfYukle(false);return}
   const bs=ev.target.closest('[data-hfb]');if(bs){const o=tkBul(bs.dataset.hfb);hfAc(false);if(o)tkForm(o);return}
   const oz=ev.target.closest('[data-hfoz]');if(oz){hfDetayKapat();arOzet(oz.dataset.hfoz);return}
-  const dk=ev.target.closest('[data-hfdk]');if(dk){hfDetayKapat();const a=document.getElementById('ard');if(!a.open)a.showModal();arDokumAc(dk.dataset.hfdk)}})
+  const dk=ev.target.closest('[data-hfdk]');if(dk){hfDetayKapat();git('toplantilar',{id:dk.dataset.hfdk})}})
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&document.getElementById('hfd')){hfDetayKapat();ev.stopPropagation()}},true)
 document.getElementById('hfs').addEventListener('scroll',()=>{if(Date.now()-hfCizT>500)hfDetayKapat()},true)  // yeniden çizimin kaydırma geri yüklemesi kutuyu kapatmasın
 document.getElementById('hfs').addEventListener('dblclick',ev=>{const c=ev.target.closest('.hfay>div');if(!c||ev.target.closest('button')||!c.dataset.gun)return;hfYeni(c.dataset.gun,540,ev)})  // Ay: boş hücreye çift tıklama → 09:00

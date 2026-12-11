@@ -1,9 +1,9 @@
 // Tek kenar çubuğu (pano yenilemesi adım 2, 6 Kasım): Mac penceresi ve tarayıcı aynı bileşen (#kenar, kenarCiz). Yerler: Bugün · Takvim · Kararlar ve işler · Ekip · Geçmiş; altta
 // "Ara ya da komut ver ⌘K" ve Ayarlar. Toplantı sürerken başta Şimdi (canlı toplantı adı ve süre); toplantıda Bugün, Kararlar ve işler, Ekip ve Geçmiş elle açılabilir (kcElle), Şimdi toplantıya döner.
-// Mac'te araç çubuğu ya da Command + Option + S gizler (kenarAcKapa); tarayıcıda dar ekranda başlıktaki menü düğmesi çekmece olarak açar. Son toplantılar, Arşiv ve Konuşma geçmişi Geçmiş'te;
+// Mac'te araç çubuğu ya da Command + Option + S gizler (kenarAcKapa); tarayıcıda dar ekranda başlıktaki menü düğmesi çekmece olarak açar. Toplantı listesi, arama ve dökümler Toplantılar'da;
 // Elle başlat, Prova odası, Dışa aktar komut penceresinde (Command + K) ve sayfa ⋯ menüsünde.
-let kcSec='tks',kcImza='',kcElle=false,kcTopOnce=false  // kcSec: kc (Şimdi) · tks (Bugün) · kr (Kararlar ve işler) · ekip · gecmis · tv (Takvim); kcElle: toplantıda kullanıcı bir sayfayı elle seçti
-function bnToplantida(){return kcElle&&['tks','kr','ekip','gecmis'].includes(kcSec)}
+let kcSec='tks',kcImza='',kcElle=false,kcTopOnce=false  // kcSec: kc (Şimdi) · tks (Bugün) · kr (Kararlar ve işler) · ekip · toplantilar · gecmis (Araştırmalar ve çıktılar) · tv (Takvim); kcElle: toplantıda kullanıcı bir sayfayı elle seçti
+function bnToplantida(){return kcElle&&['tks','kr','ekip','gecmis','toplantilar'].includes(kcSec)}
 // Tek göreli tarih yardımcısı (tasarım sistemi, 6 Kasım): "Bugün", "Yarın", "Dün", "3 gün sonra", "3 gün önce", vadeli işte "1 gün gecikti", 7 günden uzaksa "12 Kas" (başka yılda yıl da). Tam tarih title'da (goreliTam, goreliSpan).
 function goreliKok(t){let d;if(t instanceof Date)d=new Date(t);else{const s=String(t||''),m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);d=m?new Date(+m[1],+m[2]-1,+m[3]):new Date(s)}if(!t||isNaN(d))return null;d.setHours(0,0,0,0);const b=new Date();b.setHours(0,0,0,0);return{g:Math.round((d-b)/864e5),d}}
 function goreliTarih(t,vadeli){const r=goreliKok(t);if(!r)return t?String(t):'';const g=r.g
@@ -13,25 +13,28 @@ function goreliTarih(t,vadeli){const r=goreliKok(t);if(!r)return t?String(t):'';
 function goreliTam(t){const r=goreliKok(t);return r?r.d.toLocaleDateString(L('tr-TR'),{weekday:'long',day:'numeric',month:'long',year:'numeric'}):''}
 const goreliSpan=(t,sinif,vadeli)=>`<span class="${sinif}" title="${esc(goreliTam(t))}">${esc(goreliTarih(t,vadeli))}</span>`
 function kisaGun(at){return goreliTarih(at)}  // kenar çubuğunda kısa: Bugün · Dün · 3 gün önce · 19 Eki
-const yerSecili=top=>hfAcik||stAcik?'takvim':top&&!bnToplantida()?'kc':bnGor
+const yerSecili=top=>TOP.acik?'toplantilar':hfAcik||stAcik?'takvim':top&&!bnToplantida()?'kc':bnGor==='gecmis'?'toplantilar':bnGor  // Araştırmalar ve çıktılar (gecmis) Toplantılar'ın alt sayfası
 function kenarCiz(s,top){const t=(document.getElementById('t').textContent||L('Toplantı')).trim(),su=(document.getElementById('sure').textContent||'').trim()
   const du=document.getElementById('durum'),dm=(document.getElementById('dm').textContent||'').trim(),dc=/\b(ok|wa|er)\b/.exec(du.className),sec=yerSecili(top),n=bnV?bnBeklenen(s).n:0
   const o=(id,ikon,ad,r,ek)=>`<button type=button class="ko${sec===id?' sec':''}" data-bn=git data-g="${id}"${sec===id?' aria-current=page':''}${ek||''}>${ikon}<span class=tx>${esc(ad)}</span>${r?`<span class=r>${esc(r)}</span>`:''}</button>`
   const h=`<div class=klogo>${REPLIKSVG}<b>Suflor.me</b></div>`
     +(top?`<div class=kb>${L('Şimdi')}</div>`+o('kc','<span class=nok></span>',t,su,' data-canli=1')+'<div class=kay></div>':'')
-    +o('bugun',ic('gun'),L('Bugün'))+o('takvim',ic('takvim'),L('Takvim'))+o('kayit',ic('isler'),L('Kararlar ve işler'),n?String(n):'',n?` title="${esc(L('Senden beklenen {n} kayıt',{n}))}"`:'')+o('ekip',ic('ekip'),L('Ekip'))+o('gecmis',ic('clock'),L('Geçmiş'))
+    +o('bugun',ic('gun'),L('Bugün'))+o('takvim',ic('takvim'),L('Takvim'))+o('kayit',ic('isler'),L('Kararlar ve işler'),n?String(n):'',n?` title="${esc(L('Senden beklenen {n} kayıt',{n}))}"`:'')+o('ekip',ic('ekip'),L('Ekip'))+o('toplantilar',ic('dalga'),L('Toplantılar'))
     +`<div class=kbos></div><button type=button class=kara data-bn=komut aria-keyshortcuts="Meta+K"><span>${L('Ara ya da komut ver')}</span><kbd>⌘K</kbd></button>`+o('ayar',ic('gear'),L('Ayarlar'))
     +`<div class=kalt><i class="dot ${dc?dc[1]:''}"></i><span>${esc(dm)}</span></div>`
-  document.documentElement.dataset.gr=sec==='kc'?'kc':sec==='bugun'?'tks':sec==='kayit'?'kr':sec  // görünüm: CSS seçilmeyen bölümleri gizler
+  document.documentElement.dataset.gr=sec==='kc'?'kc':sec==='bugun'?'tks':sec==='kayit'?'kr':sec==='toplantilar'&&!TOP.acik?'gecmis':sec  // görünüm: CSS seçilmeyen bölümleri gizler
   if(h!==kcImza){kcImza=h;document.getElementById('kenar').innerHTML=h}}
 document.getElementById('kenar').addEventListener('click',ev=>bnTik(ev))
 // dar ekranda (tarayıcı) kenar çubuğu çekmece: başlıktaki menü düğmesi açar, perde ya da seçim kapatır
 function kenarCekmece(ac){const k=document.getElementById('kenar');k.classList.toggle('acik',!!ac);if(ac)bnE('bnPerde').hidden=false;else if(!bnRef)bnE('bnPerde').hidden=true}
 document.getElementById('kmenu').addEventListener('click',()=>kenarCekmece(!document.getElementById('kenar').classList.contains('acik')))
-// gezinti: tek giriş noktası (kenar çubuğu, komut penceresi, sayfa içi bağlantılar). ek: Takvim'de görünüm (gun|hafta|ay|saat), Kararlar ve işler'de sekme (karar|is|soru)
+// gezinti: tek giriş noktası (kenar çubuğu, komut penceresi, sayfa içi bağlantılar). ek: Takvim'de görünüm (gun|hafta|ay|saat), Kararlar ve işler'de sekme (karar|is|soru),
+// Toplantılar'da {id, satir, q} (10-toplantilar.js: TOP.sayfa)
 function git(g,ek){const h=document.documentElement,top=h.classList.contains('toplantida');kenarCekmece(false);smAcik=null;gcAk=null;arAk=null
   if(g==='ayar'){ayarAc();return}
-  if(g==='kc'){kcElle=false;kcSec='kc';if(hfAcik)hfAc(false);if(stAcik)stAc(false)}
+  if(g!=='toplantilar')TOP.sayfa(false)
+  if(g==='toplantilar'){if(hfAcik)hfAc(false);if(stAcik)stAc(false);kcSec='toplantilar';kcElle=top;TOP.sayfa(true,ek)}
+  else if(g==='kc'){kcElle=false;kcSec='kc';if(hfAcik)hfAc(false);if(stAcik)stAc(false)}
   else if(g==='takvim'){tvAc(ek||tvMod)}
   else{if(hfAcik)hfAc(false);if(stAcik)stAc(false);bnGor=['bugun','kayit','ekip','gecmis'].includes(g)?g:'bugun';kcSec={bugun:'tks',kayit:'kr'}[bnGor]||bnGor;kcElle=top
     if(bnGor==='kayit'){if(ek)knSekme=ek;j('/proaktif',{method:'POST',body:JSON.stringify({islem:'gordu'})}).catch(()=>{});knYukle()}  // Kararlar ve işler açıldı: toplantı sonrası hatırlatma atlanır
@@ -39,7 +42,7 @@ function git(g,ek){const h=document.documentElement,top=h.classList.contains('to
   if(last){sinifKur(last);bnCiz(last)}tvCiz()
   const sc=document.querySelector('main .sc');if(sc)sc.scrollTo({top:0});window.scrollTo({top:0})}
 // görünüm sınıfları (refresh ve gezinti): toplantıda mı, Bugün yüzü mü (toplantı yokken ya da toplantıda elle açılan sayfa), yan sütun boş mu
-function sinifKur(s){const top=!!s.aktif,h=document.documentElement;if(top&&!kcTopOnce){kcElle=false;if(hfAcik)hfAc(false);if(stAcik)stAc(false)}kcTopOnce=top;const bg=!top||bnToplantida()
+function sinifKur(s){const top=!!s.aktif,h=document.documentElement;if(top&&!kcTopOnce){kcElle=false;if(hfAcik)hfAc(false);if(stAcik)stAc(false);TOP.sayfa(false)}kcTopOnce=top;const bg=!top||bnToplantida()
   h.classList.toggle('toplantida',top);h.classList.toggle('bugun',bg);h.classList.toggle('tg-bugun',top&&bg);h.classList.toggle('yan-bos',bg);kenarCiz(s,top);shSekmeKur();if(shAcik)shYerlesim()}  // 30 Ekim: yan sütun (Gündem/Döküm) yalnız toplantıda
 function kenarAcKapa(){if(matchMedia('(max-width:720px)').matches){kenarCekmece(!document.getElementById('kenar').classList.contains('acik'));return}const k=document.documentElement.classList.toggle('kc-kapali');try{localStorage.setItem('kcKapali',k?'1':'')}catch(e){}}
 try{if(localStorage.getItem('kcKapali'))document.documentElement.classList.add('kc-kapali')}catch(e){}
@@ -156,41 +159,9 @@ document.getElementById('ayara').addEventListener('input',ayFiltre)
 // Konuş geçmişi (v0.67.0): ⚙ Ayarlar → Gizlilik → Göster; en yeni önce, tek tek Sil (dosyadan çıkar, aramadan da düşer)
 // dışarı (karartılmış alana) tıklayınca kapanır; ✕ simgesi
 {const d=document.getElementById('kgd');d.addEventListener('click',ev=>{if(ev.target===d)d.close()});d.querySelector('.kgx').innerHTML=ic('x')}
-// v0.116.0: Toplantılarda ara ve Dökümler — /toplantilar (liste ya da ?q= arama), /toplantilar/dokum (aktarici/arsiv.py). Mac'te kenar çubuğunun
-// Arşiv bölümünden, Chrome'daki panoda Son toplantılar başlığından açılır. Aramada aynı kökler dökümde de vurgulanır, tıklanan satıra kaydırılır.
-let arQ='',arKok=[],arZ=0,arDok=null,arT=null
-function arTarih(at){try{const d=new Date(at),o=DIL==='en'?'en-GB':'tr-TR';return goreliTarih(d)+' '+d.toLocaleTimeString(o,{hour:'2-digit',minute:'2-digit'})}catch(e){return at||''}}
-const arNorm=t=>String(t).replace(/[İIı]/g,'i').normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase()
-const arVurgu=ps=>(ps||[]).map(p=>p[1]?'<mark>'+esc(p[0])+'</mark>':esc(p[0])).join('')
-const arIsaretle=t=>arKok.length?String(t).split(/([\p{L}\p{N}_]+)/u).map(p=>p&&/^[\p{L}\p{N}_]/u.test(p)&&arKok.some(k=>arNorm(p).startsWith(k))?'<mark>'+esc(p)+'</mark>':esc(p)).join(''):esc(t)
-const arBilgi=x=>arTarih(x.at)+(x.sure_dk!=null?' · '+L('{n} dk',{n:x.sure_dk}):'')+' · '+L('{n} satır',{n:x.satir})
-async function arsivAc(ara){const d=document.getElementById('ard'),i=document.getElementById('ara');if(!d.open)d.showModal();if(!ara)i.value='';arGeri();if(ara){i.focus();i.select()}await arCiz()}  // Dökümler: liste (arama kutusu boş); Toplantılarda ara: son arama seçili
-function arGeri(){arDok=null;document.getElementById('arv').hidden=true;document.getElementById('ari').hidden=false;document.getElementById('arg').hidden=true;document.getElementById('aro').hidden=true;document.getElementById('arb').textContent=L('Toplantılar')
-  if(arQ!==document.getElementById('ara').value.trim())return;const h=document.getElementById('arh');if(h.dataset.l)h.textContent=h.dataset.l}
-async function arCiz(){const q=document.getElementById('ara').value.trim(),z=++arZ,h=document.getElementById('arh'),li=document.getElementById('ari');let r={}
-  try{r=await j('/toplantilar'+(q?'?q='+encodeURIComponent(q):''))}catch(e){}
-  if(z!==arZ)return;arQ=q;arKok=q?r.kokler||[]:[]
-  if(!q){const ls=r.toplantilar||[];h.textContent=h.dataset.l=L('{n} toplantı',{n:ls.length})
-    li.innerHTML=ls.length?ls.map(x=>`<div class=kgr data-ar="${esc(x.id)}"><div class=t style="flex:1"><div class=z>${esc(arBilgi(x))}${x.kisiler&&x.kisiler.length?' · '+esc(x.kisiler.join(', ')):''}</div><div class=s>${esc(x.baslik)}</div></div>${x.ozet?`<span class=meta>${L('özet var')}</span>`:''}</div>`).join(''):`<p class=hint>${L('Henüz toplantı dökümü yok.')}</p>`;return}
-  const s=r.sonuclar||[];h.textContent=h.dataset.l=s.length?(r.tam?'':L('Hepsini içeren satır yok; en yakınlar.')+' ')+L('{n} sonuç · {t} toplantıda',{n:r.toplam,t:r.toplanti_sayisi}):L('Sonuç yok')
-  li.innerHTML=s.map(x=>`<div class=kgr data-ar="${esc(x.id)}" data-satir="${x.ozet?'':x.satir}" data-ozet="${x.ozet&&x.ozet_id?esc(x.ozet_id):''}"><div class=t style="flex:1"><div class=z>${esc(arTarih(x.at))} · ${esc(x.baslik)}</div><div class=c><b>${x.ozet?L('Özet'):esc(String(x.saat).slice(0,5)+' '+x.kim)}</b> ${arVurgu(x.parcalar)}</div></div></div>`).join('')
-  if(r.toplam>s.length)li.insertAdjacentHTML('beforeend',`<p class=hint>${L('İlk {n} sonuç gösteriliyor; aramayı daralt.',{n:s.length})}</p>`)}
-async function arDokumAc(id,satir){let r={};try{r=await j('/toplantilar/dokum?id='+encodeURIComponent(id))}catch(e){}
-  if(!r.ok){geciciDurum(L('Döküm açılamadı'),r.err||'');return}
-  arDok=r;const v=document.getElementById('arv')
-  v.innerHTML=(r.kesildi?`<p class=hint>${L('Uzun döküm: ilk {n} satır gösteriliyor.',{n:r.satirlar.length})}</p>`:'')+r.satirlar.map((x,i)=>`<div class="ars${x.sistem?' sis':''}" data-i=${i}><span class=arz>${esc(x.saat)}</span><span class=arkim title="${esc(x.kim)}">${esc(x.kim)}</span><span>${arIsaretle(x.metin)}</span></div>`).join('')
-  document.getElementById('ari').hidden=true;v.hidden=false;document.getElementById('arg').hidden=false;document.getElementById('aro').hidden=!r.ozet
-  document.getElementById('arb').textContent=r.baslik;document.getElementById('arh').textContent=arBilgi(r)
-  const e=satir!==''&&satir!=null&&v.querySelector(`[data-i="${+satir}"]`);if(e){e.classList.add('sec');e.scrollIntoView({block:'center'})}else v.scrollTop=0}
+// Toplantı listesi, arama ve döküm okuma Toplantılar sayfasında (10-toplantilar.js; 11 Aralık'ta eski arşiv penceresi kalktı). Özeti aç: Mac'te ilgili uygulamada.
 async function arOzet(id){let r={};try{r=await j('/son-ac',{method:'POST',body:JSON.stringify({id,tur:''})})}catch(e){}if(!r.ok)geciciDurum(L('Özet açılamadı'),r.err||'')}
-document.getElementById('ari').addEventListener('click',ev=>{const b=ev.target.closest('[data-ar]');if(!b)return;if(b.dataset.ozet){arOzet(b.dataset.ozet);return}arDokumAc(b.dataset.ar,b.dataset.satir)})
-document.getElementById('ara').addEventListener('input',()=>{clearTimeout(arT);arT=setTimeout(()=>{arGeri();arCiz()},250)})
-document.getElementById('ara').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();clearTimeout(arT);arGeri();arCiz()}})
-document.getElementById('arg').addEventListener('click',arGeri)
-document.getElementById('aro').addEventListener('click',()=>{if(arDok&&arDok.ozet)arOzet(arDok.ozet)})
-{const d=document.getElementById('ard');d.addEventListener('click',ev=>{if(ev.target===d)d.close()});document.getElementById('arx').innerHTML=ic('x')}
-document.getElementById('arx').addEventListener('click',()=>document.getElementById('ard').close())
-document.getElementById('snt').addEventListener('click',()=>arsivAc(false))
+document.getElementById('snt').addEventListener('click',()=>git('toplantilar'))
 async function gecmisAc(){const d=document.getElementById('kgd');document.getElementById('kgm').textContent='';d.showModal();await gecmisCiz()}
 async function gecmisCiz(){let r={};try{r=await j('/konus-gecmis')}catch(e){}
   const k=r.kayitlar||[],h=document.getElementById('kgh')

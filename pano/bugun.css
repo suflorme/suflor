@@ -512,9 +512,6 @@ html:is(.hafta-ac,.saatler-ac) main>.sc>#tvb:not([hidden]){display:block;flex:no
 #bgn .izalt{padding:var(--bo-8) var(--bo-12)}
 @media(max-width:640px){#bgn .iz .sat.dis .vade{min-width:0}}
 /* Geçmiş: arama satırı */
-#bgn .gcara{display:flex;gap:var(--bo-8);max-width:560px}
-#bgn .gcara input{flex:1;min-width:0;font:400 var(--yz-13)/1.4 var(--f-govde);color:var(--b-murekkep);background:var(--b-yuzey);border:1px solid var(--b-cizgi2);border-radius:var(--r-8);padding:var(--bo-8) var(--bo-12)}
-#bgn .gcara input::placeholder{color:var(--b-m3)}#bgn .gcara input:focus{outline:none;border-color:var(--b-m3)}
 #bgn .akw{position:relative;display:inline-flex}
 #bnPanel .armetin{font-size:var(--yz-13);line-height:1.6;color:var(--b-murekkep);overflow-wrap:anywhere}
 #bnPanel .armetin h1,#bnPanel .armetin h2,#bnPanel .armetin h3{font:500 var(--yz-15)/1.3 var(--f-govde);margin:var(--bo-12) 0 var(--bo-4)}

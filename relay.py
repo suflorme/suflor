@@ -1602,7 +1602,7 @@ def kesisim_geri_al(p):  # POST /kesisim {islem:"geri_al", id}: kesisim-coz.py g
     if not m: return {"ok": False, "err": "yok"}
     try: return {"ok": bool(m.geri_al(BASE, i)), "id": i}
     except Exception: return {"ok": False, "err": "hata"}
-VERI_GET = {"/status", "/animsatici", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/ses", "/posta-uslup", "/eposta-onemli", "/vt-bellek", "/prova", "/bugun-veri", "/kayitlar", "/gundem-taslagi", "/kisi", "/kisi-ozet", "/kimlik", "/kayit-menu", "/izleme", "/arastirma", "/ortak", "/katilimcilar", "/kapanis-turu", "/belge-oneri", "/is-kopya", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
+VERI_GET = {"/status", "/animsatici", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/zarf", "/toplantilar/ses", "/posta-uslup", "/eposta-onemli", "/vt-bellek", "/prova", "/bugun-veri", "/kayitlar", "/gundem-taslagi", "/kisi", "/kisi-ozet", "/kimlik", "/kayit-menu", "/izleme", "/arastirma", "/ortak", "/katilimcilar", "/kapanis-turu", "/belge-oneri", "/is-kopya", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
 GECIS_YAZMA = {"/ingest", "/taslak", "/note", "/card-ack", "/ask", "/girdi", "/kanit", "/kanit-iste", "/komut", "/ses", "/olay",
                "/agenda-aktif", "/ping", "/agenda-tick", "/takvim-yenile"}
 # 13 Kasım 2026, güvenlik denetimi G4: Origin başlığı taklit edilebilir; kaynak başına onay kartı yüksek etkili yazmaları (sahte döküm satırı, Claude'a
@@ -2481,7 +2481,7 @@ def sayfa(ad, yol=""):  # yazı tipleri + arayüz dili (ayar "dil": tr|en; denem
     anh = pano_dosyasi("anahtar.js").replace("__SAYFA_ANAHTAR__", CARD_KEY if tek_kullanim_al(yol) else "")
     h = pano_dosyasi(ad)
     if "/*__PANO_JS__*/" in h: h = h.replace("/*__PANO_JS__*/", pano_js())  # önce betik: aşağıdaki yer tutucular (__DIL__ dahil) eskisi gibi tüm sayfada değişir
-    return h.replace("/*__YAZI__*/", pano_dosyasi("yazi.css")).replace("/*__RENK__*/", pano_dosyasi("renk.css")).replace("/*__DIL_SOZLUK__*/", pano_dosyasi("dil.js")).replace("/*__BUGUN__*/", pano_dosyasi("bugun.css")) \
+    return h.replace("/*__YAZI__*/", pano_dosyasi("yazi.css")).replace("/*__RENK__*/", pano_dosyasi("renk.css")).replace("/*__DIL_SOZLUK__*/", pano_dosyasi("dil.js")).replace("/*__BUGUN__*/", pano_dosyasi("bugun.css")).replace("/*__TOPLANTILAR__*/", pano_dosyasi("toplantilar.css")) \
         .replace("/*__ANAHTAR__*/", anh).replace("__DIL__", dil).replace("<html lang=tr>", f"<html lang={dil}>")
 
 # --- Rota tablosu (mimari denetim 3, bulgu 3; 19 Kasım) -------------------------------------------------------------------------------------------------------------------
@@ -2623,6 +2623,8 @@ class H(BaseHTTPRequestHandler):
             import urllib.parse
             fp = os.path.realpath(os.path.join(BASE, urllib.parse.unquote(self.path.split("?")[0].lstrip("/"))))
             if fp.startswith(os.path.realpath(KANIT_DIR) + os.sep) and fp.endswith(".png") and os.path.isfile(fp):
+                kb = tp_kucuk(fp) if "kucuk=1" in self.path.partition("?")[2].split("&") else None  # Toplantılar sayfası: küçük görüntü (yerelde üretilir, önbellekli); olmazsa asıl
+                if kb: self.send_response(200); self.send_header("Content-Type", "image/jpeg"); self.send_header("Cache-Control", "private, max-age=86400"); self.send_header("Content-Length", str(len(kb))); self.end_headers(); self.wfile.write(kb); return
                 b = open(fp, "rb").read(); self.send_response(200); self.send_header("Content-Type", "image/png"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
             return self._json({"ok": False}, 404)
         if yol == "/kesisim":  # Kesişim sayfası kabuğu (anahtarsız; veri ucu anahtarlı). Geliştirici değilse ya da gizli kipte yok
@@ -2823,7 +2825,7 @@ def _g_takvim(self, yol):  # ?tam=1 davet notları ve tüm katılımcılarla (to
 def _g_agenda(self, yol): return self._json(agenda())
 @rota("GET", "/dogrula")
 def _g_dogrula(self, yol): return self._json(dogrula_istek("yenile=1" in self.path))  # Faz D: Kurulumu denetle (aktarici/saglik.py)
-@rota("GET", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor")
+@rota("GET", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/zarf")
 def _g_toplantilar(self, yol): return self._json(arsiv_istek(yol, self.path))
 @rota("GET", "/toplantilar/ses")
 def _g_toplantilar_ses(self, yol): return tp_ses_sun(self)  # anahtar ya da bilet (_yetkili); Range → 206

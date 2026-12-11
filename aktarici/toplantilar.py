@@ -122,17 +122,18 @@ def arsiv_dokum(i):  # GET /toplantilar/dokum?id=<dosya adı .md'siz>
     if not ARSIV_DOSYA_RX.match(f) or "/" in f or f.startswith("."): return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
     d = _ar_oku(f)
     if not d: return {"ok": False, "err": _t("döküm yok", "no transcript")}
-    s = d["satirlar"]
-    return {"ok": True, **_ar_ozet(f, d, _ar_ozetler()), "kesildi": len(s) > ARSIV_DOKUM_EN_COK,
-            "satirlar": [{"saat": x[0], "kim": x[1], "metin": asistan_goster(x[2]), "isaret": asistan_goster(x[3]), "sistem": x[4]} for x in s[:ARSIV_DOKUM_EN_COK]]}  # S133: eski dökümlerde "Claude:" hitabı
+    s = d["satirlar"]; m = _tp_mod(); cz = m["_Cizgi"](_tp_bas(f[:-3]), m["_satirlar"](s))  # sn: toplantı başından saniye (rapor.json ile aynı çizgi; gece yarısını geçse de artar)
+    return {"ok": True, **_ar_ozet(f, d, _ar_ozetler()), "kesildi": len(s) > ARSIV_DOKUM_EN_COK, "sure_sn": cz.sure(),
+            "satirlar": [{"saat": x[0], "sn": cz.sn(x[0]), "kim": x[1], "metin": asistan_goster(x[2]), "isaret": asistan_goster(x[3]), "sistem": x[4]} for x in s[:ARSIV_DOKUM_EN_COK]]}  # S133: eski dökümlerde "Claude:" hitabı
 
 def arsiv_ozet_kaydi(i):  # son_ac'ın yedeği: SON bellekte yalnız son 20 kaydı tutar; arşivdeki eski toplantının "Özeti aç"ı için
     return next((r for r in _ar_ozetler().values() if r.get("id") == str(i or "")), None)
 
-def arsiv_istek(yol, tam_yol):  # relay do_GET: /toplantilar[?q=…] · /toplantilar/dokum?id=… · /toplantilar/rapor?id=…
+def arsiv_istek(yol, tam_yol):  # relay do_GET: /toplantilar[?q=…] · /toplantilar/dokum?id=… · /toplantilar/rapor?id=… · /toplantilar/zarf?id=…
     qs = urllib.parse.parse_qs(str(tam_yol).partition("?")[2])
     if yol == "/toplantilar/dokum": return arsiv_dokum((qs.get("id") or [""])[0])
     if yol == "/toplantilar/rapor": return tp_rapor((qs.get("id") or [""])[0])
+    if yol == "/toplantilar/zarf": return tp_zarf((qs.get("id") or [""])[0])
     q = (qs.get("q") or [""])[0].strip()[:200]
     return arsiv_ara(q) if q else arsiv_liste()
 
@@ -145,7 +146,8 @@ def arsiv_istek(yol, tam_yol):  # relay do_GET: /toplantilar[?q=…] · /toplant
 # (POST /toplantilar/ses-bilet, pano anahtarıyla; bilet yalnız bellekte, tek toplantıya bağlı, 2 saat). Ses yalnız 127.0.0.1'den sunulur, ağa gitmez.
 TOPLANTILAR_DIR = os.path.join(BASE, "toplantilar")
 TP_BILET_SN, TP_BILET_EN_COK, TP_PARCA = int(os.environ.get("SUFLOR_TEST_BILET_SN") or 7200), 200, 64 * 1024  # bilet ömrü (sn); ortam değişkeni yalnız test
-_TP = {"bilet": {}, "uretim": set(), "rapor": {}, "mod": None}
+TP_ZARF_ADIM = 0.5  # ses zarfı: kanal başına yarım saniyelik düzey (0–99)
+_TP = {"bilet": {}, "uretim": set(), "zarf": set(), "rapor": {}, "mod": None}
 _TP_LOCK = threading.Lock()
 
 def _tp_mod():  # aktarici/rapor.py kendi ad alanında (saf işlevler; bölüm değil)
@@ -159,6 +161,7 @@ def _tp_id(i):  # döküm kökü; yol kaçışı (/, \, .., gizli dosya, denetim
     return i if ARSIV_DOSYA_RX.match(i + ".md") else None
 def _tp_klasor(i): return os.path.join(TOPLANTILAR_DIR, i)
 def _tp_m4a(i): return os.path.join(TOPLANTILAR_DIR, i, "toplanti.m4a")
+def _tp_zarf_yol(i): return os.path.join(TOPLANTILAR_DIR, i, "zarf.json")
 def _tp_platform(kaynak):  # döküm başlığındaki "Kaynak: …" → teams | meet | zoom | None
     k = str(kaynak or "")
     return next((kod for ad, kod in (("Google Meet", "meet"), ("Teams", "teams"), ("Zoom", "zoom")) if ad in k), None)
@@ -215,6 +218,90 @@ class _TpWav:  # yalnız PCM wav okuyucu; afconvert'in WAVE_FORMAT_EXTENSIBLE (6
     def oku(s, n):  # n örnek (çerçeve) → bayt
         b = s.f.read(min(n * s.kanal * s.genislik, s.kalan)); s.kalan -= len(b); return b[:len(b) // (s.kanal * s.genislik) * s.kanal * s.genislik]
     def close(s): s.f.close()
+# Ses zarfı (konuşma şeridindeki çubukların yüksekliği): kanal başına TP_ZARF_ADIM saniyelik RMS, kanalın kendi %99'luk düzeyine göre 0–99 (karşı ses ve
+# kendi sesin ayrı ölçekte). Karışım sırasında aynı bloklardan hesaplanır; karışım yokken yalnız wav kaynaktan (ucuz: dosya bir kez okunur). zarf.json
+# toplanti.m4a'nın yanında durur; ses değil, yalnız sayı dizisidir.
+def _tp_rms(b):  # 16 bit PCM bayt → RMS; audioop yoksa (Python ≥ 3.13) seyrek örnekle
+    if not b: return 0
+    try:
+        import audioop
+        return audioop.rms(b, 2)
+    except ImportError:
+        import array
+        a = array.array("h"); a.frombytes(b[:len(b) // 2 * 2]); a = a[::8]
+        return int((sum(x * x for x in a) / len(a)) ** 0.5) if a else 0
+def _tp_zarf_ekle(ham, b, sr):  # bir bloğun baytlarından pencere pencere RMS ekler (blok boyu pencerenin katı)
+    n = max(1, int(sr * TP_ZARF_ADIM)) * 2
+    for o in range(0, len(b), n): ham.append(_tp_rms(b[o:o + n]))
+def _tp_zarf_olcekle(ham):
+    if not ham: return []
+    ref = max(300, sorted(ham)[min(len(ham) - 1, int(len(ham) * 0.99))])  # kanalın yüksek düzeyine göre; taban 300 (16 bit RMS): sessiz kanalın gürültüsü büyütülmez
+    return [min(99, int(round(99 * min(1.0, x / ref) ** 0.8))) for x in ham]
+def _tp_zarf_yaz(hedef, ham):  # ham: {"ben": [...], "karsi": [...]}
+    tm = f"{hedef}.{os.getpid()}.tmp"  # tam_karistir küçük ad alanında da çalışır (ayrı süreç, test): aktarıcının yazma yardımcısına bağlanmaz
+    try:
+        with open(tm, "w", encoding="utf-8") as f: json.dump({"surum": 1, "adim_sn": TP_ZARF_ADIM, **{k: _tp_zarf_olcekle(v) for k, v in ham.items()}}, f, separators=(",", ":"))
+        os.replace(tm, hedef)
+    except OSError as e: print(f"TOPLANTI SESİ: zarf yazılamadı ({e.__class__.__name__})")
+def _tp_zarf_uret(i):  # karışım yokken, arka planda: yalnız wav kaynaktan (m4a kaynak karışımı bekler)
+    with _TP_LOCK:
+        if i in _TP["zarf"] or i in _TP["uretim"]: return
+        _TP["zarf"].add(i)
+    def is_():
+        ac = {}
+        try:
+            k = _tp_ses_kaynak(i)
+            if not k: return
+            for ad in ("ben", "karsi"):
+                w = os.path.join(k["kl"], f"tam-{ad}.wav")
+                if os.path.isfile(w): ac[ad] = _TpWav(w)
+            if not ac or any(w.kanal != 1 or w.genislik != 2 for w in ac.values()): return
+            ham = {ad: [] for ad in ac}
+            for ad, w in ac.items():
+                while True:
+                    b = w.oku(w.hiz * 60)
+                    if not b: break
+                    _tp_zarf_ekle(ham[ad], b, w.hiz)
+            os.makedirs(_tp_klasor(i), exist_ok=True); _tp_zarf_yaz(_tp_zarf_yol(i), ham)
+        except Exception as e: print(f"TOPLANTI SESİ: zarf üretilemedi ({e.__class__.__name__})")
+        finally:
+            for w in ac.values():
+                try: w.close()
+                except Exception: pass
+            with _TP_LOCK: _TP["zarf"].discard(i)
+    threading.Thread(target=is_, daemon=True, name="toplanti-zarfi").start()
+def tp_zarf(i):  # GET /toplantilar/zarf?id= → {ok, adim_sn, ben, karsi} | {ok: False, hazirlaniyor} (birkaç saniye sonra yeniden sor) | {ok: False}
+    i = _tp_id(i)
+    if not i: return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
+    try:
+        z = json.load(open(_tp_zarf_yol(i), encoding="utf-8"))
+        if isinstance(z, dict) and isinstance(z.get("adim_sn"), (int, float)): return dict(z, ok=True)
+    except (OSError, ValueError): pass
+    if i in _TP["zarf"] or i in _TP["uretim"]: return {"ok": False, "hazirlaniyor": True}
+    k = _tp_ses_kaynak(i)
+    if k and any(os.path.isfile(os.path.join(k["kl"], f"tam-{ad}.wav")) for ad in ("ben", "karsi")): _tp_zarf_uret(i); return {"ok": False, "hazirlaniyor": True}
+    return {"ok": False}
+
+# ---- ekran görüntüsünün küçüğü (Toplantılar sayfası; plan Aşama 3). Kanıt PNG'si ekran çözünürlüğünde (~1 MB): liste, film şeridi ve kenar sütunu küçüğünü ister
+# (GET /kanit/…png?kucuk=1). Mac'in kendi aracıyla (sips) yerelde üretilir, toplantilar/<id>/kucuk/ altında saklanır; üretilemezse None (çağıran aslını verir).
+TP_KUCUK_EN = 960
+_TP_KUCUK_SIRA = threading.BoundedSemaphore(2)
+def tp_kucuk(fp):
+    try:
+        i = _tp_id(os.path.basename(os.path.dirname(fp)))
+        if not i: return None
+        hedef = os.path.join(_tp_klasor(i), "kucuk", os.path.basename(fp)[:-4] + ".jpg")
+        if not (os.path.isfile(hedef) and os.path.getmtime(hedef) >= os.path.getmtime(fp)):
+            os.makedirs(os.path.dirname(hedef), exist_ok=True); tm = hedef + f".{threading.get_ident()}.tmp.jpg"
+            with _TP_KUCUK_SIRA:
+                r = subprocess.run(["/usr/bin/sips", "-Z", str(TP_KUCUK_EN), "-s", "format", "jpeg", "-s", "formatOptions", "72", fp, "--out", tm], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+            if r.returncode != 0 or not os.path.isfile(tm) or os.path.getsize(tm) < 200:
+                try: os.remove(tm)
+                except OSError: pass
+                return None
+            os.replace(tm, hedef)
+        with open(hedef, "rb") as f: return f.read()
+    except Exception: return None
 def tam_karistir(klasor, hedef=None):  # ses arşivi klasörü → stereo AAC (sol = ben, sağ = karşı); → hedef yolu | None
     # 60 sn'lik bloklarla okunur (uzun toplantı belleğe alınmaz); kanalı eksik olan sessiz kalır. Kayıt sonrası m4a'ya çevrilmişse önce wav'a açılır.
     import array, wave
@@ -233,13 +320,13 @@ def tam_karistir(klasor, hedef=None):  # ses arşivi klasörü → stereo AAC (s
         for k, y in kay.items(): ac[k] = _TpWav(y)
         sr = next(iter(ac.values())).hiz
         if any(w.kanal != 1 or w.genislik != 2 or w.hiz != sr for w in ac.values()): raise ValueError("biçim")
-        tw = gecici_ad(hedef) + ".wav"; gec.append(tw); blok = sr * 60
+        tw = gecici_ad(hedef) + ".wav"; gec.append(tw); blok = sr * 60; ham = {k: [] for k in ac}
         with wave.open(tw, "wb") as o:
             o.setnchannels(2); o.setsampwidth(2); o.setframerate(sr)
             while True:
                 par = {}
                 for k, w in ac.items():
-                    a = array.array("h"); a.frombytes(w.oku(blok))
+                    bb = w.oku(blok); a = array.array("h"); a.frombytes(bb); _tp_zarf_ekle(ham[k], bb, sr)
                     if sys.byteorder == "big": a.byteswap()
                     par[k] = a
                 n = max(len(a) for a in par.values())
@@ -254,7 +341,7 @@ def tam_karistir(klasor, hedef=None):  # ses arşivi klasörü → stereo AAC (s
         ac = {}; tm = gecici_ad(hedef) + ".m4a"; gec.append(tm)
         r = subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "48000", tw, tm], capture_output=True, timeout=3600)
         if r.returncode or not os.path.isfile(tm) or not os.path.getsize(tm): raise OSError(f"afconvert çıkış {r.returncode}")
-        os.replace(tm, hedef); print(f"TOPLANTI SESİ: hazır ({os.path.getsize(hedef) // 1024} KB)"); return hedef
+        os.replace(tm, hedef); _tp_zarf_yaz(os.path.join(os.path.dirname(hedef), "zarf.json"), ham); print(f"TOPLANTI SESİ: hazır ({os.path.getsize(hedef) // 1024} KB)"); return hedef
     except Exception as e:
         print(f"TOPLANTI SESİ: üretilemedi ({e.__class__.__name__})"); return None
     finally:
@@ -333,11 +420,11 @@ def _tp_rapor_oku(i):  # canli/toplantilar/<id>/rapor.json; mtime değişmedikç
     if not isinstance(r, dict): return None
     if len(_TP["rapor"]) > 400: _TP["rapor"].clear()
     _TP["rapor"][i] = ((st.st_mtime, st.st_size), r); return r
-def _tp_liste_ek(x, d):  # liste satırına: ad, bas, sure_sn, platform, ekran sayısı, rapor/ses var mı, proje (eski alanlar aynen kalır)
+def _tp_liste_ek(x, d):  # liste satırına: ad, bas, sure_sn, platform, ekran sayısı, rapor/ses var mı, proje, iş sayısı (eski alanlar aynen kalır)
     i = x["id"]; r = _tp_rapor_oku(i) or {}
     x.update(ad=r.get("baslik") or x["baslik"], bas=x["at"], sure_sn=r["sure_sn"] if isinstance(r.get("sure_sn"), int) else (x["sure_dk"] * 60 if x["sure_dk"] is not None else None),
              platform=r.get("platform") or _tp_platform(d.get("kaynak")), ekran=_tp_ekran_sayisi(i), rapor=bool(r), ses=bool(_tp_ses_durum(i)),
-             proje=(r.get("proje") or {}).get("ad") or None)
+             proje=(r.get("proje") or {}).get("ad") or None, is_sayisi=len(r.get("isler") or []) if r else None)
     return x
 def tp_rapor(i):  # GET /toplantilar/rapor?id= — rapor.json varsa o, yoksa eski görünüm; ses_durum anlık
     i = _tp_id(i)

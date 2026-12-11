@@ -164,7 +164,7 @@ try:
         time.sleep(0.2)
     time.sleep(0.3)
     bak("tam_karistir: toplanti.m4a üretildi, geçici dosya kalmadı", os.path.isfile(m4a) and os.path.getsize(m4a) > 0
-        and sorted(os.listdir(os.path.dirname(m4a))) == ["rapor.json", "toplanti.m4a"] and sorted(os.listdir(SK)) == ["tam-ben.wav", "tam-karsi.wav", "tam.json"], os.listdir(os.path.dirname(m4a)))
+        and sorted(os.listdir(os.path.dirname(m4a))) == ["rapor.json", "toplanti.m4a", "zarf.json"] and sorted(os.listdir(SK)) == ["tam-ben.wav", "tam-karsi.wav", "tam.json"], os.listdir(os.path.dirname(m4a)))
     bi = subprocess.run(["afinfo", m4a], capture_output=True, text=True).stdout
     bak("tam_karistir: stereo AAC, süre uzun kanal kadar (~3 sn)", "2 ch" in bi and "aac" in bi and any(abs(float(x.split()[-2]) - 3.0) < 0.2 for x in bi.splitlines() if "estimated duration" in x), bi[:300])
     VERI = open(m4a, "rb").read(); N = len(VERI); BT = bilet()["bilet"]
@@ -198,7 +198,7 @@ try:
     subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "32000", os.path.join(T, "b.wav"), os.path.join(K2, "tam-ben.m4a")], check=True, capture_output=True)
     hd = NS["tam_karistir"](K2); bi = subprocess.run(["afinfo", hd or "/yok"], capture_output=True, text=True).stdout
     bak("tam_karistir: m4a kanal açılıp karıştırıldı, hedef toplantilar/<id>/toplanti.m4a, geçici dosya yok", hd == os.path.join(T, "ns", "toplantilar", "2026-12-08-0900-M4a", "toplanti.m4a")
-        and "2 ch" in bi and os.listdir(os.path.dirname(hd)) == ["toplanti.m4a"] and sorted(os.listdir(K2)) == ["tam-ben.m4a", "tam-karsi.wav"], bi[:200])
+        and "2 ch" in bi and sorted(os.listdir(os.path.dirname(hd))) == ["toplanti.m4a", "zarf.json"] and sorted(os.listdir(K2)) == ["tam-ben.m4a", "tam-karsi.wav"], bi[:200])
     bak("tam_karistir: kaynaksız klasör None", NS["tam_karistir"](os.path.join(T, "ns", "ses", "yok")) is None)
     log = open(os.path.join(T, "relay.log"), encoding="utf-8").read()
     bak("günlükte bilet yok, hata yok; rapor ve ses satırı var", BT not in log and "Traceback" not in log and "RAPOR: yazıldı" in log and "RAPOR: güncellendi" in log and "TOPLANTI SESİ: hazır" in log,

@@ -220,12 +220,12 @@
  },
  "http": {
   "/": {
-   "uzunluk": 724846,
-   "sha": "7d0668ba6138a14d"
+   "uzunluk": 810805,
+   "sha": "5d2a7eeef5a0f386"
   },
   "/mini": {
-   "uzunluk": 724846,
-   "sha": "7d0668ba6138a14d"
+   "uzunluk": 810805,
+   "sha": "5d2a7eeef5a0f386"
   },
   "/status": {
    "_ping_son": "float",

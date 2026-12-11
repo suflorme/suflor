@@ -18,10 +18,10 @@ const KOMUT={
   saatler:{ad:()=>L('Saatler'),i:'saatDunya',g:()=>L('Takvim'),ara:()=>L('saat dilimi şehir'),yap:()=>git('takvim','saat')},
   kayit:{ad:()=>L('Kararlar ve işler'),i:'isler',g:()=>L('Git'),yap:()=>git('kayit')},
   ekip:{ad:()=>L('Ekip'),i:'ekip',g:()=>L('Git'),ara:()=>L('izleme başkaları kimde bekliyor'),yap:()=>git('ekip')},
-  gecmis:{ad:()=>L('Geçmiş'),i:'clock',g:()=>L('Git'),ara:()=>L('son toplantılar arşiv araştırmalar'),yap:()=>git('gecmis')},
-  ara:{ad:()=>L('Toplantılarda ara'),i:'ara',g:()=>L('Geçmiş'),ara:()=>L('arşiv döküm'),yap:q=>{document.getElementById('ara').value=q||'';arsivAc(true)}},
-  dokumler:{ad:()=>L('Dökümler'),i:'dosya',g:()=>L('Geçmiş'),ara:()=>L('tüm toplantılar arşiv'),yap:()=>arsivAc(false)},
-  konusma:{ad:()=>L('Konuşma geçmişi'),i:'hist',g:()=>L('Geçmiş'),yap:()=>gecmisAc()},
+  toplantilar:{ad:()=>L('Toplantılar'),i:'dalga',g:()=>L('Git'),ara:()=>L('geçmiş arşiv döküm kayıt ses rapor'),yap:()=>git('toplantilar')},
+  ara:{ad:()=>L('Toplantılarda ara'),i:'ara',g:()=>L('Toplantılar'),ara:()=>L('arşiv döküm'),yap:q=>git('toplantilar',{q:q||''})},
+  gecmis:{ad:()=>L('Araştırmalar ve çıktılar'),i:'dosya',g:()=>L('Toplantılar'),ara:()=>L('son toplantılar özet harita araştırmalar'),yap:()=>git('gecmis')},
+  konusma:{ad:()=>L('Konuşma geçmişi'),i:'hist',g:()=>L('Toplantılar'),yap:()=>gecmisAc()},
   elle:{ad:()=>L('Elle başlat'),i:'arti',g:()=>L('Eylem'),ara:()=>L('toplantı başlat yeni'),yap:()=>{takvimKapat();tkForm(null)}},
   yeniis:{ad:()=>L('Yeni iş'),i:'kalem',g:()=>L('Eylem'),ara:()=>L('görev ekle'),yap:()=>kutuYaz(L('Bana iş ekle: '))},
   prova:{ad:()=>L('Prova odası'),i:'sohbet',g:()=>L('Eylem'),ara:()=>L('karar sunum sına'),yap:()=>provaAc()},
@@ -34,7 +34,7 @@ const KOMUT={
   izayar:{ad:()=>L('İzleme ayarı'),i:'gear',g:()=>L('Uygulama'),ara:()=>L('monitör dosya'),yap:()=>ayarAc('izleme_dosyasi')},
   yardim:{ad:()=>L('Yardım ve sık sorulanlar'),i:'liste',g:()=>L('Uygulama'),yap:()=>yardimAc()},
   geri:{ad:()=>L('Geri bildirim gönder'),i:'chat',g:()=>L('Uygulama'),yap:()=>document.getElementById('gb').click()}}
-const SM={bugun:['elle','prova'],takvim:['elle','tkyenile'],kayit:['tarihsiz','disa-csv','disa-json'],ekip:['izayar'],gecmis:['dokumler','konusma']}
+const SM={bugun:['elle','prova'],takvim:['elle','tkyenile'],kayit:['tarihsiz','disa-csv','disa-json'],ekip:['izayar'],gecmis:['konusma']}
 let smAcik=null
 function sayfaMenu(y){const ls=SM[y]||[];if(!ls.length)return'';const ac=smAcik===y
   return`<span class=smw><button type=button class=smd data-bn=smenu data-y=${y} aria-haspopup=menu aria-expanded="${ac}" title="${L('Diğer')}" aria-label="${L('Diğer')}">${ic('dahasi')}</button>${ac?`<div class=smp role=menu>${ls.map(k=>`<button type=button role=menuitem class=smi data-bn=kmk data-k="${k}">${ic(KOMUT[k].i)}<span>${esc(KOMUT[k].ad())}</span></button>`).join('')}</div>`:''}</span>`}
@@ -46,7 +46,7 @@ let kpI=0,kpLs=[]
 const kpNorm=t=>String(t||'').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ı/g,'i')
 function kpSuz(){const q=document.getElementById('kpq').value.trim(),p=kpNorm(q).split(/\s+/).filter(Boolean)
   const ls=Object.entries(KOMUT).filter(([k,c])=>!p.length||p.every(w=>kpNorm(c.ad()+' '+(c.ara?c.ara():'')+' '+c.g()).includes(w))).map(([k,c])=>({k,c,ad:c.ad(),i:c.i,g:c.g()}))
-  if(q){ls.push({k:'ara',c:KOMUT.ara,q,ad:L('Toplantılarda ara: {q}',{q}),i:'ara',g:L('Geçmiş')});ls.push({k:'kutu',q,ad:L('Kutuya yaz: {q}',{q}),i:'sohbet',g:L('Asistan')})}
+  if(q){ls.push({k:'ara',c:KOMUT.ara,q,ad:L('Toplantılarda ara: {q}',{q}),i:'ara',g:L('Toplantılar')});ls.push({k:'kutu',q,ad:L('Kutuya yaz: {q}',{q}),i:'sohbet',g:L('Asistan')})}
   kpLs=ls;kpI=Math.max(0,Math.min(kpI,ls.length-1));kpCiz()}
 function kpCiz(){const l=document.getElementById('kpl');l.innerHTML=kpLs.map((x,i)=>`<button type=button role=option id=kpi${i} class="kpi${i===kpI?' sec':''}" aria-selected="${i===kpI}" data-i=${i}>${ic(x.i)}<span class=kad>${esc(x.ad)}</span><small>${esc(x.g)}</small></button>`).join('')||`<p class=kpb>${L('Sonuç yok')}</p>`
   document.getElementById('kpq').setAttribute('aria-activedescendant','kpi'+kpI);const s=document.getElementById('kpi'+kpI);if(s)s.scrollIntoView({block:'nearest'})}
@@ -220,7 +220,7 @@ async function bnTik(ev){{const ak=ev.target.closest('#bgn .akp button[data-ak],
   if(a==='knkisi'){knSuz.kisi=knSuz.kisi===b.dataset.k?'':b.dataset.k;if(last)bnCiz(last);return}
   if(a==='kntop'){knSuz.toplanti=knSuz.toplanti===b.dataset.t?'':b.dataset.t;if(last)bnCiz(last);return}
   if(a==='knsifirla'){knSuz={kisi:'',toplanti:'',durum:'',ara:'',sahip:'ben'};if(last)bnCiz(last);return}
-  if(a==='kngit'){if(b.dataset.sid){b.disabled=true;await sonIs(b.dataset.sid,b.dataset.harita?'harita':'');b.disabled=false}else if(b.dataset.top)arDokumAc(String(b.dataset.top).replace(/\.md$/,''));return}
+  if(a==='kngit'){if(b.dataset.sid){b.disabled=true;await sonIs(b.dataset.sid,b.dataset.harita?'harita':'');b.disabled=false}else if(b.dataset.top)git('toplantilar',{id:String(b.dataset.top).replace(/\.md$/,'')});return}
   if(a==='gtac')return bnPanelAc('g:'+id)
   if(a==='izac')return bnPanelAc('iza:'+id)
   if(a==='gtkopya'){const g=gtV[id];if(!g)return;try{await navigator.clipboard.writeText(g.metin);bnBildir(L('Gündem kopyalandı'))}catch(e){bnBildir(L('kopyalanamadı'))}return}
@@ -233,7 +233,7 @@ async function bnTik(ev){{const ak=ev.target.closest('#bgn .akp button[data-ak],
   if(a==='katil'){const o=bnOlay.find(x=>x.id===id);if(o&&o.baglanti){if(CHROME)window.open(o.baglanti,'_blank');else chromeAc({olay:o.id})}return}
   if(a==='son'){const r=((last||{}).son_toplantilar||[]).find(x=>x.id===id);b.disabled=true;await sonIs(id,b.dataset.tur||'',!!b.dataset.posta,b);b.disabled=false;return}}
 document.getElementById('bgn').addEventListener('click',bnTik);document.getElementById('bgn').addEventListener('change',ev=>{if(ev.target.matches('input[data-kndn]')){knDen=ev.target.checked;knSuz.toplanti='';knSuz.kisi='';knV=null;if(last)bnCiz(last);knYukle(true);return}const s=ev.target.closest('select[data-knf]');if(!s)return;knSuz[s.dataset.knf]=s.value;if(last)bnCiz(last)})
-document.getElementById('bgn').addEventListener('input',ev=>{if(ev.target.id!=='knAra')return;knSuz.ara=ev.target.value;clearTimeout(knAraT);knAraT=setTimeout(()=>{if(last)bnCiz(last)},150)});document.getElementById('bgn').addEventListener('submit',ev=>{if(ev.target.id==='gcF'){ev.preventDefault();const q=(document.getElementById('gcAra')||{}).value||'';document.getElementById('ara').value=q.trim();arsivAc(true);return}if(ev.target.id!=='bnPrF')return;ev.preventDefault();const k=document.getElementById('bnPrK');provaAc(k?k.value.trim():'');if(k)k.value=''})
+document.getElementById('bgn').addEventListener('input',ev=>{if(ev.target.id!=='knAra')return;knSuz.ara=ev.target.value;clearTimeout(knAraT);knAraT=setTimeout(()=>{if(last)bnCiz(last)},150)});document.getElementById('bgn').addEventListener('submit',ev=>{if(ev.target.id!=='bnPrF')return;ev.preventDefault();const k=document.getElementById('bnPrK');provaAc(k?k.value.trim():'');if(k)k.value=''})
 // Geçmiş: son toplantı satırına sağ tık — aynı dışa aktar menüsü, farenin olduğu yerde
 document.getElementById('bgn').addEventListener('contextmenu',ev=>{const r=ev.target.closest('.sat[data-gc]');if(!r||!last)return;ev.preventDefault();gcAk=r.dataset.gc;bnCiz(last);const m=document.querySelector('#bgn .akp');if(m)Object.assign(m.style,{position:'fixed',left:Math.min(ev.clientX,innerWidth-240)+'px',top:Math.max(8,Math.min(ev.clientY,innerHeight-m.offsetHeight-8))+'px',right:'auto'})});bnE('bnPanel').addEventListener('click',bnTik);bnE('bnPerde').addEventListener('click',bnPanelKapat)
 bnE('bnGeri').addEventListener('click',ev=>{ev.stopPropagation();if(bnGeri)bnGeri();bnGeri=null;bnE('bnBild').classList.remove('acik')})

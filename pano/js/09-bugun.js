@@ -169,11 +169,10 @@ function bnCiz(s){const el=document.getElementById('bgn');if(!el||(s.aktif&&!bnT
   const serit=bnHazir&&ol.length?bnSerit(s,ol,now):bnHazir&&bnTakOk?bnBosGun():''  // takvim boşken yarım ekranlık boş şerit yerine tek satır
   const html=`<div class=ana><div class="icerik y-${bnGor}">${bnGor==='kayit'?knCiz():bnGor==='ekip'?ekipIc():bnGor==='gecmis'?gecmisIc(s):bugunIc()}</div></div>`
   if(el.__h===html)return
-  const odak=document.activeElement&&el.contains(document.activeElement)?document.activeElement.id:'',deg={};{const g=el.querySelector('#gcAra');if(g)deg.gcAra=g.value}
+  const odak=document.activeElement&&el.contains(document.activeElement)?document.activeElement.id:'',deg={}
   const kay=[];for(let n=el;n;n=n.parentElement)if(n.scrollTop>0)kay.push([n,n.scrollTop]);const wy=window.scrollY  // yeniden çizim sayfayı başa atmasın
   el.innerHTML=html;el.__h=html
   kay.forEach(([n,y])=>{if(n.scrollTop!==y)n.scrollTop=y});if(window.scrollY!==wy)window.scrollTo(0,wy)
-  {const g=el.querySelector('#gcAra');if(g&&deg.gcAra)g.value=deg.gcAra}
   if(odak){const y=document.getElementById(odak);if(y&&el.contains(y)&&y.matches('input')){y.focus();try{y.setSelectionRange(y.value.length,y.value.length)}catch(e){}}}  // Kararlar ve Geçmiş aramasında yazarken yeniden çizim odağı bozmaz
   if(bnGor==='kayit'||bnGor==='ekip')knYukle()
   if(bnRef)bnPanelCiz(s)

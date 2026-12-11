@@ -12,7 +12,7 @@
   "katman": "A"
  },
  "test/baglayici.py": {
-  "sure": 0.1,
+  "sure": 0.2,
   "katman": "A"
  },
  "test/basecamp-oku.py": {
@@ -20,15 +20,15 @@
   "katman": "A"
  },
  "test/bellek.py": {
-  "sure": 0.2,
+  "sure": 0.3,
   "katman": "A"
  },
  "test/ben-kopuk.py": {
-  "sure": 0.2,
+  "sure": 0.1,
   "katman": "A"
  },
  "test/brifing-izin.py": {
-  "sure": 8.8,
+  "sure": 8.3,
   "katman": "A"
  },
  "test/brifing-oku.py": {
@@ -60,7 +60,7 @@
   "katman": "A"
  },
  "test/derle.py": {
-  "sure": 2.9,
+  "sure": 3.0,
   "katman": "A"
  },
  "test/dil-kilit.py": {
@@ -108,7 +108,7 @@
   "katman": "A"
  },
  "test/hazirlik.py": {
-  "sure": 1.0,
+  "sure": 1.2,
   "katman": "A"
  },
  "test/hitap-bekleme.py": {
@@ -128,7 +128,7 @@
   "katman": "A"
  },
  "test/istem-sira.py": {
-  "sure": 1.9,
+  "sure": 2.2,
   "katman": "A"
  },
  "test/kapi-olcum.py": {
@@ -160,7 +160,7 @@
   "katman": "A"
  },
  "test/konus-anlik.py": {
-  "sure": 1.9,
+  "sure": 2.0,
   "katman": "A"
  },
  "test/konus-baglam.py": {
@@ -168,7 +168,7 @@
   "katman": "A"
  },
  "test/konus-ses-yardimci.py": {
-  "sure": 16.3,
+  "sure": 16.4,
   "katman": "A"
  },
  "test/konus-yuva.py": {
@@ -208,7 +208,7 @@
   "katman": "A"
  },
  "test/pano-sozdizimi.py": {
-  "sure": 5.1,
+  "sure": 5.2,
   "katman": "A"
  },
  "test/posta-dizini.py": {
@@ -237,7 +237,7 @@
   "katman": "A"
  },
  "test/ses-arsivi-tam.py": {
-  "sure": 38.7,
+  "sure": 38.8,
   "katman": "A"
  },
  "test/ses-duzen.py": {
@@ -245,7 +245,7 @@
   "katman": "A"
  },
  "test/ses-kuyruk.py": {
-  "sure": 5.7,
+  "sure": 5.6,
   "katman": "A"
  },
  "test/sesli-terim.py": {
@@ -253,7 +253,7 @@
   "katman": "A"
  },
  "test/so-yaz-esz.py": {
-  "sure": 0.2,
+  "sure": 0.3,
   "katman": "A"
  },
  "test/surec-yenileme.py": {
@@ -269,7 +269,7 @@
   "katman": "A"
  },
  "test/takvim-suzgec.py": {
-  "sure": 1.6,
+  "sure": 2.5,
   "katman": "A"
  },
  "test/tara.py": {
@@ -287,6 +287,10 @@
  "test/temiz-dokum.py": {
   "sure": 0.3,
   "katman": "A"
+ },
+ "test/toplantilar-sayfa.py": {
+  "sure": 2.4,
+  "katman": "B"
  },
  "test/toplantilar.py": {
   "sure": 6.0,

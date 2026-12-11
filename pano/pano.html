@@ -3,6 +3,7 @@
 /*__YAZI__*/
 /*__RENK__*/
 /*__BUGUN__*/
+/*__TOPLANTILAR__*/
 :root{
 --f:var(--yz-13)/1.5 var(--f-govde)}
 /* v0.194.0 tek tasarım dili: toplantı panosu, mini pano, Ayarlar ve pencereler Bugün'ün belirteçlerini (renk.css --b-*) kullanır — eski pano adları onlara bağlanır, köşeler Bugün ölçeğinde
@@ -242,12 +243,6 @@ dialog#ybd,dialog#pld,dialog#dmd{border:1px solid var(--bd);border-radius:var(--
 dialog#kgd{border:1px solid var(--bd);border-radius:var(--kose-xl);background:var(--s1);color:var(--tx);padding:var(--bo-24) var(--bo-24);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 48px);box-shadow:var(--golge-pencere)}
 #kgf{display:flex;flex-direction:column;gap:var(--bo-12);margin:0;min-height:0;flex:1}#kgi{overflow:auto;flex:1;min-height:60px;padding-right:var(--bo-12)}
 /* v0.116.0: Toplantılar penceresi — liste, arama, döküm (aktarici/arsiv.py) */
-dialog#ard{border:1px solid var(--bd);border-radius:var(--kose-xl);background:var(--s1);color:var(--tx);padding:var(--bo-24) var(--bo-24);width:min(760px,calc(100vw - 32px));height:min(760px,calc(100vh - 48px));box-shadow:var(--golge-pencere)}
-dialog#ard[open]{display:flex;flex-direction:column;gap:var(--bo-8)}dialog#ard::backdrop{background:var(--perde)}#ard .kgb{flex-wrap:wrap}#ara{flex:1;min-width:160px;font:inherit;font-size:var(--yz-12);padding:var(--bo-4) var(--bo-8);border:1px solid var(--bd2);border-radius:var(--kose-s);background:var(--s2);color:inherit;outline:none}#ara:focus{border-color:var(--t3);box-shadow:none}
-#ari,#arv{overflow:auto;flex:1;min-height:0}#ari [hidden],#arv[hidden],#ari[hidden],#ard button[hidden]{display:none!important}#ari .kgr{cursor:pointer;padding-left:var(--bo-8);padding-right:var(--bo-8);border-radius:var(--kose-s)}#ari .kgr:hover{background:var(--hov)}
-#ard mark{background:var(--ac-bg);color:inherit;border-radius:var(--kose-s);padding:0 0}.ars{display:grid;grid-template-columns:64px minmax(70px,140px) 1fr;gap:var(--bo-4) var(--bo-12);padding:var(--bo-4) var(--bo-8);border-bottom:1px solid var(--bd);overflow-wrap:anywhere}
-.ars .arz{color:var(--t3);font-variant-numeric:tabular-nums}.ars .arkim{color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ars.sis{color:var(--t3)}.ars.sec{background:var(--hov);box-shadow:inset 3px 0 0 var(--ac);border-radius:var(--kose-s)}
-@media (max-width:520px){.ars{grid-template-columns:52px 1fr}.ars .arkim{grid-column:2}.ars>span:last-child{grid-column:1/-1}}
 /* v0.117.0 (S136): toplantı yokken kutudan yazılan notlar (canli/notlar.jsonl) */
 .nt{display:flex;gap:var(--bo-12);align-items:flex-start;padding:var(--bo-8) 0;border-bottom:1px solid var(--bd)}.nt .z{color:var(--t3);font-variant-numeric:tabular-nums;flex:none}.nt .m{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}.nt button{flex:none}
 dialog#kgd[open]{display:flex;flex-direction:column}  /* v0.109.1: uzun listede Kapat pencerenin altında kesiliyordu — liste kalan alana sığar */
@@ -513,7 +508,6 @@ html.bugun #tos .sh{padding-inline:0}html.bugun #tos .tob{display:-webkit-box;-w
 </div>
 </div><form method=dialog class=bt><span class=sp1></span><button value=kapat class=pri autofocus>Tamam</button></form></dialog>
 <dialog id=kgd><form method=dialog id=kgf><div class=kgb><b class=gbb>Konuşma geçmişi</b><button value=kapat class="ib gh kgx" formnovalidate title="Kapat" aria-label="Kapat"></button></div><p class=hint id=kgh></p><div class=kgu id=kgu><label><input type=checkbox id=kgt>Tümünü seç</label><button id=kgs class=gh type=button disabled>Seçilenleri sil</button><button id=kga class=gh type=button>Hepsini sil</button></div><div id=kgi></div><div class=bt><button value=kapat class=gh formnovalidate>Kapat</button><span class=sp1></span><span id=kgm class=hint></span></div></form></dialog>
-<dialog id=ard><div class=kgb><b class=gbb id=arb>Toplantılar</b><input id=ara type=search placeholder="Toplantılarda ara" aria-label="Toplantılarda ara" autocomplete=off><button id=arx class="ib gh kgx" type=button title="Kapat" aria-label="Kapat"></button></div><div class=kgu><button id=arg class=gh type=button hidden>‹ Toplantılar</button><span id=arh class=hint></span><span class=sp1></span><button id=aro class=gh type=button hidden>Özeti aç</button></div><div id=ari></div><div id=arv hidden></div></dialog>
 <dialog id=gbd><form method=dialog id=gbf><b class=gbb>Geri bildirim</b><p class=hint>Aksayan, eksik ya da beğendiğin bir şey varsa yaz; geliştiriciye gider. Yazdığın metin olduğu gibi gider: kişi adı, şifre ya da toplantı içeriği yazma.</p>
 <textarea id=gbm rows=5 placeholder="Ne oldu? Ne bekliyordun?"></textarea>
 <label class=hint style="display:flex;gap:var(--bo-8);align-items:center"><input type=checkbox id=gbt checked style="margin:0"> Teknik bilgiyi ekle (sürümler, Mac, son olaylar — toplantı içeriği yok)</label>
@@ -525,6 +519,7 @@ html.bugun #tos .sh{padding-inline:0}html.bugun #tos .tob{display:-webkit-box;-w
 <section id=bgn aria-label="Bugün"></section>
 <section id=tvb hidden aria-label="Takvim"></section>
 <section id=hfs hidden aria-label="Haftalık takvim"></section>
+<section id=tps hidden aria-label="Toplantılar"></section>
 <section id=sts hidden aria-label="Saatler"><div class=bgb><div class=bgt><div id=sttr></div><h1>Saatler</h1></div><span class=sp1></span><div class=seg role=group aria-label="Görünüm"><button id=stbg type=button>Bugün</button><button id=sth7 type=button title="Haftalık takvim">Bu hafta</button><button id=stst type=button class=on aria-pressed=true>Saatler</button></div></div>
 <div class=sta><input id=stq type=search placeholder="Şehir ekle (ör. Tokyo, Londra)" aria-label="Şehir ekle" autocomplete=off><select id=stsr aria-label="Sırala"><option value=saat>Saate göre (erken → geç)</option><option value=saat_azalan>Saate göre (geç → erken)</option><option value=ad>Ada göre (A–Z)</option><option value=ekleme>Eklediğim sırayla</option></select><div id=stoner hidden></div></div><div id=stl></div>
 <div class=stk><div class=stkr><div id=stmk></div><input id=stsl type=range min=0 max=192 step=1 value=0 aria-label="Saat kaydırıcı"></div><div class=stkt><span>Bugün 00:00</span><span>12:00</span><span>Yarın 00:00</span><span>12:00</span><span>24:00</span></div><div class=stkb><span id=stkz></span><span class=sp1></span><button id=stsim type=button class=gh>Şimdi</button></div></div></section>

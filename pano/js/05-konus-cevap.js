@@ -15,7 +15,7 @@ function sonCiz(s,top){const e=document.getElementById('tson'),v=(s.toplanti||{}
   const sig=JSON.stringify(v);if(e.dataset.sig===sig)return;e.dataset.sig=sig
   const d=v.durum==='bitiyor'?L('Toplantı bitiyor'):L('bitti {t}',{t:v.bitti||''}),oz=v.durum==='bitiyor'?'':v.ozet?L('özet hazır'):L('özet hazırlanıyor')
   setH(e,`<span class=t><b>${esc(v.ad||'')}</b> · ${esc(d)}${oz?' · '+esc(oz):''}</span><button class="gh lnk" type=button data-sond="${esc(String(v.dosya||'').replace(/\.md$/,''))}">${L('Döküm')}</button>`)}
-document.getElementById('tson').addEventListener('click',ev=>{const b=ev.target.closest('[data-sond]');if(!b)return;const a=document.getElementById('ard');if(!a.open)a.showModal();arDokumAc(b.dataset.sond)})
+document.getElementById('tson').addEventListener('click',ev=>{const b=ev.target.closest('[data-sond]');if(!b)return;git('toplantilar',{id:b.dataset.sond})})
 function platformSor(){return new Promise(res=>{const d=document.getElementById('pld');let v='';const bitir=()=>{d.removeEventListener('close',bitir);d.querySelectorAll('#plp button').forEach(x=>x.onclick=null);res(v)}
   d.querySelectorAll('#plp button').forEach(x=>x.onclick=()=>{v=x.dataset.v;d.close()});document.getElementById('plv').onclick=()=>d.close();d.addEventListener('close',bitir);d.showModal()})}
 document.getElementById('tkb').onclick=async ev=>{const b=ev.currentTarget,m=document.getElementById('tkm'),k=document.getElementById('tkk').value.trim();if(!k){m.className='er';m.textContent=L('Kişi ve konuyu yaz');return}
