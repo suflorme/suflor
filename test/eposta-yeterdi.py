@@ -25,6 +25,11 @@ ok("deger false → sessiz", Y.eposta_yeterdi(yapi(False, {"deger": False})) == 
 ok("alan yok → 'yok' uyarısı", Y.eposta_yeterdi(yapi(False, None))[2] == "yok")
 src = open(os.path.join(KOD, "toplanti-claude.py"), encoding="utf-8").read()
 ok("hazirlik ve bitir çıktısına bağlı", "E-posta yeterli mi?" in src and "EPOSTA:" in src and '"--kisi"' in src)
+# 12 Aralık (tek tur): işaret rapor taslağından yapı dosyasına geçer; bitir soru sormaz, yalnız bilgi satırı yazar
+R = {}; exec(open(os.path.join(KOD, "aktarici", "rapor.py"), encoding="utf-8").read(), R)
+yt = R["yapi_turet"]({"baslik": "Haftalık durum", "eposta_yeterdi": {"deger": True, "gerekce": "30 dk'nın 25'i durum aktarımı"}}, "2026-12-12")
+ok("taslaktaki işaret yapı dosyasına geçer", Y.eposta_yeterdi(yt)[:2] == (True, "30 dk'nın 25'i durum aktarımı"))
+ok("taslakta işaret yoksa false", R["yapi_turet"]({"baslik": "X"})["eposta_yeterdi"]["deger"] is False)
 for f in ("TOPLANTI-KURALLARI.md", "TOPLANTI-KURALLARI-AYRINTI.md"):  # çekirdekte §9 başlığı + işaretçi, ayrıntıda kural ve alan adı (12 Kasım bölme)
     t = open(os.path.join(KOD, f), encoding="utf-8").read(); ok(f + ": §9", "## 9." in t)
 t = open(os.path.join(KOD, "TOPLANTI-KURALLARI-AYRINTI.md"), encoding="utf-8").read(); ok("AYRINTI: alan adı eposta_yeterdi", "eposta_yeterdi" in t)

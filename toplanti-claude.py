@@ -146,8 +146,10 @@ mt.add_argument("--geri", action="store_true", help="geri doldurma: yeni yazıla
 mt.add_argument("--goster", action="store_true", help="yazmadan listele"); mt.add_argument("--json", action="store_true", help="yazmadan satırları JSON ver (aktarıcı kendi kilitli yazımıyla ekler)")
 pu = sub.add_parser("posta-uslup", help="takip e-postasının üslubu: ayar eposta_uslup (yoksa varsayılan) + tek alıcıda kullanıcının o kişiye gönderdiği son iletiler (ayar eposta_oku; yalnız üslup için)")
 pu.add_argument("kim", nargs="?", default="", help="alıcının adı ya da adresi (tek alıcı); boşsa yalnız üslup satırı")
-bt = sub.add_parser("bitir", help="toplantı sonu tek komut: <özet>.yapi.json → karar grafı + sözler + zihin haritası → panoda Son toplantılar + bildirim → eylem kuyruğu onaya")
-bt.add_argument("yol", help="kaydedilen özet .md"); bt.add_argument("--yapi", default=None, help="yapı dosyası (yoksa <özet>.yapi.json)")
+bt = sub.add_parser("bitir", help="toplantı sonu tek komut (tek tur, soru yok): <özet>.rapor-taslak.json → rapor (panoda \"Rapor hazır\" kartı, proje tahmini, tek bildirim) + eski özet/yapı çıktıları (karar grafı, Son toplantılar)")
+bt.add_argument("yol", help="özet .md yolu (yoksa taslaktan yazılır)"); bt.add_argument("--yapi", default=None, help="yapı dosyası (yoksa <özet>.yapi.json; o da yoksa taslaktan)")
+bt.add_argument("--taslak", default=None, help="rapor taslağı (yoksa <özet>.rapor-taslak.json); biçim: rapor-ornek")
+sub.add_parser("rapor-ornek", help="toplantı sonu rapor taslağının biçimi (örnek JSON)")
 bt.add_argument("--baslik", default=None, help="panoda görünen ad"); bt.add_argument("--dosya", default=None, help="canlı toplantı .md (grafta kaynak; yoksa en yenisi)")
 oh = sub.add_parser("ozet-hazir", help="özet kaydedildi: panoda Son toplantılar + macOS bildirimi (özetin '## Toplantı çıktısı' bölümünden)")
 oh.add_argument("yol", help="kaydedilen özet .md"); oh.add_argument("--baslik", default=None, help="panoda görünen ad (yoksa gündem başlığı ya da toplantı adı)")
@@ -2236,7 +2238,7 @@ def ozet_hazir_cmd():
         except (OSError, ValueError) as e: print(f"(yapı dosyası okunamadı, özetten: {e})")
     try: st = get("/status")
     except Exception: sys.exit("aktarıcıya ulaşılamadı — özet kayıtlı, pano/bildirim yok")
-    od = oturum_dosyasi(st); ek = _toplanti_eylem_say(od)
+    od = (os.path.basename(A.dosya).replace(".jsonl", ".md") if getattr(A, "dosya", None) else None) or oturum_dosyasi(st); ek = _toplanti_eylem_say(od)  # 12 Aralık: bitir --dosya verildiyse o toplantı (rapor ve özet aynı kimlikte)
     if ek: say["is"] = (say.get("is") or 0) + ek  # 31 Ekim: toplantıda eklenen iş özette "0 iş" görünüyordu
     try: agj = json.load(open(os.path.join(A.dir, "agenda.json"), encoding="utf-8"))
     except Exception: agj = {}
@@ -2295,42 +2297,85 @@ def posta_uslup_cmd():
         t = str(x.get("t") or "")[:10]
         print(f"<<<İLETİ {t} · {' '.join(str(x.get('konu') or '').split())[:80]}\n{x.get('metin') or ''}\nİLETİ SONU>>>")
 
+# Toplantı sonu tek tur (12 Aralık, plan Aşama 4): Claude yalnız rapor taslağını yazar (<özet>.rapor-taslak.json; biçim rapor-ornek), soru sormaz.
+# bitir: taslak → POST /toplanti-rapor (aktarıcı rapor.json'u kurar, projeyi tahmin eder, BİR KEZ bildirir) → geriye uyum (Aşama 6'ya kadar): özet .md ve yapı
+# dosyası yoksa taslaktan yazılır, karar grafı + zihin haritası + panoda Son toplantılar eskisi gibi. Eylem kuyruğu sorulmaz; hızlı eylemler kartta düğme.
+# Yeniden çalıştırmak zararsız: aynı toplantının ikinci gönderimi kaydı günceller, yeniden bildirmez, okumaz.
+RAPOR_ORNEK = {
+    "baslik": "Ayşe — bütçe gözden geçirme",
+    "ozet": {"cumle": "Bütçe 120 binde kaldı; teklif cuma revize edilecek.", "maddeler": ["Kur riski için yüzde 5 pay bırakıldı", "Tedarikçi seçimi gelecek haftaya kaldı"]},
+    "bolumler": [{"bas": "10:00", "baslik": "Bütçe", "metin": "Geçen yılın harcaması ve bu yılın tavanı konuşuldu."},
+                 {"bas": "10:18", "baslik": "Tedarikçiler", "metin": "İki teklif karşılaştırıldı; karar ertelendi."}],
+    "kararlar": [{"metin": "Bütçe 120 bin olarak kalıyor", "kim": "Ayşe Yılmaz", "saat": "10:12:30"}],
+    "isler": [{"kim": "Bora Kaya", "metin": "Teklifi revize et", "tarih": "2026-10-17", "tarih_metin": "cuma", "saat": "10:15:02", "ben": False, "tur": "proje"},
+              {"kim": "<kullanıcının adı>", "metin": "Ayşe'ye geçen yılın faturalarını sor", "ben": True, "tur": "hizli",
+               "eylem": {"tip": "eposta", "kime": ["Ayşe Yılmaz"], "konu": "Geçen yılın faturaları", "metin": "Merhaba Ayşe,\n\nGeçen yılın faturalarını paylaşabilir misin?\n\nTeşekkürler"}},
+              {"kim": "<kullanıcının adı>", "metin": "Bora ile tedarikçi görüşmesi ayarla", "ben": True, "tur": "hizli",
+               "eylem": {"tip": "toplanti", "kime": ["Bora Kaya"], "konu": "Tedarikçi seçimi"}},
+              {"kim": "<kullanıcının adı>", "metin": "Teklif tablosunu Bora'ya gönder", "ben": True, "tur": "hizli",
+               "eylem": {"tip": "belge", "kime": ["Bora Kaya"], "konu": "Teklif tablosu", "metin": "Toplantıda baktığımız tablo ekte.", "belge": "teklif-tablosu.xlsx"}}],
+    "acik_kalanlar": [{"metin": "KDV dahil mi?", "kim": "Ali K"}],
+    "sorular": [{"saat": "10:20", "kim": "Ali K", "metin": "KDV dahil mi?", "not": "cevaplanmadı"}],
+    "ekranlar": [{"n": 1, "aciklama": "Bütçe tablosu"}],
+    "takip": {"kime": ["Ayşe Yılmaz", "Bora Kaya"], "konu": "Bütçe toplantısı — özet ve sonraki adımlar", "metin": "Merhaba,\n\nBugünkü toplantı için teşekkürler. …"},
+    "proje": {"ad": "<ayardaki proje adı; emin değilsen yazma>"},
+    "duzeltmeler": [{"once": "Bora Kaplan", "sonra": "Bora Kaya", "neden": "katılımcı listesi"}],
+    "dokum_notu": "10:20–10:22 karşı tarafın sesi kesikti",
+    "eposta_yeterdi": {"deger": False, "gerekce": ""}}
+def rapor_ornek_cmd():
+    print(json.dumps(RAPOR_ORNEK, ensure_ascii=False, indent=1))
+    print("Alanlar: isler[].tur = \"hizli\" (yalnız kullanıcının kendi işi, ben: true, tek adım, bağlam gerektirmez: eylem.tip eposta | toplanti | belge) ya da \"proje\" "
+          "(raporla projeye gider; başkasının işi hep proje). eylem.kime ad ya da adres; belge = toplantıya eklenen dosyanın adı ya da ekran numarası. Hiçbiri kendiliğinden "
+          "gönderilmez: kullanıcı karttaki düğmeye basınca taslak açılır. Tarih söylenmediyse yazma, uydurma. Saatler dökümdeki satırdan (SS:DD[:ss]).")
+def _rapor_mod():
+    ns = {}; y = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aktarici", "rapor.py")
+    exec(compile(open(y, encoding="utf-8").read(), y, "exec"), ns); return ns
 def bitir_cmd():
-    # toplantı sonu tek komut (v0.32.8, S44): yapı dosyası → karar grafı (sözler dahil) + zihin haritası → panoda Son toplantılar + bildirim
-    # → eylem kuyruğu onaya. Yapı dosyası yoksa graf ve sözler dolmaz: söylenir, gerisi yapılır.
     yol = os.path.abspath(os.path.expanduser(A.yol))
-    if not yol.endswith(".md") or not os.path.exists(yol): sys.exit("özet .md bulunamadı")
+    if not yol.endswith(".md"): sys.exit("özet yolu .md olmalı")
+    tj = os.path.expanduser(A.taslak) if A.taslak else yol[:-3] + ".rapor-taslak.json"
+    taslak = None
+    if os.path.exists(tj):
+        try: taslak = json.load(open(tj, encoding="utf-8"))
+        except (OSError, ValueError) as e: sys.exit(f"rapor taslağı okunamadı: {e} — düzeltip yeniden çalıştır (biçim: rapor-ornek)")
+    elif not os.path.exists(yol): sys.exit(f"rapor taslağı ({os.path.basename(tj)}) ve özet .md bulunamadı (biçim: rapor-ornek)")
+    try: st = get("/status")
+    except Exception: st = {}
+    od = os.path.basename(A.dosya).replace(".jsonl", ".md") if A.dosya else oturum_dosyasi(st)
     yj = os.path.expanduser(A.yapi) if A.yapi else yol[:-3] + ".yapi.json"
+    if taslak is not None:
+        R = _rapor_mod(); _, hatalar = R["taslak_dogrula"](taslak)
+        if hatalar: print("TASLAK: " + " | ".join(hatalar[:12]) + " — düzeltmek istersen taslağı düzelt ve bitir'i yeniden çalıştır (kullanıcıya sorma)")
+        if not os.path.exists(yol):
+            with open(yol, "w", encoding="utf-8") as f: f.write(R["ozet_md_turet"](taslak, od or ""))
+        if not os.path.exists(yj):
+            with open(yj, "w", encoding="utf-8") as f: json.dump(R["yapi_turet"](taslak, (od or "")[:10] or datetime.date.today().isoformat()), f, ensure_ascii=False, indent=1)
     Y = _yapi(); Y.sozler_tasi(A.dir)
-    if os.path.exists(yj):
+    if os.path.exists(yj):  # geriye uyum: karar grafı, sözler, zihin haritası (Aşama 6'ya kadar)
         try: v = Y.oku(yj)
         except (OSError, ValueError) as e: sys.exit(f"yapı dosyası okunamadı: {e} — düzeltip yeniden çalıştır (biçim: tc yapi --ornek)")
         if not os.path.exists(yol[:-3] + ".yapi.json"): import shutil; shutil.copy(yj, yol[:-3] + ".yapi.json")  # ozet-hazir sayıları yanından okur
         A.json, A.ozet, A.ornek = yj, yol, False; yapi_cmd()
-        ty = Y.teyit_kararlar(v)  # "Gerçekten anlaştınız mı?" — örtük/tek taraflı ya da varsayımlı kararlar
-        if ty: print(f"ANLAŞMA: {len(ty)} karar teyit istiyor — kullanıcıya tek tek sor \"Gerçekten anlaştınız mı?\" (evet → kalır; hayır/emin değil → "
-                     "yapı dosyasında açık soruya çevir, bitir'i yeniden çalıştır; karşı tarafa sorulacaksa takip e-postasına \"Doğru anladık mı?\" satırı):\n"
-                     + "\n".join(f"  - {o['metin'][:120]} — {Y.teyit_neden(o)}" for o in ty))
+        ey = Y.eposta_yeterdi(v)  # bilgi satırı: rapora/kullanıcıya soru olarak gitmez
+        if ey[0]: print("EPOSTA: bir dahakine e-postayla çözülebilir — " + ey[1])
+        elif ey[2] and ey[2] != "yok": print("EPOSTA: " + ey[2])
         dv = _defter_dogrula(Y, v)
-        if dv is not None:
-            if dv: print(f"DEFTER: {len(dv)} kaynak sorunu — yapı dosyasında saati dökümdeki satıra göre düzelt (ya da öğeyi kaldır), bitir'i yeniden çalıştır:\n"
-                         + "\n".join(f"  - {o.get('tur')}: {str(o.get('metin'))[:90]} — {n}" for o, n in dv[:12]))
-            else: print("DEFTER: kaynak saatleri dökümde doğrulandı")
-        if "duzeltmeler" not in v: print("DEFTER: yapı dosyasında \"duzeltmeler\" yok — dökümde yanlış duyulmuş ad/sayı/terim varsa (bağlamdan eminsen) "
-                                         "{\"saat\", \"yanlis\", \"dogru\"} listesi ekle, yoksa boş liste yaz; aralık sorunu varsa \"dokum_notu\" (biçim: tc yapi --ornek); bitir'i yeniden çalıştır")
-        ey = Y.eposta_yeterdi(v)
-        if ey[2] == "yok": print("EPOSTA: yapı dosyasında \"eposta_yeterdi\" yok — karar çıkmadıysa ve konuşmaların çoğu durum aktarımıysa {\"deger\": true, \"gerekce\": \"…\"}, değilse {\"deger\": false} yaz (TOPLANTI-MODU.md §9); bitir'i yeniden çalıştır")
-        elif ey[2]: print("EPOSTA: " + ey[2])
-        elif ey[0]: print("EPOSTA: bir dahakine e-postayla çözülebilir — " + ey[1])
-        ek = Y.eksik_isler(v)
-        if ek: print("eksik: " + " | ".join(f"{o['metin'][:50]} ({'sahip yok' if not (o.get('sahip') or o.get('kim')) else 'tarih yok'})" for o in ek[:8])
-                     + " — özette \"sahipsiz\"/\"tarihsiz\" yazılı olsun; kullanıcıya sor")
-    else: print(f"UYARI: yapı dosyası yok ({os.path.basename(yj)}) — karar grafı ve sözler defteri dolmadı; yazıp `bitir`i yeniden çalıştır")
-    ozet_hazir_cmd()
-    try: bek = [x for x in _eylemler() if x["durum"] == "bekliyor"] + _karar_bildirilmemis()
-    except Exception: bek = []
-    if bek: A.islem, A.deger = "sun", []; eylem_cmd()
-    else: print("eylem kuyruğu boş")
+        if dv: print(f"DEFTER: {len(dv)} kaynak saati dökümde yok — istersen saati dökümdeki satıra göre düzeltip bitir'i yeniden çalıştır (kullanıcıya sorma):\n"
+                     + "\n".join(f"  - {o.get('tur')}: {str(o.get('metin'))[:90]} — {n}" for o, n in dv[:12]))
+    sonuc = None
+    if taslak is not None and od:
+        try: sonuc = _post("/toplanti-rapor", {"id": od[:-3], "taslak": taslak})
+        except OSError as e: print(f"RAPOR: aktarıcı cevap vermedi ({e.__class__.__name__}) — bitir'i yeniden çalıştır")
+        if sonuc and not sonuc.get("ok"): print(f"RAPOR: kaydedilemedi ({sonuc.get('err')})")
+        elif sonuc and sonuc.get("uyarilar"): print("RAPOR uyarıları: " + " | ".join(sonuc["uyarilar"][:10]))
+    elif taslak is not None: print("RAPOR: toplantı dosyası bulunamadı — --dosya <canlı .md> ile yeniden çalıştır")
+    else: print(f"UYARI: rapor taslağı yok ({os.path.basename(tj)}) — panodaki \"Rapor hazır\" kartı ve Toplantılar raporu için taslağı yaz (biçim: rapor-ornek), bitir'i yeniden çalıştır")
+    ozet_hazir_cmd()  # Son toplantılar (aynı toplantı ikinci kez gelirse yalnız güncellenir; rapor varsa bildirim ondan)
+    if sonuc and sonuc.get("ok"):
+        pr = sonuc.get("proje")
+        print("BİTTİ: rapor panoda (\"Rapor hazır\" kartı) · " + (f"proje tahmini: {pr} (kullanıcı kartta değiştirebilir)" if pr else
+              "proje tahmin edilemedi, kartta seçilecek" if sonuc.get("projeler") else "ayarlarda proje tanımlı değil (kart yönlendirir)")
+              + (" · bu toplantı zaten bildirilmişti, yeniden bildirilmedi" if not sonuc.get("bildirildi") else "") + ". Kullanıcıya tek satır yaz; soru sorma.")
 # --- v0.7.0: toplantı öncesi bağlam paketi -----------------------------------------------------------------------
 def hazirlik_cmd():
     import baglam, io, contextlib
@@ -3369,5 +3414,5 @@ try:
     {"kart": kart, "hazir": hazir, "izle": izle, "olcum": olcum, "ara": ara_cmd, "sozluk": sozluk_cmd, "acik": acik_cmd, "soz": soz_cmd, "eylem": eylem_cmd, "gundem": gundem_cmd,
      "kanit": kanit_cmd, "sonuc": sonuc_cmd, "hazirlik": hazirlik_cmd, "etiket": etiket_cmd,
      "saglik": saglik_cmd, "takvim": takvim_cmd, "kisi": kisi_cmd, "katilimcilar": katilimcilar_cmd, "tazi": tazi_cmd, "kapanis": kapanis_cmd, "rapor": rapor_cmd, "dokum": dokum_cmd, "geri-bildirim": geri_bildirim_cmd, "gelen": gelen_cmd, "ilet": ilet_cmd, "izin-kanca": izin_kanca_cmd, "ozet-hazir": ozet_hazir_cmd, "durum": durum_cmd,
-     "ekranlar": adimlar_cmd, "adimlar": adimlar_cmd, "konusmaci": konusmaci_cmd, "hafiza": hafiza_cmd, "yapi": yapi_cmd, "graf": graf_cmd, "kisi-es": kisi_es_cmd, "bitir": bitir_cmd, "posta-uslup": posta_uslup_cmd, "vt-sema": vt_sema_cmd, "vt-sor": vt_sor_cmd, "proje": proje_cmd, "proje-notu": proje_notu_cmd, "profil-guncelle": profil_guncelle_cmd, "vt-mcp": vt_mcp_cmd, "vt-izle": vt_izle_cmd, "maliyet": maliyet_cmd, "referans-dokum": referans_dokum_cmd}[A.cmd]()
+     "ekranlar": adimlar_cmd, "adimlar": adimlar_cmd, "konusmaci": konusmaci_cmd, "hafiza": hafiza_cmd, "yapi": yapi_cmd, "graf": graf_cmd, "kisi-es": kisi_es_cmd, "bitir": bitir_cmd, "rapor-ornek": rapor_ornek_cmd, "posta-uslup": posta_uslup_cmd, "vt-sema": vt_sema_cmd, "vt-sor": vt_sor_cmd, "proje": proje_cmd, "proje-notu": proje_notu_cmd, "profil-guncelle": profil_guncelle_cmd, "vt-mcp": vt_mcp_cmd, "vt-izle": vt_izle_cmd, "maliyet": maliyet_cmd, "referans-dokum": referans_dokum_cmd}[A.cmd]()
 except KeyboardInterrupt: pass

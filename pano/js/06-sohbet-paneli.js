@@ -96,6 +96,7 @@ function shDurum(s){const k=s.konus||{},ad=asGor(k),son=KC[KC.length-1]
   const nk=t=>`<div class=shd role=status><span class=shnk aria-hidden=true><i></i><i></i><i></i></span><span>${esc(t)}</span></div>`
   if(kRec)return''
   if(k.durum==='konusuyor')return`<div class="shd ok" role=status>${ic('hoparlor')}<span>${esc(L('{ad} sesli okuyor',{ad}))}</span><button type=button data-sus>${esc(L('Sus'))}</button></div>`
+  if(s.ses_caliyor)return`<div class="shd ok" role=status>${ic('hoparlor')}<span>${esc(L('Sesli okuma sürüyor'))}</span><button type=button data-sus>${esc(L('Sus'))}</button></div>`  // 12 Aralık: rapor, brifing, duyuru — aktarıcı ne çalıyorsa
   if(k.durum==='yaziya')return nk(L('Yazıya döküyorum…'))
   if(k.durum==='dusunuyor'||(son&&son.bekliyor))return nk(L('{ad} düşünüyor…',{ad}))
   if(k.durum==='hata'&&k.hata)return`<div class="shd er" role=status>${ic('uyari')}<span>${esc(k.hata)}</span></div>`

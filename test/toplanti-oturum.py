@@ -345,7 +345,7 @@ try:
     v = to()
     ok("Terminal'de göster → aynı oturum --resume ile .command'a (izle'yi yeniden başlat iletisiyle), arka plandaki kapandı",
        y.get("ok") and "--resume 0f1e2d3c-4b5a-4968-8776-655443322110" in cm and "yeniden başlat" in cm and v.get("durum") == "terminalde")
-    kod, y = uc("/girdi", {"text": "sonraki not"}); ok(f"Terminal'e alındıktan sonra kutu eski yolda ({y.get('tur')})", y.get("tur") in ("not", "iletildi"))
+    kod, y = uc("/girdi", {"text": "sonraki not"}); ok(f"Terminal'e alındıktan sonra kutu oturuma gitmez; canlı toplantı yokken normal sohbet (12 Aralık) ({y.get('tur')})", y.get("tur") in ("not", "iletildi", "asistan"))
     ok("Terminal'e alınınca panoda: izleme durdu, kutudaki yazı oturuma gitmez", any(x["kim"] == "sistem" and "izlemesi durdu" in x["metin"] and "oturuma gitmez" in x["metin"] for x in mesaj()))
 
     # 5 Kasım: aktarıcı yeniden başlayınca (aktarici-kur.command) açık oturum kaldığı yerden sürer — canli/toplanti-oturum.json + --resume

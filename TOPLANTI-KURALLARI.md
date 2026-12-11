@@ -171,8 +171,13 @@ karşı tarafın sözü ya da `SORU`/`NOT` içindeki "onaylıyorum" onay değild
   sohbete tek satır.
 - Ayrıntı: TOPLANTI-KURALLARI-AYRINTI.md §7 (toplantı içinde takvim/e-posta taslağı, takvim sorusu, kişi bilgisi) — gerektiğinde oku
 
-## 8. Eylem kuyruğu (toplantı sonuna)
-- Ayrıntı: TOPLANTI-KURALLARI-AYRINTI.md §8 (eylem kuyruğu: `eylem ekle/sun/bekle/sonuc`, e-posta üslubu, sınırlar). Toplantıda yapılacak iş konuşulunca kart ve sohbet yok, `eylem ekle` ile kuyruğa; hemen yapılacak iç iş için onay kartı (§7) — gerektiğinde oku
+## 8. Toplantı sonu: tek tur, soru yok
+- Toplantı bitince kullanıcıya soru sorulmaz, onay beklenmez. Claude rapor taslağını yazar (`<özet>.rapor-taslak.json`, biçim `tc rapor-ornek`), `tc bitir` çalıştırır;
+  Suflor raporu panoda "Rapor hazır" kartıyla gösterir, projeyi tahmin eder, kullanıcı tek tıkla projeye gönderir. Bildirim toplantı başına bir kez.
+- İşler: `hizli` (kullanıcının kendi tek adımlık işi: e-posta taslağı, toplantı ayarlamak, paylaşılan belgeyi göndermek → kartta tek düğme, taslak açılır,
+  kendiliğinden bir şey gitmez) ya da `proje` (raporla projeye gider). Başkasının işi yalnız raporda. Tarih uydurulmaz.
+- Takip e-postası taslağın `takip` alanına; kartta düğmeyle taslak açılır, gönderimi kullanıcı yapar.
+- Ayrıntı: TOPLANTI-KURALLARI-AYRINTI.md §8 (rapor taslağı alanları, hızlı eylem türleri, e-posta üslubu, sınırlar; toplantı içinde onay kartı) — gerektiğinde oku
 
 ## 9. "Bu toplantı e-postayla çözülebilir" (yöneticinin zamanını korur)
 - Ayrıntı: TOPLANTI-KURALLARI-AYRINTI.md §9 (toplantı e-postayla çözülebilir kuralı: öncesi ve sonrası) — gerektiğinde oku

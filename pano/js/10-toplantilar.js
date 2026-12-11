@@ -163,7 +163,7 @@ const TOP=(()=>{
     if(r.proje&&r.proje.ad)kun.push(`<span class=tpGen>${esc(L('Proje: {ad}',{ad:r.proje.ad}))}</span>`)
     const kisi=D.K.slice(0,8).map(k=>`<span><i class=tpNokta style="--k:${k.renk}"></i><b>${esc(k.ad)}</b>${k.tam?` <span class=tpTam>${esc(k.tam)}</span>`:''}</span>`).join('')+(D.K.length>8?`<span>${esc(L('+{n} kişi',{n:D.K.length-8}))}</span>`:'')
     const sesli=D.sesVar
-    q('#tpGor').innerHTML=`<div class="tpBas tpIc"><div class=tpBasUst>${rayDug()}<div class=tpKun>${kun.join('')}</div></div><h1>${esc(r.baslik||'')}</h1><div class=tpKisiler>${kisi}</div></div>`
+    q('#tpGor').innerHTML=`<div class="tpBas tpIc"><div class=tpBasUst>${rayDug()}<div class=tpKun>${kun.join('')}</div></div><h1>${esc(r.baslik||'')}</h1><div class=tpKisiler>${kisi}</div>${D.rapor&&r.kart?`<div class=tpRp id=tpRp>${rpSatir()}</div>`:''}</div>`
       +`<div role=region class="tpBant tpIc${sesli?'':' sessiz'}${D.rapor&&!D.B[0].yapay?'':' bolumsuz'}" id=tpBant aria-label="${L('Konuşma şeridi ve oynatıcı')}"><div class=tpTasima>`
       +`<div class=tpOynatYer>${sesli?`<button type=button class=tpOynat id=tpOynat data-tp=oynat aria-label="${L('Oynat ya da duraklat (Boşluk)')}">${ik('cal',1)}${ik('dur',1)}</button>`:''}</div>`
       +`<div class=tpZaman><b class=tpMono id=tpZSaat></b><span class=tpMono id=tpZGecen></span></div><div class=tpAltyazi id=tpAltyazi></div><div class=tpArac>`
@@ -222,19 +222,31 @@ const TOP=(()=>{
     +(ek.length>1?`<div class=tpFilm>${ek.map(e=>`<button type=button data-tp=film data-e="${e.i}" aria-pressed=false title="${esc(L('Ekran {n}, {saat}',{n:e.n,saat:saat(e.s)}))}"><img loading=lazy decoding=async src="${eYol(e,1)}" alt="${esc(L('Ekran {n}',{n:e.n}))}"></button>`).join('')}</div>`:'')+'</figure>':''
   const isTarih=x=>{const bugun=new Date(),bs=bugun.getFullYear()+'-'+p2(bugun.getMonth()+1)+'-'+p2(bugun.getDate());if(x.tarih===bs)return`<span class=tpEtk>${L('bugün')}</span>`
     const m=x.tarih_metin||(x.tarih?goreliTarih(x.tarih):'');return m?`<span class="tpEtk solgun">${esc(m)}</span>`:''}
-  const gonderim=x=>{const g=x.gonderim||{};if(!g.durum||['yok','bekliyor'].includes(g.durum))return'';return`<span class="tpEtk solgun">${esc(g.hedef==='animsatici'?L('Anımsatıcılar’da'):g.hedef==='takvim'?L('Takvimde'):L('Gönderildi'))}</span>`}
+  const gonderim=x=>{const g=x.gonderim||{};if(!g.durum||['yok','bekliyor'].includes(g.durum))return'';return`<span class="tpEtk solgun">${esc(g.durum==='acildi'?(g.hedef==='takvim'?L('Takvim sayfası açıldı'):L('Taslak açıldı')):g.durum==='hata'?L('Açılamadı'):g.hedef==='animsatici'?L('Anımsatıcılar’da'):g.hedef==='takvim'?L('Takvimde'):L('Gönderildi'))}</span>`}
   const isAn=x=>x.s===null?'<span></span>':x.saat_dogru===false?`<span class="tpAn tpMono solgun" title="${L('Bu saat dökümde doğrulanamadı')}">${saat(x.s)}</span>`:an(x.s)
   const isRenk=x=>x.ben?'var(--k-ben)':(D.KI[x.kim]!==undefined?kRenk(D.KI[x.kim]):'var(--metin)')
   function payHtml(){const pay=(D.r.konusma_payi||[]).filter(p=>p.oran>0);if(!pay.length)return''
     const rk=p=>D.KI[p.kim]!==undefined?kRenk(D.KI[p.kim]):'var(--k-diger)'
     return`<div class="tpOluk tpKunye">${L('Konuşma payı')}</div><div class=tpK2><div class=tpPayYazi>${pay.map(p=>`<span><i class=tpNokta style="--k:${rk(p)}"></i>${esc(p.kim)}<b class=tpMono>%${String(Math.round(p.oran)).replace('.',',')}</b></span>`).join('')}</div><div class=tpPayCubuk>${pay.map(p=>`<i style="flex:${p.oran};--k:${rk(p)}"></i>`).join('')}</div><p class=tpDipnot>${L('Pay, döküm satırlarının süresinden hesaplanır.')}</p></div>`}
+  // 12 Aralık (plan Aşama 4): projeye gönderim satırı (başlığın altında) ve hızlı iş düğmesi (iş satırının altında); tıklama 08-son-toplanti.js rpBagla (data-rp)
+  function rpSatir(){const k=D.r.kart;if(!k)return'';if(k.gizli)return`<p class=tpBosAlt>${esc(L('Gizli toplantı: rapor projeye gönderilmez, taslak açılmaz.'))}</p>`
+    const ps=k.projeler||[],pr=k.proje&&k.proje.ad||'',ds=k.disa||{},gon=ds.durum==='gonderildi'
+    if(!ps.length)return`<p class=tpBosAlt>${esc(L('Raporu bir projeye göndermek için önce proje ekle: Ayarlar → Kayıt ve ekip → Rapor projeleri.'))} <button type=button class=bag data-rp=ayar>${esc(L('Ayarlara git'))}</button></p>`
+    return`<select class=rpSec data-rp=proje data-id="${esc(k.id)}" aria-label="${esc(L('Proje'))}"><option value=""${pr?'':' selected'}>${esc(L('Proje seç…'))}</option>${ps.map(p=>`<option${p===pr?' selected':''}>${esc(p)}</option>`).join('')}</select>`
+      +`<button type=button class="${rpB(gon?'iki':'ana')}" data-rp=gonder data-id="${esc(k.id)}"${pr?'':' disabled'}>${esc(gon?L('Yeniden gönder'):L('Projeye gönder'))}</button>`
+      +(gon?`<span class=rpGon>${ic('check')}${esc(L('Gönderildi → {p}',{p:ds.proje||pr}))}</span>`:'')
+      +`<button type=button class="${rpB('sade')}" data-rp=takip data-id="${esc(k.id)}">${(k.takip||{}).durum==='acildi'?ic('check'):''}${esc(L('Takip e-postası taslağı'))}</button>`}
+  function hzDug(i){const k=D.r.kart,x=k&&!k.gizli&&(k.hizli||[]).find(h=>h.i===i);return x?`<span class=tpIsHz data-i="${i}">${rpHizli(k.id,x,false,true)}</span>`:''}
+  async function tazele(id){if(!D||D.id!==id)return;let r={};try{r=await j('/toplantilar/rapor?id='+encodeURIComponent(id))}catch(e){return}
+    if(!r.ok||!D||D.id!==id)return;D.r.kart=r.kart;D.r.proje=r.proje;D.r.disa=r.disa;(r.isler||[]).forEach((x,i)=>{if(D.isler[i])D.isler[i].gonderim=x.gonderim})
+    const b=q('#tpRp');if(b)b.innerHTML=rpSatir();qa('.tpIsHz').forEach(e=>{const x=(r.kart.hizli||[]).find(h=>h.i===+e.dataset.i);if(x)e.innerHTML=rpHizli(id,x,false,true)})}
   function okuCiz(){const r=D.r;let h=''
     if(D.rapor){const oz=r.ozet||{},md=oz.maddeler||[]
       if(oz.cumle)h+=`<div class="tpIzgara tpOzetSatir" id=tpOzet><div class="tpOluk tpKunye">${L('Özet')}</div><p class="tpOzet tpK23">${esc(oz.cumle)}</p></div>`
       const onec=md.length?`<span class=tpKunye>${L('Öne çıkanlar')}</span><ul class=tpOnec>${md.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''
       if(D.isler.length){const bugunN=D.isler.filter(x=>isTarih(x).includes(L('bugün'))&&!isTarih(x).includes('solgun')).length
         h+=`<div class="tpIzgara tpIslerSatir"><div class="tpOluk tpKunye">${L('İşler')} <span class="tpMono tpSayi">${D.isler.length}</span></div><div class=tpK2><ol class=tpIsler>`
-          +D.isler.map(x=>`<li><span class=tpKim style="color:${isRenk(x)}">${esc(x.kim||'—')}</span><span class=tpNe>${esc(x.metin)}${isTarih(x)}${gonderim(x)}</span>${isAn(x)}</li>`).join('')
+          +D.isler.map((x,k)=>`<li><span class=tpKim style="color:${isRenk(x)}">${esc(x.kim||'—')}</span><span class=tpNe>${esc(x.metin)}${isTarih(x)}${gonderim(x)}${hzDug(k)}</span>${isAn(x)}</li>`).join('')
           +`</ol><p class=tpIslerAlt>${bugunN?esc(L('{n} işin tarihi bugün.',{n:bugunN}))+' ':''}${D.sesVar?L('Saate tıkla, o an çalar.'):L('Saate tıkla, döküm o ana gider.')}</p></div>${onec?`<div class=tpK3>${onec}</div>`:''}</div>`}
       else if(onec)h+=`<div class="tpIzgara tpIslerSatir"><div class="tpOluk tpKunye">${L('Öne çıkanlar')}</div><div class=tpK2><ul class="tpOnec ana">${md.map(o=>`<li>${esc(o)}</li>`).join('')}</ul></div></div>`}
     else{const p=[L('{n} satır döküm',{n:(r.satir||0).toLocaleString(loc())})];if(D.ekran.length)p.push(L('{n} ekran görüntüsü',{n:D.ekran.length}));p.push(D.sesVar?L('ses kaydı var'):L('ses kaydı yok'))
@@ -399,5 +411,5 @@ const TOP=(()=>{
     if(o.q!==undefined){q('#tpQ').value=o.q;q('#tpKap').classList.remove('detay','rayKapali');listeYukle().then(rayAra);if(!dar())q('#tpQ').focus();return}
     listeYukle(ilk).then(()=>{if(o.id)return;if(!D&&acZ===0&&!dar()&&liste&&liste.length)ac(liste[0].id)})
     if(o.id)ac(o.id,o);else if(D&&ilk)requestAnimationFrame(()=>{yolCiz(true);bantOlc();guncelle(true)})}
-  return{sayfa,ac:(id,o)=>sayfa(true,{...(o||{}),id}),get acik(){return acik},get veri(){return D},get ses(){return ses},git:(s,cal)=>git_(s,cal),ara,isikAc,dokumAc,oynatDurdur}
+  return{sayfa,tazele,ac:(id,o)=>sayfa(true,{...(o||{}),id}),get acik(){return acik},get veri(){return D},get ses(){return ses},git:(s,cal)=>git_(s,cal),ara,isikAc,dokumAc,oynatDurdur}
 })()

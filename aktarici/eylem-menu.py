@@ -123,14 +123,14 @@ def _at_menuye_ekle(y, kid, m):
     var, yok = _at_davetliler(y, x, lambda ad: _kem_kimlik(ad, False))
     el = list(m.get("eylemler") or []); i = el.index("marvin") if "marvin" in el else len(el); el.insert(i, "toplanti")
     return dict(m, eylemler=el, toplanti={"platformlar": _at_platformlar(), "davetli": var, "eposta_yok": yok, "zoom_baglanti": bool(_at_zoom())})
-def toplanti_hazirla(x, platform, davetli, simdi=None, en=False, zoom_baglanti=""):
-    # saf işlev: kayıt + platform + davetliler → {"url", "kopyala"?, "konu", "gundem", "baslangic", "bitis"}; ağa dokunmaz
+def toplanti_hazirla(x, platform, davetli, simdi=None, en=False, zoom_baglanti="", acil=True):
+    # saf işlev: kayıt + platform + davetliler → {"url", "kopyala"?, "konu", "gundem", "baslangic", "bitis"}; ağa dokunmaz. acil=False: konuya "Acil:" eklenmez (toplantı raporunun hızlı eylemi)
     import urllib.parse; Q = lambda t: urllib.parse.quote(str(t), safe="")
     simdi = (simdi or datetime.datetime.now().astimezone()).replace(second=0, microsecond=0); bit = simdi + datetime.timedelta(minutes=TOPLANTI_SURE_DK)
     metin = str(x.get("metin") or "")
     metin = re.sub(r"\s*\(teyit bekliyor(?:\s*[—-]\s*.*)?\)\s*$", "", metin).strip()
     es = [str(d.get("eposta") or "").strip().lower() for d in davetli if "@" in str(d.get("eposta") or "")][:10]
-    konu = (("Urgent: " if en else "Acil: ") + metin[:70]).strip()[:120]
+    konu = ((("Urgent: " if en else "Acil: ") if acil else "") + metin[:70]).strip()[:120]
     top = str(x.get("baslik") or "").strip(); gun = x.get("tarih") or ""
     try: gun = _at_tarih(gun, en)
     except Exception: pass

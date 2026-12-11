@@ -94,8 +94,6 @@ document.getElementById('gun').onclick=async ev=>{const b=ev.currentTarget
   if(!b.dataset.onay){b.dataset.onay="1";b.textContent=L("Onayla — birkaç saniye kesilir");setTimeout(()=>{delete b.dataset.onay;if(last)guncellemeCiz(last)},5000);return}
   delete b.dataset.onay;b.disabled=true;b.textContent=L("Güncelleniyor…");let r={};try{r=await j('/guncelle',{method:'POST',body:"{}"})}catch(e){}
   if(!r.ok){b.disabled=false;b.textContent=L("Güncelleme başarısız — yeniden dene");geciciDurum(L("Güncellenemedi"),r.err||"")}}
-// v0.111.0: arka plandaki toplantı oturumu — /status'ta özet (n: ileti sayısı), yeni iletiler /toplanti-oturum?n= ile; kutudaki yazı oturum soru sorunca ona gider
-let tosM=[],tosN=0,tosT0=null,tosAyr=false,tosYuk=false,tosAcik=false
 const TOS_D={aciliyor:"açılıyor…",calisiyor:"çalışıyor",izliyor:"toplantıyı izliyor",bekliyor:"cevabını bekliyor",kapali:"kapandı",hata:"durdu",terminalde:"Terminal'de"}
 // v0.115.0 (kullanıcı, 22 Ekim: Claude'un ne yaptığı görünmüyordu): tek satır canlı durum — panoda, mini panoda ve Mac panelinde aynı
 function tosSatir(o){if(!o)return"";if((o.izinler||[]).length)return L("{asistan} iznini bekliyor")
@@ -105,60 +103,67 @@ function tosSatir(o){if(!o)return"";if((o.izinler||[]).length)return L("{asistan
 // v0.115.0: arka plandaki oturumun araç izni ayrı kart değil — Claude bölümünde ve mini panoda Onayla / Reddet (/eylem-karar, anahtarlı)
 function tosIzinHtml(o){return (o.izinler||[]).map(x=>`<div class=tiz><div class=d>${esc(x.metin)}</div><div class=tsc><button class=pri data-tiz="${esc(x.id)}" data-d=onaylandi>${esc(L("Onayla"))}</button><button class=gh data-tiz="${esc(x.id)}" data-d=reddedildi>${esc(L("Reddet"))}</button></div></div>`).join('')}
 function tosMd(t){return esc(t).replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/`([^`\n]+)`/g,'<code>$1</code>')}
-async function renderOturum(s){const o=s.toplanti_oturum,sec=document.getElementById('tos'),ta=document.getElementById('n');sec.hidden=!o
-  if(!o){if(ta){delete ta.dataset.cevap;ta.placeholder=yazIpucu(document)}return}
-  if(o.t0!==tosT0){tosT0=o.t0;tosM=[];tosN=0}
-  if(o.n>tosN&&!tosYuk){tosYuk=true;try{const v=await j('/toplanti-oturum?n='+tosN);(v.mesaj||[]).forEach(m=>{if(m.i>tosN){tosM.push(m);tosN=m.i}});tosM=tosM.slice(-400)}catch(e){}tosYuk=false}
-  const sor=o.soru&&o.soru.secenek?o.soru:null,bek=o.durum==="bekliyor"||!!sor,canli=["aciliyor","calisiyor","bekliyor","izliyor"].includes(o.durum);sec.classList.toggle('bek',bek)
+// 12 Aralık (plan Aşama 4): toplantı oturumu artık ileti günlüğü değil, küçük durum kartı (#tsk) — tek satır durum, araç izni (Onayla/Reddet),
+// seçenekli soru, hata; Durdur · Terminal'de göster · Kapat. Toplantı sonu soru sormaz; kart oturum çalışırken ya da izin/soru beklerken görünür.
+// Kutudaki yazı yalnız canlı toplantıda oturuma gider (aktarıcı /girdi); toplantı dışında normal sohbet.
+function renderOturum(s){const o=s.toplanti_oturum,sec=document.getElementById('tsk'),ta=document.getElementById('n');if(!sec)return
+  const iz=(o&&o.izinler)||[],sor=o&&o.soru&&o.soru.secenek?o.soru:null,canli=o&&["aciliyor","calisiyor","bekliyor","izliyor"].includes(o.durum)
+  sec.hidden=!o||!(iz.length||sor||o.durum==="hata"||(canli&&(s.aktif||o.durum!=="izliyor")))
+  const cevap=!!(o&&s.aktif&&(o.durum==="bekliyor"||sor))
+  if(ta){if(cevap)ta.dataset.cevap=1;else delete ta.dataset.cevap;ta.placeholder=cevap?L("Cevabını yaz"):yazIpucu(document)}
+  if(sec.hidden)return
   document.getElementById('tosd').textContent=L(TOS_D[o.durum]||o.durum)+(o.konu?" · "+o.konu:"")
-  document.getElementById('tosx').hidden=o.durum!=="calisiyor";{const k=document.getElementById('tosk');k.hidden=!canli;if(!canli){k.dataset.emin="";k.textContent=L("Kapat")}}document.getElementById('tost').hidden=!(o.terminal&&o.durum!=="terminalde");document.getElementById('tosa').textContent=L(tosAyr?"Kısa":"Ayrıntı")
-  const box=document.getElementById('tom'),alt=box.scrollHeight-box.scrollTop-box.clientHeight<30,gor=tosM.filter(m=>tosAyr||m.kim!=="arac")
-  const sig=gor.length+"|"+(gor.length?gor[gor.length-1].i:0)+"|"+tosAyr+"|"+(sor?sor.i:0)
-  if(box.dataset.sig!==sig){box.dataset.sig=sig;setH(box,gor.map(m=>`<div class="tm ${esc(m.kim)}"><span class=tt>${esc(m.t)}</span>${m.kim==="izin"?esc(L("İzin istedi: "))+esc(m.metin):m.kim==="ben"?esc(L("Sen: "))+tosMd(m.metin):tosMd(m.metin)}${sor&&m.i===sor.i?tosSecHtml(sor):''}</div>`).join('')||`<div class=hint>${esc(L("{asistan} hazırlanıyor…"))}</div>`);if(alt)box.scrollTop=box.scrollHeight}
-  {const t=tosSatir(o),l=document.getElementById('tol');l.hidden=!t;l.textContent=t;l.title=t;l.classList.toggle('iz',!!(o.izinler||[]).length)
-   const z=document.getElementById('tiz'),zs=(o.izinler||[]).map(x=>x.id).join();if(z.dataset.sig!==zs){z.dataset.sig=zs;setH(z,tosIzinHtml(o))}}
-  const b=document.getElementById('tob');b.className='tob'+(o.durum==="hata"?' er':'')
-  b.textContent=o.durum==="hata"?(o.hata||L("Oturum kapandı")):(o.izinler||[]).length?"":sor?L("{asistan} cevabını bekliyor — bir düğmeye bas ya da kutuya yaz."):bek?L("{asistan} cevabını bekliyor — aşağıdaki kutuya yaz, Return'e bas."):""
-  if(ta){if(bek)ta.dataset.cevap=1;else delete ta.dataset.cevap;ta.placeholder=bek?L("Cevabını yaz"):yazIpucu(document)}
-  // 30 Ekim (Bugün): toplantı yokken oturumun durum/rapor metinleri katlı — başlıkta durum, altında son iletinin iki satırı; dokununca tamamı ve düğmeler
-  {const kap=!s.aktif&&!tosAcik&&!bek&&!(o.izinler||[]).length,p=document.getElementById('tosn'),son=[...tosM].reverse().find(m=>m.kim==="claude"),t=son?String(son.metin).replace(/[*`#>|]/g,'').replace(/\s+/g,' ').trim():''
-   sec.classList.toggle('kapali',kap);p.hidden=!kap||!t;p.textContent=t}}
-// Kapanış turu (6 Kasım, S211/S227): toplantı sürerken bu toplantının dizisinden/katılımcılarından açık işler (vadesi geçen önce) ve teyit bekleyen kararlar (/kapanis-turu).
-// İş: Bitti (/is-durum yapildi) · Ertele (/kayit-eylem ertele, bir hafta sonra) · İptal (/is-durum yapilmadi) · Sonra (yalnız bu toplantıda gizlenir). Karar: Onayla (/karar-onay) · Reddet (/kayit-eylem) · Sonra.
-// Yazma 5 sn sonra (Geri al bu sürede vazgeçer); her yazma bir olay. Deneme toplantısında aktarıcı yalnız deneme kayıtlarını verir.
-let ktV=null,ktT=0,ktTop='',ktSonra=new Set(),ktBek=new Set(),ktGiz=false
-async function ktYukle(){try{const v=await j('/kapanis-turu');ktV=v&&v.ok?v:null}catch(e){ktV=null}ktT=Date.now();if(last)renderKapanis(last)}
-function ktSat(x){const ka=x.tur==='karar',o=x.onay||{},kim=x.kim?esc(x.kim)+' · ':''
-  const d=ka?(o.durum==='onaylanmadi'?L('onaylanmadı'):(o.gun>=1?L('{n} gündür onay bekliyor',{n:o.gun}):L('onay bekliyor'))):x.vade?esc(goreliTarih(x.vade,true)):L('tarihsiz')
-  const dg=(ka?(o.durum==='onaylanmadi'||x.eski):x.gecikti)?' gec':'',kay=[x.baslik,x.tarih?goreliTarih(String(x.tarih).slice(0,10)):''].filter(Boolean).join(', ')
-  const bt=(a,t)=>`<button type=button class=gh data-kt=${a}>${esc(t)}</button>`
-  return`<div class=kts data-id="${esc(x.id)}"><span class=ktm>${esc(x.metin)}</span><span class="ktd${dg}">${kim}${d}${kay?' · '+esc(kay):''}</span><span class=kte>${ka?bt('onayla',L('Onayla'))+bt('reddet',L('Reddet')):bt('bitti',L('Bitti'))+bt('ertele',L('Ertele'))+bt('iptal',L('İptal'))}${bt('sonra',L('Sonra'))}</span></div>`}
-function renderKapanis(s){const sec=document.getElementById('kts'),o=s&&s.toplanti_oturum,t0=o&&o.t0?String(o.t0):''
-  if(!s||!s.aktif||!o){sec.hidden=true;return}
-  if(t0!==ktTop){ktTop=t0;ktSonra=new Set();ktGiz=false;ktV=null;ktT=0}
-  if(!ktT||Date.now()-ktT>120000){ktT=Date.now();ktYukle();return}
-  const gz=x=>!ktSonra.has(x.id)&&!ktBek.has(x.id),is=((ktV||{}).isler||[]).filter(gz),ka=((ktV||{}).kararlar||[]).filter(gz)
-  sec.hidden=ktGiz||!(is.length+ka.length);if(sec.hidden)return
-  const sy=(ktV||{}).say||{};document.getElementById('ktn').textContent=L('{n} iş, {k} karar',{n:sy.is||0,k:sy.karar||0})
-  setH(document.getElementById('kt'),(is.length?`<div class=ktb>${esc(L('Açık işler'))}</div>`+is.map(ktSat).join(''):'')+(ka.length?`<div class=ktb>${esc(L('Teyit bekleyen kararlar'))}</div>`+ka.map(ktSat).join(''):''))}
-function ktHafta(){const d=new Date();d.setDate(d.getDate()+7);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-document.getElementById('ktk').onclick=()=>{ktGiz=true;if(last)renderKapanis(last)}
-document.getElementById('kt').addEventListener('click',ev=>{const b=ev.target.closest('button[data-kt]');if(!b)return;const id=b.closest('.kts').dataset.id,a=b.dataset.kt
-  if(a==='sonra'){ktSonra.add(id);if(last)renderKapanis(last);return}
-  const yap={bitti:()=>bnYaz('/is-durum',{id,durum:'yapildi'}),iptal:()=>bnYaz('/is-durum',{id,durum:'yapilmadi'}),ertele:()=>bnYaz('/kayit-eylem',{id,eylem:'ertele',vade:ktHafta(),neden:L('kapanış turu')}),
-    onayla:()=>bnYaz('/karar-onay',{idler:[id]}),reddet:()=>bnYaz('/kayit-eylem',{id,eylem:'reddet'})}[a]
-  const msj={bitti:L('İş yapıldı olarak işaretlendi'),iptal:L('İş iptal edildi'),ertele:L('İş bir hafta ertelendi'),onayla:L('Karar onaylandı'),reddet:L('Karar reddedildi')}[a]
-  if(!yap)return;ktBek.add(id);if(last)renderKapanis(last)
-  const t=setTimeout(async()=>{try{await yap()}catch(e){}ktBek.delete(id);await ktYukle()},5000)
-  bnBildir(msj,()=>{clearTimeout(t);ktBek.delete(id);if(last)renderKapanis(last)})})
-document.getElementById('tos').addEventListener('click',ev=>{if(last&&last.aktif)return;if(ev.target.closest('button,a,.tom,#tiz'))return;if(!ev.target.closest('.sh,#tosn'))return;tosAcik=!tosAcik;if(last)renderOturum(last)})
+  document.getElementById('tosx').hidden=o.durum!=="calisiyor";{const k=document.getElementById('tosk');k.hidden=!canli;if(!canli){k.dataset.emin="";k.textContent=L("Kapat")}}document.getElementById('tost').hidden=!(o.terminal&&o.durum!=="terminalde")
+  {const t=tosSatir(o),l=document.getElementById('tol');l.hidden=!t;l.textContent=t;l.title=t;l.classList.toggle('iz',!!iz.length)
+   const z=document.getElementById('tiz'),zs=iz.map(x=>x.id).join();if(z.dataset.sig!==zs){z.dataset.sig=zs;setH(z,tosIzinHtml(o))}
+   const q=document.getElementById('tsq'),qs=sor?sor.i+'|'+sor.secenek.join('|'):'';if(q.dataset.sig!==qs){q.dataset.sig=qs;setH(q,sor?`<div class=d>${tosMd(String(sor.metin||'').slice(-400))}</div>${tosSecHtml(sor)}`:'')}}
+  const b=document.getElementById('tob');b.className='tob'+(o.durum==="hata"?' er':'');b.textContent=o.durum==="hata"?(o.hata||L("Oturum kapandı")):""}
 document.getElementById('tosx').onclick=async ev=>{ev.currentTarget.disabled=true;try{await fetch('/toplanti-oturum',{method:'POST',body:JSON.stringify({islem:"durdur"})})}catch(e){}ev.currentTarget.disabled=false;refresh()}
 document.getElementById('tost').onclick=async ev=>{ev.currentTarget.disabled=true;try{const r=await (await fetch('/toplanti-oturum',{method:'POST',body:JSON.stringify({islem:"terminal"})})).json();if(!r.ok)geciciDurum(r.err||L("Açılamadı"),"",6000)}catch(e){}ev.currentTarget.disabled=false;refresh()}
-document.getElementById('tosa').onclick=()=>{tosAyr=!tosAyr;if(last)renderOturum(last)}
 // Kapat iki adımlı (onay penceresi Mac penceresinde açılmayabilir): ilk basış "Emin misin?", 4 sn içinde ikinci basış kapatır
 document.getElementById('tosk').onclick=async ev=>{const b=ev.currentTarget
   if(!b.dataset.emin){b.dataset.emin="1";b.textContent=L("Emin misin? Kapat");setTimeout(()=>{if(b.dataset.emin){b.dataset.emin="";b.textContent=L("Kapat")}},4000);return}
   b.dataset.emin="";b.disabled=true;b.textContent=L("Kapat");try{await fetch('/toplanti-oturum',{method:'POST',body:JSON.stringify({islem:"kapat"})})}catch(e){}b.disabled=false;refresh()}
+// ---- "Rapor hazır" kartı (12 Aralık, plan Aşama 4): toplantı sonu tek tur — başlık, tek cümle, tahmin edilen proje (tek tıkla değişir), Projeye gönder,
+// Raporu aç, Takip e-postası taslağı, hızlı eylem düğmeleri. Bugün'ün en üstünde (bnCiz) ve mini panoda kısa hâli. Hiçbir şey kendiliğinden gönderilmez.
+const RP_TIP={eposta:'E-posta taslağı',toplanti:'Toplantı ayarla',belge:'Belgeyi gönder'},rpBek=new Set()
+const rpB=(tur,kisa)=>kisa?(tur==='ana'?'pri':'gh'):`b-${tur} b-k b${tur==='iki'?'':' '+tur}`  // mini panoda panel düğmeleri (pri/gh), pano sayfalarında tasarım sistemi düğmesi (.b-ana mürekkep)
+function rpHizli(id,x,kisa,yalnizTur){const bit=x.durum==='acildi',ad=L(RP_TIP[x.tip]||'Aç')  // yalnizTur: Toplantılar sayfasında iş metni satırda zaten yazılı
+  return `<button type=button class="${rpB('sade',kisa)} rpHz${bit?' bitti':''}" data-rp=eylem data-id="${esc(id)}" data-i="${x.i}" title="${esc(x.metin+(x.kime?' · '+x.kime:''))}"${rpBek.has(id+':'+x.i)?' disabled':''}>${bit?ic('check'):''}<span>${esc(ad)}${yalnizTur?'':': '+esc(x.metin)}</span></button>`}
+function rpKart(r,kisa){if(!r)return''
+  const id=r.id,ds=r.disa||{},gon=ds.durum==='gonderildi',pr=r.proje&&r.proje.ad||'',ps=r.projeler||[],gz=!!r.gizli
+  const sec=ps.length?`<select class=rpSec data-rp=proje data-id="${esc(id)}" aria-label="${esc(L('Proje'))}"${gz?' disabled':''}><option value=""${pr?'':' selected'}>${esc(L('Proje seç…'))}</option>${ps.map(p=>`<option${p===pr?' selected':''}>${esc(p)}</option>`).join('')}</select>`:''
+  const neden=pr&&r.proje&&!r.proje.elle&&r.proje.neden?`<span class=rpNeden>${esc(L('tahmin: {n}',{n:r.proje.neden}))}</span>`:''
+  const yol=gz?`<p class=rpNot>${esc(L('Gizli toplantı: rapor projeye gönderilmez, taslak açılmaz.'))}</p>`
+    :!ps.length?`<p class=rpNot>${esc(L('Raporu bir projeye göndermek için önce proje ekle: Ayarlar → Kayıt ve ekip → Rapor projeleri.'))} <button type=button class=bag data-rp=ayar>${esc(L('Ayarlara git'))}</button></p>`:''
+  const gd=gon?`<span class=rpGon>${ic('check')}${esc(L('Gönderildi → {p}',{p:ds.proje||pr}))}</span>`:''
+  const dug=(gz||!ps.length?'':`<button type=button class="${rpB(gon?'iki':'ana',kisa)}" data-rp=gonder data-id="${esc(id)}"${pr&&!rpBek.has(id+':g')?'':' disabled'}>${esc(gon?L('Yeniden gönder'):L('Projeye gönder'))}</button>`)
+    +`<button type=button class="${rpB('sade',kisa)}" data-rp=ac data-id="${esc(id)}">${esc(L('Raporu aç'))}</button>`
+    +(gz?'':`<button type=button class="${rpB('sade',kisa)}" data-rp=takip data-id="${esc(id)}"${rpBek.has(id+':t')?' disabled':''}>${(r.takip||{}).durum==='acildi'?ic('check'):''}${esc(L('Takip e-postası taslağı'))}</button>`)
+  const hz=gz?'':(r.hizli||[]).map(x=>rpHizli(id,x,kisa)).join('')
+  if(kisa)return `<div class=rpUst><b>${esc(L('Rapor hazır'))}</b><button type=button class="${rpB('sade',kisa)} rpX" data-rp=kapat data-id="${esc(id)}" aria-label="${esc(L('Kapat'))}" title="${esc(L('Kapat'))}">${ic('x')}</button></div><div class=rpBas>${esc(r.baslik||'')}</div>`
+    +(gz?yol:`<div class=rpPr>${sec||''}${gd}</div>`+(ps.length?'':yol))+`<div class=rpDug>${dug}</div>${hz?`<div class=rpHzl>${hz}</div>`:''}`
+  return `<section class="bolum rpk" aria-label="${esc(L('Rapor hazır'))}"><div class=rpUst><span class=rpEt>${esc(L('Rapor hazır'))}</span><button type=button class="${rpB('sade',kisa)} rpX" data-rp=kapat data-id="${esc(id)}" aria-label="${esc(L('Kapat'))}" title="${esc(L('Kapat'))}">${ic('x')}</button></div>`
+    +`<h2 class=rpBas>${esc(r.baslik||'')}</h2>${r.cumle?`<p class=rpCumle>${esc(r.cumle)}</p>`:''}`
+    +(gz||!ps.length?yol:`<div class=rpPr><span class=rpEt2>${esc(L('Proje'))}</span>${sec}${neden}${gd}</div>`)
+    +`<div class=rpDug>${dug}</div>${hz?`<div class=rpHzl><span class=rpEt2>${esc(L('Hızlı işler'))}</span>${hz}</div>`:''}</section>`}
+async function rpIslem(b,d){const a=b.dataset.rp,id=b.dataset.id;let r={},msj=''
+  if(a==='ayar'){if(typeof git==='function')git('ayar');return}
+  if(a==='ac'){if(d!==document){try{await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'ac'})})}catch(e){}return}git('toplantilar',{id});return}
+  const k=a==='gonder'?id+':g':a==='takip'?id+':t':a==='eylem'?id+':'+b.dataset.i:'';if(k){rpBek.add(k);b.disabled=true}
+  try{if(a==='gonder'){r=await j('/toplantilar/gonder',{method:'POST',body:JSON.stringify({id})});msj=r.ok?L('Rapor projeye gönderildi: {p}',{p:r.proje}):''}
+    else if(a==='proje'){r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'proje',proje:b.value})});msj=r.ok?(b.value?L('Proje: {p}',{p:b.value}):L('Proje seçimi kaldırıldı')):''}
+    else if(a==='takip'||a==='kapat')r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:a})})
+    else if(a==='eylem')r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'eylem',i:+b.dataset.i})})
+  }catch(e){r={ok:false,err:L('Aktarıcıya ulaşılamadı')}}
+  if(k)rpBek.delete(k);if(!r.ok)geciciDurum(r.err||L('Yapılamadı'),'',7000);else if(msj||r.mesaj)geciciDurum(msj||r.mesaj,'',6000)
+  if(typeof TOP!=='undefined'&&TOP.tazele)TOP.tazele(id);refresh()}
+function rpBagla(d){d.addEventListener('click',ev=>{const b=ev.target.closest('button[data-rp]');if(b&&!b.disabled)rpIslem(b,d)});d.addEventListener('change',ev=>{const b=ev.target.closest('select[data-rp]');if(b)rpIslem(b,d)})}
+rpBagla(document)
+function rpMini(d,s){const e=d.getElementById('mrp');if(!e)return;const r=!toplantidaMi(s)&&s.rapor_son;e.hidden=!r;if(!r){e.dataset.h='';return}const h=rpKart(r,true);if(e.dataset.h!==h){e.dataset.h=h;setH(e,h)}}
+// mini panodan "Raporu aç": aktarıcı rapor_ac'ı yayınlar; pano penceresi o toplantıyı bir kez açar
+let rpAcT=0
+function rpAcDinle(s){const a=s.rapor_ac;if(!a||!a.t||a.t<=rpAcT)return;rpAcT=a.t;if(Date.now()/1000-a.t<60)git('toplantilar',{id:a.id})}
 // v0.112.0: Claude'un seçim sorusu ([[seç: …]]) — düğmeler panoda ve mini panoda; basınca seçim oturuma gider
 function tosSecHtml(q){return `<div class=tsc>${q.secenek.map(x=>`<button class=gh data-tsec="${esc(x)}" data-ti="${q.i}">${esc(x)}</button>`).join('')}</div>`}
 function tosSecBagla(d){d.addEventListener('click',async ev=>{const z=ev.target.closest('button[data-tiz]');if(z){z.closest('.tsc').querySelectorAll('button').forEach(x=>x.disabled=true);eylemKarar(z.dataset.tiz,z.dataset.d);return}

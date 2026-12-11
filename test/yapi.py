@@ -167,14 +167,16 @@ try:
     tc("eylem", "ekle", "takip", "Bora — takip e-postası", "--ayrinti", "Kime: Bora Kaya (adres yok)", "--kim", "Bora Kaya")
     b = tc("bitir", oz2, "--yapi", yj, "--baslik", "Bora — teklif")
     bo = b.stdout + b.stderr
-    bak("bitir: graf, harita, eksik uyarısı, sayılar yapıdan (1 karar, 2 iş, 1 açık), kuyruk onaya", "karar grafı:" in bo and "zihin haritası" in bo and "eksik:" in bo
-        and "tarih yok" in bo and "1 karar, 2 iş, 1 açık" in bo and "onaya sunuldu" in bo)
+    # 12 Aralık (Aşama 4): toplantı sonu tek tur — bitir soru sormaz, eylem kuyruğunu onaya sunmaz; taslak yoksa uyarır
+    bak("bitir: graf, harita, sayılar yapıdan (1 karar, 2 iş, 1 açık); soru ve onay turu yok, taslak uyarısı", "karar grafı:" in bo and "zihin haritası" in bo and "eksik:" not in bo
+        and "1 karar, 2 iş, 1 açık" in bo and "onaya sunuldu" not in bo and "rapor taslağı yok" in bo)
     bak("bitir: yapı dosyası aktarıcıya gitti (defter turu: ozetler/ kopyası)", os.path.exists(os.path.join(canli, "ozetler", os.path.basename(oz2)[:-3] + ".yapi.json")))
-    bak("bitir: Gerçekten anlaştınız mı? — örtük ve varsayımlı karar sorulur", "ANLAŞMA: 1 karar teyit istiyor" in bo and "örtük kabul" in bo and "varsayım: Kur yıl sonuna" in bo)
+    bak("bitir: kullanıcıya soru yok (ANLAŞMA turu kalktı)", "ANLAŞMA:" not in bo and "kullanıcıya sor" not in bo)
     bak("grafta karar 'teyit bekliyor' işaretiyle (hazırlıkta görünür)", "teyit bekliyor" in tc("graf", "--kim", "Ayşe").stdout)
     bak("bitir: öneri yapı dosyasından", "Gündemi bir gün önce gönder" in json.dumps(json.loads(urllib.request.urlopen(urllib.request.Request(
         f"http://127.0.0.1:{PORT}/status", headers={"X-Suflor-Anahtar": K}), timeout=10).read()).get("son_toplantilar"), ensure_ascii=False))
     bak("eylem kuyruğunun takip işi grafta açık iş (sahibi kullanıcı)", re.search(r"\[acik\] [^:]+: Bora — takip e-postası", tc("soz", "liste").stdout) is not None)
+    tc("eylem", "sun")  # bitir artık sunmuyor; panodan reddetme yolu ayrıca denenir
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/eylem-karar", data=json.dumps({"id": "hepsi", "durum": "reddedildi"}).encode(),
                            headers={"X-Suflor-Anahtar": K, "Origin": f"http://127.0.0.1:{PORT}"}), timeout=10)  # panodan Reddet: eylem komutu çalışmıyor
     bak("panoda reddedilince (eylem komutu olmadan) grafta iptal", "Bora — takip e-postası" not in tc("soz", "liste").stdout

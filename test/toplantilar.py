@@ -73,6 +73,44 @@ md = R["rapor_md"](r)
 bak("rapor_md: başlık, özet, işler (onay kutusu), bölüm saatleri, ekran bağlantısı, sorular", md.startswith("# Depo toplantısı") and "## Özet" in md and "- [ ] Can Örnek: Stok sayımını bitir — 2026-12-12" in md
     and "## 10:15–10:31 Bütçe" in md and "](ekranlar/101600-1.png)" in md and "## Sorular" in md, md[:400])
 
+# --- 1b) Birim: toplantı sonu tek tur (12 Aralık, plan Aşama 4) — iş türleri, proje tahmini, tek sayfa HTML, eski çıktılar ---------------------------------
+t, h = R["taslak_dogrula"]({"isler": [{"metin": "Ayşe'ye yaz", "ben": True, "tur": "hizli", "eylem": {"tip": "eposta", "kime": "Ayşe Deneme, x\x40ornek.com", "konu": "K", "metin": "M"}},
+                                      {"metin": "Başkasının işi", "ben": False, "tur": "hizli", "eylem": {"tip": "eposta", "kime": ["a\x40b.co"], "konu": "K", "metin": "M"}},
+                                      {"metin": "Konusuz e-posta", "ben": True, "tur": "hizli", "eylem": {"tip": "eposta"}},
+                                      {"metin": "Belge", "ben": True, "tur": "hizli", "eylem": {"tip": "belge", "kime": ["a\x40b.co"], "konu": "K", "metin": "M", "belge": "../gizli.txt"}},
+                                      {"metin": "Toplantı ayarla", "ben": True, "tur": "hizli", "eylem": {"tip": "toplanti", "kime": ["Can Örnek"], "konu": "Sayım"}},
+                                      {"metin": "Uzun iş"}], "kararlar": ["Sayım cuma", {"metin": "Bütçe sabit", "kim": "Ayşe Deneme"}], "acik_kalanlar": [{"metin": "KDV dahil mi?"}],
+                             "takip": {"kime": "a\x40b.co", "konu": "Takip", "metin": "Merhaba"}})
+bak("iş türleri: kendi tek adımlık iş hızlı; başkasınınki, eksik eylemli ve yol içeren belge proje işine düşer",
+    [x["tur"] for x in t["isler"]] == ["hizli", "proje", "proje", "proje", "hizli", "proje"] and t["isler"][0]["eylem"]["kime"] == ["Ayşe Deneme", "x\x40ornek.com"]
+    and "eylem" not in t["isler"][1] and t["isler"][4]["eylem"]["tip"] == "toplanti" and len(h) >= 3, (t["isler"], h))
+bak("kararlar, açık kalanlar, takip doğrulanır", [x["metin"] for x in t["kararlar"]] == ["Sayım cuma", "Bütçe sabit"] and t["acik_kalanlar"][0]["metin"] == "KDV dahil mi?"
+    and t["takip"]["kime"] == ["a\x40b.co"], t)
+PJ = [{"ad": "Depo", "klasor": "/x/depo", "anahtar": ["depo", "sayım"], "kisiler": ["can\x40ornek.com"]}, {"ad": "Bütçe", "klasor": "/x/butce", "anahtar": ["bütçe"], "kisiler": []}]
+pt = R["proje_tahmin"]
+bak("proje_tahmin: başlıkta ipucu → proje (neden ve güven dolu, elle değil)", (pt({"baslik": "Depo sayımı"}, PJ) or {}).get("ad") == "Depo" and pt({"baslik": "Depo sayımı"}, PJ)["elle"] is False
+    and pt({"baslik": "Depo sayımı"}, PJ)["neden"], pt({"baslik": "Depo sayımı"}, PJ))
+bak("proje_tahmin: iki proje yarışırsa ya da ipucu yoksa None", pt({"baslik": "Depo bütçesi"}, PJ) is None and pt({"baslik": "Tanışma"}, PJ) is None and pt({"baslik": "Depo"}, []) is None)
+bak("proje_tahmin: yalnız özette geçen ipucu yetmez; katılımcı + özet yeter", pt({"baslik": "Haftalık", "ozet": {"cumle": "Depo konuşuldu"}}, PJ) is None
+    and (pt({"baslik": "Haftalık", "ozet": {"cumle": "Depo konuşuldu"}, "katilimcilar": [{"ad": "Can", "eposta": "can\x40ornek.com"}]}, PJ) or {}).get("ad") == "Depo")
+bak("proje_tahmin: aynı dizinin önceki seçimi (tarih/sayı atılır) ve takvim adı", (pt({"baslik": "Haftalık 12"}, PJ, [{"baslik": "Haftalık 5", "proje": "Bütçe"}]) or {}).get("ad") == "Bütçe"
+    and (pt({"baslik": "Pazartesi"}, PJ, None, "Bütçe toplantısı") or {}).get("ad") == "Bütçe")
+rr, _ = R["rapor_kur"](dict(TASLAK, kararlar=["Sayım cuma"], acik_kalanlar=["KDV?"]), DOKUM, EK, TAM, None, {"id": "2026-12-10-1000-Depo", "baslik": "Depo", "bas": "2026-12-10T10:00:00"}, datetime.datetime(2026, 12, 10, 11, 0))
+ht = R["rapor_html"](rr, {1: "data:image/png;base64,AAAA"})
+bak("rapor_html: tek dosya — betik, dış bağlantı ve dış kaynak yok; ekran data: adresiyle; açık/koyu", ht.startswith("<!doctype html>") and "<script" not in ht.lower() and "http" not in ht
+    and "src=\"data:image/png;base64,AAAA\"" in ht and "prefers-color-scheme:dark" in ht and "Kararlar" in ht and "<h1>Depo toplantısı</h1>" in ht, ht[:200])
+bak("rapor_html: metin kaçışlı", "<b>" not in R["rapor_html"]({"baslik": "<b>x</b>"}))
+bak("rapor_md: Kararlar ve Açık kalanlar bölümü", "## Kararlar" in R["rapor_md"](rr) and "## Açık kalanlar" in R["rapor_md"](rr))
+y = R["yapi_turet"](dict(TASLAK, kararlar=["Sayım cuma"], acik_kalanlar=["KDV?"], duzeltmeler=[{"once": "Kan", "sonra": "Can"}]), "2026-12-10")
+og = y["maddeler"][0]["ogeler"]
+bak("yapi_turet: karar/iş/soru ögeleri, görsel karar_is, düzeltme yanlis→dogru, e-posta yeterdi false", [o["tur"] for o in og].count("is") == 3 and og[0] == {"tur": "karar", "metin": "Sayım cuma", "kim": "", "saat": None, "netlik": "acik"}
+    and og[-1]["tur"] == "soru" and y["gorsel"] == "karar_is" and y["duzeltmeler"][0]["dogru"] == "Can" and y["eposta_yeterdi"]["deger"] is False, y)
+om = R["ozet_md_turet"](dict(TASLAK, kararlar=["Sayım cuma"]), "d.md")
+bak("ozet_md_turet: '## Toplantı çıktısı' sayı satırları (Son toplantılar okur)", "## Toplantı çıktısı" in om and "**Kararlar (1):**" in om and "**Sahipli işler (3):**" in om and "**Açık kalanlar (0):** yok" in om, om[:400])
+tk = R["takip_taslak"]({"baslik": "Depo", "katilimcilar": [{"ad": "Ayşe Deneme", "eposta": "ayse\x40ornek.com"}, {"ad": "Can Örnek", "eposta": "can\x40ornek.com"}], "ozet": {"cumle": "Kısa."},
+                         "isler": [{"kim": "Can", "metin": "Say"}]}, "Ayşe Deneme")
+bak("takip_taslak: kendisi alıcı değil; konu ve sonraki adımlar", tk["kime"] == ["can\x40ornek.com"] and tk["konu"] == "Takip: Depo" and "Can — Say" in tk["metin"], tk)
+
 # --- 2) Uçlar ----------------------------------------------------------------------------------------------------------------------------------------
 if not shutil.which("afconvert"): print("afconvert yok (macOS gerekir)"); sys.exit(1)
 T = tempfile.mkdtemp(prefix="suflor-toplantilar-"); canli = os.path.join(T, "canli"); os.makedirs(os.path.join(canli, "ozetler"))
@@ -96,7 +134,23 @@ def wav(yol, sn, frek):
 wav(os.path.join(SK, "tam-ben.wav"), 3, 440); wav(os.path.join(SK, "tam-karsi.wav"), 2, 660)
 json.dump({"t0": TAM["t0"], "ornek_hizi": 16000, "kanallar": ["ben", "karsi"]}, open(os.path.join(SK, "tam.json"), "w"))  # kayıt sürüyor: henüz ses yok
 SURUYOR = os.path.join(SK, "tam.json")
-ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "port": PORT, "uygulama": T, "proje": T, "ortak": T}, open(ay, "w"))
+PD, PB = os.path.join(T, "projeler", "depo"), os.path.join(T, "projeler", "butce"); os.makedirs(PD); os.makedirs(PB)
+ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "port": PORT, "uygulama": T, "proje": T, "ortak": T,
+    "rapor_projeleri": [{"ad": "Depo", "klasor": PD, "anahtar": ["depo", "sayım"], "kisiler": []}, {"ad": "Bütçe", "klasor": PB, "anahtar": ["bütçe"], "kisiler": []},
+                        {"ad": "Kök", "klasor": "/", "anahtar": ["kök"]}]}, open(ay, "w"))
+C_ID, G_ID = "2026-12-11-0900-Depo-sayimi", "2026-12-11-0800-Gizli-gorusme"  # gizli önce: son rapor C_ID kalır
+dokum(C_ID, "Depo sayımı", "Teams transkript paneli (otomatik döküm)", DOKUM)
+dokum(G_ID, "Gizli görüşme", "Teams transkript paneli (otomatik döküm)", DOKUM[:2] + [("08:05:00", "GİZLİ", "gizli bölüm başladı", "", True)])
+os.makedirs(os.path.join(canli, "kanit", C_ID)); open(os.path.join(canli, "kanit", C_ID, "090500-1.png"), "wb").write(b"\x89PNG\r\n\x1a\nC")
+open(os.path.join(canli, C_ID + ".jsonl"), "w", encoding="utf-8").write(json.dumps({"at": "2026-12-11T09:05:00", "kanit": f"kanit/{C_ID}/090500-1.png", "n": 1}) + "\n")
+os.makedirs(os.path.join(canli, "ses-arsivi", C_ID)); wav(os.path.join(canli, "ses-arsivi", C_ID, "tam-ben.wav"), 1, 300)  # sesi var: projeye gitmemeli
+TC = {"baslik": "Depo sayımı", "ozet": {"cumle": "Sayım planı konuşuldu.", "maddeler": ["Sayım cuma"]}, "bolumler": [{"bas": "09:00", "baslik": "Sayım", "metin": "Plan."}],
+      "kararlar": ["Sayım cuma"], "acik_kalanlar": ["Etiketler yeter mi?"], "ekranlar": [{"n": 1, "aciklama": "Sayım tablosu"}],
+      "isler": [{"kim": "Can Örnek", "metin": "Stok sayımını bitir", "tarih": "2026-12-12", "ben": False},
+                {"kim": "Ayşe Deneme", "metin": "Can'a sayım listesini sor", "ben": True, "tur": "hizli", "eylem": {"tip": "eposta", "kime": ["can\x40ornek.com"], "konu": "Sayım listesi", "metin": "Merhaba Can"}},
+                {"kim": "Ayşe Deneme", "metin": "Sayım tablosunu gönder", "ben": True, "tur": "hizli", "eylem": {"tip": "belge", "kime": ["can\x40ornek.com"], "konu": "Tablo", "metin": "Ekte", "belge": {"ekran": 1}}},
+                {"kim": "Ayşe Deneme", "metin": "Can ile sayım toplantısı ayarla", "ben": True, "tur": "hizli", "eylem": {"tip": "toplanti", "kime": ["can\x40ornek.com"], "konu": "Sayım"}}],
+      "takip": {"kime": ["can\x40ornek.com"], "konu": "Depo sayımı — özet", "metin": "Merhaba,\n\nTeşekkürler."}}
 env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=ay, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_BILET_SN="4")
 rp = subprocess.Popen([sys.executable, "-B", "relay.py", "--dir", canli, "--port", str(PORT)], cwd=T, stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT, env=env)
 def anahtar(): return open(os.path.join(canli, "kart-anahtari.txt")).read().strip()
@@ -200,6 +254,104 @@ try:
     bak("tam_karistir: m4a kanal açılıp karıştırıldı, hedef toplantilar/<id>/toplanti.m4a, geçici dosya yok", hd == os.path.join(T, "ns", "toplantilar", "2026-12-08-0900-M4a", "toplanti.m4a")
         and "2 ch" in bi and sorted(os.listdir(os.path.dirname(hd))) == ["toplanti.m4a", "zarf.json"] and sorted(os.listdir(K2)) == ["tam-ben.m4a", "tam-karsi.wav"], bi[:200])
     bak("tam_karistir: kaynaksız klasör None", NS["tam_karistir"](os.path.join(T, "ns", "ses", "yok")) is None)
+    # --- toplantı sonu tek tur (12 Aralık, plan Aşama 4) ----------------------------------------------------------------------------------------------------
+    st0 = js(istek("/status"))
+    bak("/status: ses_caliyor alanı (Sus düğmesi) ve rapor_son", st0.get("ses_caliyor") is False and "rapor_son" in st0, {k: st0.get(k) for k in ("ses_caliyor", "rapor_son")})
+    yc = js(istek("/toplanti-rapor", {"id": C_ID, "taslak": TC}))
+    rc = os.path.join(canli, "toplantilar", C_ID, "rapor.json"); kc = json.load(open(rc, encoding="utf-8"))
+    bak("rapor: proje başlıktan tahmin edildi (klasör ayardan), ilk gönderim bildirildi", yc.get("ok") and yc.get("bildirildi") is True and yc.get("proje") == "Depo" and yc.get("proje_tahmin") is True
+        and kc["proje"]["klasor"] == PD and kc.get("bildirildi"), yc)
+    yc2 = js(istek("/toplanti-rapor", {"id": C_ID, "taslak": dict(TC, baslik="Depo sayımı (düzeltildi)")}))
+    lg = open(os.path.join(T, "relay.log"), encoding="utf-8").read()
+    bak("çift bildirim yok: aynı toplantının ikinci gönderimi güncellenir, bildirim ve ses yok", yc2.get("ok") and yc2.get("bildirildi") is False and yc2.get("yeni") is False
+        and lg.count("BİLDİRİM (deneme): Toplantı raporu hazır") == 2, lg.count("BİLDİRİM (deneme): Toplantı raporu hazır"))  # A_ID ilk gönderimi + C_ID ilk gönderimi
+    oz = os.path.join(T, "ozet-c.md"); open(oz, "w", encoding="utf-8").write("# Depo sayımı\n\n## Toplantı çıktısı\n\n- **Kararlar (1):** Sayım cuma\n")
+    s1 = js(istek("/son-toplanti", {"ozet": oz, "baslik": "Depo sayımı", "dosya": C_ID + ".md", "metin": "ilk"}))
+    s2 = js(istek("/son-toplanti", {"ozet": oz, "baslik": "Depo sayımı", "dosya": C_ID + ".md", "metin": "düzeltilmiş özet"}))
+    oz2 = os.path.join(T, "ozet-b.md"); open(oz2, "w", encoding="utf-8").write("# Haftalık\n")
+    s3 = js(istek("/son-toplanti", {"ozet": oz2, "baslik": "Haftalık", "dosya": B_ID + ".md", "metin": "bir"}))
+    s4 = js(istek("/son-toplanti", {"ozet": oz2, "baslik": "Haftalık", "dosya": B_ID + ".md", "metin": "iki (içerik değişti)"}))
+    lg = open(os.path.join(T, "relay.log"), encoding="utf-8").read()
+    bak("son-toplanti: rapor varsa özet bildirimi yok; raporsuz toplantıda içerik değişse de tek bildirim, kimlik aynı", s1.get("ok") and s2.get("guncellendi") and s3.get("ok") and s4.get("guncellendi")
+        and s4.get("id") == s3.get("id") and lg.count("BİLDİRİM (deneme): Toplantı özeti hazır") == 1 and len([x for x in js(istek("/status")).get("son_toplantilar") or [] if x.get("dosya") == B_ID + ".md"]) == 1,
+        lg.count("BİLDİRİM (deneme): Toplantı özeti hazır"))
+    ka = js(istek("/status")).get("rapor_son") or {}
+    bak("/status rapor_son: kart verisi (başlık, tek cümle, proje, projeler, hızlı işler); klasör yolu yok", ka.get("id") == C_ID and ka.get("cumle") == "Sayım planı konuşuldu."
+        and ka.get("proje", {}).get("ad") == "Depo" and ka.get("projeler") == ["Depo", "Bütçe", "Kök"] and [x["tip"] for x in ka.get("hizli") or []] == ["eposta", "belge", "toplanti"]
+        and PD not in json.dumps(ka), ka)
+    bak("gönder: pano kökeni olmadan 403, anahtarsız 401", istek("/toplantilar/gonder", {"id": C_ID})[0] == 403 and istek("/toplantilar/gonder", {"id": C_ID}, anahtarli=False, koken=PANO)[0] == 401)
+    g1 = js(istek("/toplantilar/gonder", {"id": C_ID}, koken=PANO)); hd = os.path.join(PD, "toplantilar", C_ID)
+    dosyalar = sorted(os.path.relpath(os.path.join(a_, f), hd) for a_, _, fs in os.walk(hd) for f in fs)
+    bak("gönder: rapor.md, rapor.html, dokum.md, ekranlar/ ve işaret yazıldı; SES YOK", g1.get("ok") and dosyalar == [".suflor-rapor.json", "dokum.md", "ekranlar/090500-1.png", "rapor.html", "rapor.md"]
+        and not any(f.endswith((".m4a", ".wav", ".mp3", ".caf")) for f in dosyalar), (g1, dosyalar))
+    hh = open(os.path.join(hd, "rapor.html"), encoding="utf-8").read()
+    bak("gönder: rapor.html tek dosya (ekran gömülü, betik yok); dokum.md dökümü taşır", "data:image/png;base64," in hh and "<script" not in hh and "Sayım planı konuşuldu." in hh
+        and "Stok sayımını cuma günü bitireceğim" in open(os.path.join(hd, "dokum.md"), encoding="utf-8").read())
+    kc = json.load(open(rc, encoding="utf-8"))
+    bak("gönder: rapor.json'da disa (gönderildi, proje, kısa yol)", kc.get("disa", {}).get("durum") == "gonderildi" and kc["disa"]["proje"] == "Depo" and kc["disa"].get("dosya") == 4, kc.get("disa"))
+    open(os.path.join(hd, "notum.txt"), "w").write("kullanıcının notu")
+    g2 = js(istek("/toplantilar/gonder", {"id": C_ID}, koken=PANO))
+    bak("yeniden gönderim zararsız: aynı dosyalar yenilenir, kullanıcının dosyasına dokunulmaz", g2.get("ok") and open(os.path.join(hd, "notum.txt")).read() == "kullanıcının notu"
+        and sorted(os.listdir(hd)) == [".suflor-rapor.json", "dokum.md", "ekranlar", "notum.txt", "rapor.html", "rapor.md"], (g2, os.listdir(hd)))
+    bak("gönder: ayarda olmayan proje, kök klasör ve bilinmeyen toplantı reddedilir", js(istek("/toplantilar/gonder", {"id": C_ID, "proje": "Yok"}, koken=PANO)).get("proje_yok") is True
+        and js(istek("/toplantilar/gonder", {"id": C_ID, "proje": "Kök"}, koken=PANO)).get("ok") is False and js(istek("/toplantilar/gonder", {"id": "../" + C_ID}, koken=PANO)).get("ok") is False
+        and not os.path.exists("/toplantilar"))
+    bak("gönder: başka projeye elle seçim kaydedilir (elle: true)", js(istek("/toplantilar/gonder", {"id": C_ID, "proje": "Bütçe"}, koken=PANO)).get("ok")
+        and json.load(open(rc, encoding="utf-8"))["proje"] == {"ad": "Bütçe", "klasor": PB, "neden": json.load(open(rc, encoding="utf-8"))["proje"]["neden"], "guven": json.load(open(rc, encoding="utf-8"))["proje"]["guven"], "elle": True}
+        and os.path.isfile(os.path.join(PB, "toplantilar", C_ID, "rapor.md")))
+    # yol kaçışı: hedefte bağlantı ve yabancı klasör
+    os.makedirs(os.path.join(T, "disari")); shutil.rmtree(os.path.join(PB, "toplantilar", C_ID)); os.symlink(os.path.join(T, "disari"), os.path.join(PB, "toplantilar", C_ID))
+    gk = js(istek("/toplantilar/gonder", {"id": C_ID, "proje": "Bütçe"}, koken=PANO))
+    bak("yol kaçışı: hedef bağlantıysa yazılmaz", gk.get("ok") is False and os.listdir(os.path.join(T, "disari")) == [], gk)
+    os.remove(os.path.join(PB, "toplantilar", C_ID)); os.makedirs(os.path.join(PB, "toplantilar", C_ID)); open(os.path.join(PB, "toplantilar", C_ID, "baska.txt"), "w").write("x")
+    gy = js(istek("/toplantilar/gonder", {"id": C_ID, "proje": "Bütçe"}, koken=PANO))
+    bak("üzerine yazma yok: işaretsiz dolu klasöre yazılmaz", gy.get("ok") is False and os.listdir(os.path.join(PB, "toplantilar", C_ID)) == ["baska.txt"], gy)
+    shutil.rmtree(os.path.join(PB, "toplantilar")); os.symlink(os.path.join(T, "disari"), os.path.join(PB, "toplantilar"))
+    gt = js(istek("/toplantilar/gonder", {"id": C_ID, "proje": "Bütçe"}, koken=PANO))
+    bak("yol kaçışı: proje klasöründeki toplantilar/ bağlantıysa yazılmaz", gt.get("ok") is False and os.listdir(os.path.join(T, "disari")) == [], gt)
+    # gizli toplantı
+    js(istek("/toplanti-rapor", {"id": G_ID, "taslak": dict(TC, baslik="Depo gizli")}))
+    gg = js(istek("/toplantilar/gonder", {"id": G_ID, "proje": "Depo"}, koken=PANO)); ge = js(istek("/toplantilar/islem", {"id": G_ID, "islem": "eylem", "i": 1}, koken=PANO))
+    gtk = js(istek("/toplantilar/islem", {"id": G_ID, "islem": "takip"}, koken=PANO))
+    bak("gizli toplantı: projeye gönderilmez, hızlı eylem ve takip taslağı açılmaz", gg.get("gizli") is True and ge.get("gizli") is True and gtk.get("gizli") is True
+        and not os.path.exists(os.path.join(PD, "toplantilar", G_ID)), (gg, ge))
+    # hızlı eylemler ve takip
+    lg0 = open(os.path.join(T, "relay.log"), encoding="utf-8").read().count("TASLAK (deneme)")
+    e1 = js(istek("/toplantilar/islem", {"id": C_ID, "islem": "eylem", "i": 1}, koken=PANO)); e2 = js(istek("/toplantilar/islem", {"id": C_ID, "islem": "eylem", "i": 2}, koken=PANO))
+    e3 = js(istek("/toplantilar/islem", {"id": C_ID, "islem": "eylem", "i": 3}, koken=PANO)); e0 = js(istek("/toplantilar/islem", {"id": C_ID, "islem": "eylem", "i": 0}, koken=PANO))
+    tkp = js(istek("/toplantilar/islem", {"id": C_ID, "islem": "takip"}, koken=PANO))
+    kc = json.load(open(rc, encoding="utf-8")); lg = open(os.path.join(T, "relay.log"), encoding="utf-8").read()
+    bak("hızlı eylem: e-posta ve belge taslağı açıldı (gönderilmedi), toplantı öneri sayfası; durum işin gonderim alanında", e1.get("ok") and e2.get("ok") and e3.get("ok")
+        and [kc["isler"][k].get("gonderim", {}).get("durum") for k in (1, 2, 3)] == ["acildi"] * 3 and kc["isler"][3]["gonderim"]["hedef"] == "takvim"
+        and lg.count("TASLAK (deneme)") - lg0 == 3 and "TAKVİM (deneme)" in lg, (e1, e2, e3))
+    bak("hızlı eylem: proje işi düğme değildir; takip taslağı açıldı ve kayıtlı", e0.get("ok") is False and tkp.get("ok") and kc.get("takip_durum", {}).get("durum") == "acildi", (e0, tkp))
+    ka = js(istek("/status")).get("rapor_son") or {}
+    bak("kart: hızlı işlerin durumu ve takip durumu görünür", [x.get("durum") for x in ka.get("hizli") or []] == ["acildi"] * 3 and ka.get("takip", {}).get("durum") == "acildi", ka.get("hizli"))
+    pr = js(istek("/toplantilar/islem", {"id": C_ID, "islem": "proje", "proje": "Depo"}, koken=PANO))
+    bak("proje seçimi: tek tıkla değişir, elle; ayarda olmayan reddedilir", pr.get("ok") and pr["kart"]["proje"]["ad"] == "Depo" and pr["kart"]["proje"]["elle"]
+        and js(istek("/toplantilar/islem", {"id": C_ID, "islem": "proje", "proje": "Yok"}, koken=PANO)).get("ok") is False)
+    yc3 = js(istek("/toplanti-rapor", {"id": C_ID, "taslak": dict(TC, proje={"ad": "Bütçe"})}))
+    kc = json.load(open(rc, encoding="utf-8"))
+    bak("yeniden gönderilen taslak elle seçimi, dışa aktarım ve eylem durumunu ezmez", yc3.get("bildirildi") is False and kc["proje"]["ad"] == "Depo" and kc["disa"]["durum"] == "gonderildi"
+        and kc["isler"][1]["gonderim"]["durum"] == "acildi" and kc.get("takip_durum"), kc.get("proje"))
+    bak("kartı kapat: rapor_son boşalır", js(istek("/toplantilar/islem", {"id": C_ID, "islem": "kapat"}, koken=PANO)).get("ok") and js(istek("/status")).get("rapor_son") is None)
+    bak("raporu aç (mini panodan): rapor_ac /status'ta", js(istek("/toplantilar/islem", {"id": C_ID, "islem": "ac"}, koken=PANO)).get("ok") and (js(istek("/status")).get("rapor_ac") or {}).get("id") == C_ID)
+    rk = js(istek("/toplantilar/rapor?id=" + C_ID))
+    bak("rapor ucu: sayfa için kart verisi", rk.get("kart", {}).get("disa", {}).get("durum") == "gonderildi" and len(rk["kart"]["hizli"]) == 3)
+    # ayar: rapor_projeleri doğrulaması
+    ay_ = lambda v: js(istek("/ayar", {"degisen": {"rapor_projeleri": v}}, koken=PANO))
+    a1 = ay_([{"ad": "Yeni", "klasor": os.path.join(T, "yok-klasor")}]); a2 = ay_([{"ad": "Yeni", "klasor": "goreli/yol"}]); a3 = ay_([{"ad": "Depo", "klasor": PD, "anahtar": "depo, sayım", "kisiler": ["can\x40ornek.com"]}])
+    bak("ayar rapor_projeleri: olmayan ya da göreli klasör reddedilir; virgüllü ipucu listeye çevrilir", a1.get("ok") is False and a2.get("ok") is False and a3.get("ok")
+        and json.load(open(ay, encoding="utf-8"))["rapor_projeleri"] == [{"ad": "Depo", "klasor": PD, "anahtar": ["depo", "sayım"], "kisiler": ["can\x40ornek.com"]}], (a1, a2, a3))
+    pk = open(os.path.join(KOD, "pano", "js", "05-konus-cevap.js"), encoding="utf-8").read() + open(os.path.join(KOD, "pano", "js", "06-sohbet-paneli.js"), encoding="utf-8").read()
+    p8 = open(os.path.join(KOD, "pano", "js", "08-son-toplanti.js"), encoding="utf-8").read(); ph = open(os.path.join(KOD, "pano", "pano.html"), encoding="utf-8").read()
+    bak("Sus düğmesi: aktarıcı ses çalarken de görünür (kaynak: 05 ve 06)", "k.durum==='konusuyor'||s.ses_caliyor?`<button class=gh data-sus>" in pk and "if(s.ses_caliyor)return`<div class=\"shd ok\"" in pk)
+    bak("pano: toplantı sonu soru arayüzü (#kts, #tos günlüğü) yok; oturum kartı #tsk ve Rapor hazır kartı var", "id=kts" not in ph and "id=tos " not in ph and "id=tsk" in ph and "renderKapanis" not in p8
+        and "function rpKart(" in p8 and "data-rp=gonder" in p8)
+    # sohbet yönlendirmesi: canlı toplantı yokken kutudaki yazı toplantı oturumuna gitmez (kaynak denetimi; davranış test/toplanti-oturum.py)
+    rs = open(os.path.join(KOD, "relay.py"), encoding="utf-8").read()
+    bak("sohbet yönlendirmesi: oturuma yalnız canlı toplantıda (toplanti_durum algılandı/sürüyor)", 'canli = toplanti_durum() in ("algilandi", "suruyor")' in rs and "if canli and not soru:" in rs
+        and "if soru and canli:" in rs and "if not bos and not soru:" not in rs)
     log = open(os.path.join(T, "relay.log"), encoding="utf-8").read()
     bak("günlükte bilet yok, hata yok; rapor ve ses satırı var", BT not in log and "Traceback" not in log and "RAPOR: yazıldı" in log and "RAPOR: güncellendi" in log and "TOPLANTI SESİ: hazır" in log,
         [l for l in log.splitlines() if "Traceback" in l or "Error" in l][:5])

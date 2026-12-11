@@ -219,8 +219,9 @@ function bnCiz(s){const el=document.getElementById('bgn');if(!el||(s.aktif&&!bnT
     const bkp=[[bnV&&bnV.bekleyen_talimat||0,'{n} talimat','data-bn=panel data-ref=bek'],[(s.sozluk_ogrenme&&s.sozluk_ogrenme.sorulan)||0,'{n} sözlük önerisi','data-bn=dksz'],[epN,'{n} e-posta','data-bn=epgit']].filter(x=>x[0]>0)
     const bkB=bkp.length?`<p class="sakin bekler">${esc(L('Bekleyenler'))}: ${bkp.map(([n,m,a])=>`<button type=button class=bag ${a}>${esc(L(m,{n}))}</button>`).join(' · ')}</p>`:''
     // 19 Kasım (pano sadeleştirme 3. dalga, Y5): en üstte Sıradaki toplantı; ilk ekranda en çok 3 blok, kalanı "Daha fazla" altında katlı (açık/kapalı bnDfzAcik, sayfa içinde)
-    const blk=[siraB,ozet,bekB+bkB,epB||ktB?`<div class=ikiblok>${epB}${ktB}</div>`:'',taze?bnSonKart(son,true):'',tzBlok(s),ksBlok(s)].filter(Boolean),dfz=blk.slice(3)
-    return bas+blk.slice(0,3).join('')+(dfz.length?`<div class="keylem dahafazla"><button type=button class="b sade" data-bn=dfzac aria-expanded="${bnDfzAcik}">${bnDfzAcik?L('Daha az göster'):L('Daha fazla')+' · '+dfz.length}</button></div>${bnDfzAcik?dfz.join(''):''}`:'')}}
+    const rpKb=!toplantidaMi(s)&&s.rapor_son?rpKart(s.rapor_son):''  // 12 Aralık (Aşama 4): toplantı sonu "Rapor hazır" kartı en üstte (08-son-toplanti.js)
+    const blk=[rpKb,siraB,ozet,bekB+bkB,epB||ktB?`<div class=ikiblok>${epB}${ktB}</div>`:'',taze&&!rpKb?bnSonKart(son,true):'',tzBlok(s),ksBlok(s)].filter(Boolean),ilk=rpKb?4:3,dfz=blk.slice(ilk)
+    return bas+blk.slice(0,ilk).join('')+(dfz.length?`<div class="keylem dahafazla"><button type=button class="b sade" data-bn=dfzac aria-expanded="${bnDfzAcik}">${bnDfzAcik?L('Daha az göster'):L('Daha fazla')+' · '+dfz.length}</button></div>${bnDfzAcik?dfz.join(''):''}`:'')}}
 async function knYukle(zorla){if(knYuk||(!zorla&&Date.now()-knT<30000))return;knYuk=true;knT=Date.now();const den=knDen  // S236: deneme (Test) toplantı kayıtları varsayılan gelmez; anahtar açıkken ?deneme=1
   try{const o=await j('/ortak');const ov=o&&o.ok?o:null;if(JSON.stringify(ov)!==JSON.stringify(knOrt)){knOrt=ov;if(last)bnCiz(last)}}catch(e){}  // ortak defter durumu (A7)
   try{const o=await j('/belge-oneri');const ov=o&&o.ok?o:null;if(JSON.stringify(ov)!==JSON.stringify(boV)){boV=ov;if(last)bnCiz(last)}}catch(e){}

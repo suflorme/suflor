@@ -289,7 +289,9 @@ def taslak_duz(m):  # markdown → düz metin (başlık işaretleri, kalın/ital
 TASLAK_KLASOR_GUN = 1
 def taslak_ac(h):  # onaylanmış taslak → (True, sonuç) ya da (False, neden). ASLA göndermez: yalnız açık bir yazma penceresi. SUFLOR_TEST_BASLAT: açmaz, TASLAK_ACICI listesine yazar.
     govde = taslak_duz(h["govde"]); kime = h["kime"]; tur = h["tur"]; konu = h["konu"]
-    if os.environ.get("SUFLOR_TEST_BASLAT"): TASLAK_ACICI.append({"tur": tur, "kime": kime, "konu": konu, "govde": govde}); print("TASLAK (deneme): " + json.dumps({"tur": tur, "kime": kime, "konu": konu, "govde": govde}, ensure_ascii=False)); return True, _t("taslak açıldı (deneme)", "draft opened (test)")
+    ekler = [y for y in h.get("ekler") or [] if isinstance(y, str) and os.path.isfile(y)]  # 12 Aralık: toplantı raporunun "belge gönder" hızlı eylemi — ek yalnız Mac Mail taslağında olur (web yazma sayfası ek almaz)
+    if ekler: tur = "mailto"
+    if os.environ.get("SUFLOR_TEST_BASLAT"): TASLAK_ACICI.append({"tur": tur, "kime": kime, "konu": konu, "govde": govde, **({"ekler": [os.path.basename(y) for y in ekler]} if ekler else {})}); print("TASLAK (deneme): " + json.dumps({"tur": tur, "kime": kime, "konu": konu, "govde": govde}, ensure_ascii=False)); return True, _t("taslak açıldı (deneme)", "draft opened (test)")
     if tur in ("gmail", "outlook"):  # web yazma sayfası; adres uzunluğu sınırı aşarsa gövdenin tamamı panoya da kopyalanır (pano postaUrl ile aynı)
         e = urllib.parse.quote; sin = TASLAK_URL_SINIR[tur]; ben = eposta_ben() if "eposta_ben" in globals() else None; kisa = len(e(govde)) > sin
         g = govde
@@ -308,6 +310,10 @@ def taslak_ac(h):  # onaylanmış taslak → (True, sonuç) ya da (False, neden)
     ms = email.message.EmailMessage(policy=email.policy.SMTP); ms["Subject"] = konu; ms["X-Unsent"] = "1"
     if kime: ms["To"] = ", ".join(kime)
     ms.set_content(govde, charset="utf-8", cte="base64")
+    for y in ekler:
+        import mimetypes
+        tm = (mimetypes.guess_type(y)[0] or "application/octet-stream").split("/", 1)
+        with open(y, "rb") as f: ms.add_attachment(f.read(), maintype=tm[0], subtype=tm[1], filename=os.path.basename(y))
     kl = os.path.join(BASE, "taslak"); os.makedirs(kl, mode=0o700, exist_ok=True)
     for f in os.listdir(kl):  # eski taslak dosyaları (Mail açılışta okur) bir gün sonra silinir
         fy = os.path.join(kl, f)

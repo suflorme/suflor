@@ -174,7 +174,7 @@ function konusGorunum(s,mini_,ust_){const k=s.konus||{},cvp=!!(s.eylem&&s.eylem.
   const df=k.defter&&!kRec&&!k.soru?`<div class=meta title="${esc(k.defter.ad||'')}">${esc(L('Son toplantı hazır: {a} · {s} — ne konuşulduğunu sorabilirsin',{a:toplantiAdi(k.defter.ad,''),s:k.defter.saat||''}))}</div>`:''  // dosya adı yalnız title'da
   if(!mini_){kcDurum=d;kcDf=df}
   const kl=kRec||!taze?[]:(s.aktif?KC.filter(e=>!e.gecmis&&e.t>=kcTop):KC).slice(-KC_KISA),off=KC.length-kl.length,son=kl[kl.length-1],ky=son&&son.cevap?son.cevap.split(/\n\s*-{3,}\s*\n?/)[0].trim():''
-  const ust=modHtml(k)+(otonomHtml(k)||asistanHtml(k)),sus=k.durum==='konusuyor'?`<button class=gh data-sus>${L('Sus')}</button>`:'',sb=ky&&!kRec&&!sur?soyleBtn(ky):''
+  const ust=modHtml(k)+(otonomHtml(k)||asistanHtml(k)),sus=k.durum==='konusuyor'||s.ses_caliyor?`<button class=gh data-sus>${L('Sus')}</button>`:'',sb=ky&&!kRec&&!sur?soyleBtn(ky):''
   if(ust_)return (ust+(shAcik?'':df+shPil(k))).trim()  // v0.212.0: sohbet paneli açıkken ya da toplantı dışında konuşma panelde; burada yalnız toplantı durumu (ve kapalı panelin tek satırı)
   const h=`${ust}${df}${d?`<div class=meta>${esc(d)}</div>`:''}${kl.length?`<div class=kcv>${kl.map((e,i)=>kcOge(e,off+i,i===kl.length-1,mini_)).join('')}</div>`:''}${sus||sb||(kl.some(e=>e.cevap)&&!mini_)?`<div class=kdb>${sus}${sb}${kl.some(e=>e.cevap)&&!mini_?(s.aktif?`<button class=gh data-kos title="${esc(L('Konuşma geçmişini aç'))}">${L('Geçmiş')}</button>`:`<button class=gh data-kgec title="${esc(L('Konuşma geçmişini aç'))}">${L('Tümü')}</button>`):''}</div>`:''}`
   return h.trim()}

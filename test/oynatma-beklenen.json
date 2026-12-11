@@ -220,12 +220,12 @@
  },
  "http": {
   "/": {
-   "uzunluk": 810805,
-   "sha": "5d2a7eeef5a0f386"
+   "uzunluk": 820483,
+   "sha": "c3e0af481e962485"
   },
   "/mini": {
-   "uzunluk": 810805,
-   "sha": "5d2a7eeef5a0f386"
+   "uzunluk": 820483,
+   "sha": "c3e0af481e962485"
   },
   "/status": {
    "_ping_son": "float",
@@ -364,6 +364,8 @@
      "proaktif_gunluk_en_cok": "int",
      "proaktif_oneri": "bool",
      "profil": "str",
+     "rapor_dokum": "bool",
+     "rapor_projeleri": [],
      "saatler": "NoneType",
      "saatler_sira": "str",
      "ses_hizi": "str",
@@ -465,6 +467,7 @@
      "proaktif_gunluk_en_cok": "int",
      "proaktif_oneri": "bool",
      "profil": "str",
+     "rapor_dokum": "bool",
      "saatler_sira": "str",
      "ses_hizi": "str",
      "ses_izi_hafiza": "bool",
@@ -781,6 +784,9 @@
      "tur": "str"
     }
    ],
+   "rapor_ac": "NoneType",
+   "rapor_son": "NoneType",
+   "ses_caliyor": "bool",
    "ses_model": {
     "durum": "str",
     "hata": "NoneType",

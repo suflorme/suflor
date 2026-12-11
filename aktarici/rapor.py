@@ -13,7 +13,12 @@ ONCE_PAY = 3600       # toplantı adındaki saatten en çok 1 sa önceki satır 
 SATIR_EN_UZUN = 45    # konuşma payında bir satırın en uzun süresi (sn): uzun sessizlik konuşmaya yazılmasın
 SAAT_TOL = 120        # işin saati dökümde ±2 dk içinde bir satıra denk gelmeli
 BOLUM_TOL = 30        # bölüm başından en çok 30 sn önceki an o bölüme sayılır (saat yuvarlaması)
-ALANLAR = {"baslik", "katilimcilar", "ozet", "bolumler", "isler", "sorular", "ekranlar", "proje", "duzeltmeler", "dokum_notu"}
+ALANLAR = {"baslik", "katilimcilar", "ozet", "bolumler", "isler", "kararlar", "acik_kalanlar", "sorular", "ekranlar", "proje", "takip", "duzeltmeler", "dokum_notu", "eposta_yeterdi"}
+# Toplantı sonu tek tur (plan Aşama 4, 12 Aralık): iş türü "hizli" (tek adım, bağlam gerektirmez; kartta tek düğme) ya da "proje" (raporla projeye gider).
+# Hızlı eylem yalnız kullanıcının kendi işinde (ben: true) ve geçerli "eylem" ile: eposta (taslak açılır), toplanti (takvim öneri penceresi), belge (ekli taslak).
+# Hiçbiri kendiliğinden gönderilmez; kullanıcı düğmeye basınca aktarıcı taslağı açar, sonucu işin "gonderim" alanına yazar.
+EYLEM_TIP = ("eposta", "toplanti", "belge")
+ADRES_RX = re.compile(r"^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$")
 
 def _m(v, n):  # tek satır, kırpılmış metin; metin değilse ""
     return " ".join(v.split())[:n] if isinstance(v, str) else ""
@@ -44,6 +49,33 @@ def _liste(taslak, ad, hatalar, en_cok):
     if len(v) > en_cok: hatalar.append(f"{ad}: {len(v)} öğe, ilk {en_cok} alındı")
     return v[:en_cok]
 
+def _kime(v):  # alıcılar: ad ya da adres listesi (virgüllü metin de olur) → (liste, hata)
+    if v in (None, ""): return [], None
+    if isinstance(v, str): v = re.split(r"[,;]", v)
+    if not isinstance(v, list): return [], "kime liste değil"
+    out = []
+    for x in v[:10]:
+        x = _m(x, 120).strip("<> ")
+        if x and x.lower() not in [o.lower() for o in out]: out.append(x)
+    return out, ("en çok 10 alıcı" if len(v) > 10 else None)
+def eylem_dogrula(e):  # hızlı eylem → (temiz, hata); tip: eposta {kime, konu, metin} · toplanti {kime, konu, metin?} · belge {kime, konu?, metin?, belge}
+    if not isinstance(e, dict): return None, "eylem yok"
+    tip = e.get("tip")
+    if tip not in EYLEM_TIP: return None, f"eylem.tip {'/'.join(EYLEM_TIP)} olmalı"
+    kime, kh = _kime(e.get("kime"))
+    if kh: return None, "eylem." + kh
+    konu, metin = _m(e.get("konu"), 160), _uzun(e.get("metin"), 4000)
+    if tip == "eposta" and not (konu and metin): return None, "eposta eyleminde konu ve metin gerekir"
+    if tip == "toplanti" and not konu: return None, "toplantı eyleminde konu gerekir"
+    out = {"tip": tip, "kime": kime, "konu": konu or None, "metin": metin or None}
+    if tip == "belge":
+        b = e.get("belge")
+        if isinstance(b, dict): b = b.get("ekran") if b.get("ekran") is not None else b.get("ad")  # {"ekran": n} ya da {"ad": "…"} de olur
+        if isinstance(b, int) and not isinstance(b, bool) and b >= 1: out["belge"] = {"ekran": b}
+        elif isinstance(b, str) and _m(b, 200) and "/" not in b and "\\" not in b and not b.startswith("."): out["belge"] = {"ad": _m(b, 200)}
+        else: return None, "belge eyleminde belge (ekran numarası ya da toplantıya eklenen dosyanın adı) gerekir"
+    return out, None
+
 def taslak_dogrula(taslak):  # → (temiz, hatalar); temiz yalnız bilinen alanlar, bozuk öğe atılır (hatalarda yazar)
     hatalar = []
     if not isinstance(taslak, dict): return {}, ["taslak sözlük değil"]
@@ -52,6 +84,9 @@ def taslak_dogrula(taslak):  # → (temiz, hatalar); temiz yalnız bilinen alanl
     if taslak.get("baslik") is not None:
         t["baslik"] = _m(taslak["baslik"], 160)
         if not t["baslik"]: hatalar.append("baslik: boş ya da metin değil"); t.pop("baslik")
+    ey = taslak.get("eposta_yeterdi")  # "bu toplantı e-postayla çözülebilirdi" işareti (AYRINTI §9); yalnız bilgi, soru sorulmaz
+    if isinstance(ey, dict): t["eposta_yeterdi"] = {"deger": ey.get("deger") is True, "gerekce": _m(ey.get("gerekce"), 300)}
+    elif ey is not None: hatalar.append("eposta_yeterdi: sözlük değil")
     oz = taslak.get("ozet")
     if isinstance(oz, dict):
         ma = oz.get("maddeler") if isinstance(oz.get("maddeler"), list) else []
@@ -83,10 +118,37 @@ def taslak_dogrula(taslak):  # → (temiz, hatalar); temiz yalnız bilinen alanl
         tr = _m(x.get("tarih"), 10) or None
         if tr and not TARIH_RX.match(tr): hatalar.append(f"isler[{i}]: tarih geçersiz ({tr})"); tr = None
         g = x.get("gonderim") if isinstance(x.get("gonderim"), dict) else None
+        ben = x.get("ben") is True; tur = "hizli" if x.get("tur") == "hizli" else "proje"; ey = None
+        if x.get("tur") not in (None, "", "hizli", "proje"): hatalar.append(f"isler[{i}]: tur hizli ya da proje olmalı")
+        if tur == "hizli":
+            ey, eh = eylem_dogrula(x.get("eylem"))
+            if eh: hatalar.append(f"isler[{i}]: {eh}; proje işi sayıldı"); tur = "proje"
+            elif not ben: hatalar.append(f"isler[{i}]: hızlı eylem yalnız kullanıcının kendi işinde; proje işi sayıldı"); tur = "proje"; ey = None
         isl.append({"kim": _m(x.get("kim"), 80), "metin": me, "tarih": tr, "tarih_metin": _m(x.get("tarih_metin"), 80) or None,
-                    "saat": _saat_temiz(x.get("saat"), f"isler[{i}]", hatalar), "ben": x.get("ben") is True,
+                    "saat": _saat_temiz(x.get("saat"), f"isler[{i}]", hatalar), "ben": ben, "tur": tur, **({"eylem": ey} if tur == "hizli" else {}),
                     **({"gonderim": {"hedef": _m(g.get("hedef"), 40) or None, "durum": _m(g.get("durum"), 40) or None, "id": _m(g.get("id"), 200) or None}} if g else {})})
     t["isler"] = isl
+    ka = []
+    for i, x in enumerate(_liste(taslak, "kararlar", hatalar, 60)):
+        if isinstance(x, str): x = {"metin": x}
+        me = _m(x.get("metin"), 600) if isinstance(x, dict) else ""
+        if not me: hatalar.append(f"kararlar[{i}]: metin yok"); continue
+        ka.append({"metin": me, "kim": _m(x.get("kim"), 80) or None, "saat": _saat_temiz(x.get("saat"), f"kararlar[{i}]", hatalar)})
+    t["kararlar"] = ka
+    ac = []
+    for i, x in enumerate(_liste(taslak, "acik_kalanlar", hatalar, 60)):
+        if isinstance(x, str): x = {"metin": x}
+        me = _m(x.get("metin"), 600) if isinstance(x, dict) else ""
+        if not me: hatalar.append(f"acik_kalanlar[{i}]: metin yok"); continue
+        ac.append({"metin": me, "kim": _m(x.get("kim"), 80) or None})
+    t["acik_kalanlar"] = ac
+    tk = taslak.get("takip")
+    if isinstance(tk, dict):
+        kime, kh = _kime(tk.get("kime"))
+        if kh: hatalar.append("takip: " + kh)
+        if _m(tk.get("konu"), 160) and _uzun(tk.get("metin"), 4000): t["takip"] = {"kime": kime, "konu": _m(tk.get("konu"), 160), "metin": _uzun(tk.get("metin"), 4000)}
+        else: hatalar.append("takip: konu ya da metin yok")
+    elif tk is not None: hatalar.append("takip: sözlük değil")
     so = []
     for i, x in enumerate(_liste(taslak, "sorular", hatalar, 60)):
         if not isinstance(x, dict): hatalar.append(f"sorular[{i}]: sözlük değil"); continue
@@ -234,12 +296,14 @@ def rapor_kur(taslak, dokum_satirlari, ekranlar=None, tam_json=None, katilimcila
         g = x.get("gonderim") or {"hedef": None, "durum": "yok", "id": None}  # kendiliğinden gönderim yok: tarih ve takip ilgili projede; hızlı eylem kullanıcı basınca işlenir
         isl.append(dict(x, saat=s, sn=sn, saat_dogru=dogru, bolum=_bolum_bul(bl, sn), gonderim=g))
     so = [dict(x, sn=cz.sn(x["saat"]) if x["saat"] else None, bolum=_bolum_bul(bl, cz.sn(x["saat"]) if x["saat"] else None)) for x in t.get("sorular") or []]
+    ka = [dict(x, sn=cz.sn(x["saat"]) if x["saat"] else None, bolum=_bolum_bul(bl, cz.sn(x["saat"]) if x["saat"] else None)) for x in t.get("kararlar") or []]
     simdi = simdi if isinstance(simdi, datetime.datetime) else None
     r = {"surum": SURUM, "tur": "rapor", "id": str(meta.get("id") or ""), "baslik": t.get("baslik") or _m(meta.get("baslik"), 160) or str(meta.get("id") or ""),
          "bas": cz.bas.isoformat(timespec="seconds") if cz.tarih_bilinir else None, "bit": cz.bit.isoformat(timespec="seconds") if cz.tarih_bilinir else None,
          "sure_sn": cz.sure(), "platform": meta.get("platform") or None,
          "katilimcilar": _katilimcilar(katilimcilar or t.get("katilimcilar"), st),
-         "ozet": t.get("ozet") or {"cumle": "", "maddeler": []}, "bolumler": bl, "isler": isl, "sorular": so, "ekranlar": ek,
+         "ozet": t.get("ozet") or {"cumle": "", "maddeler": []}, "bolumler": bl, "isler": isl, "kararlar": ka, "acik_kalanlar": t.get("acik_kalanlar") or [],
+         "sorular": so, "ekranlar": ek, "takip": t.get("takip"),
          "konusma_payi": _konusma_payi(st, cz), "ses": _ses(tam_json, cz), "proje": t.get("proje"),
          "duzeltmeler": t.get("duzeltmeler") or [], "dokum_notu": t.get("dokum_notu"), "satir": sum(1 for x in st if not x["sistem"]),
          **({"kuruldu": simdi.isoformat(timespec="seconds")} if simdi else {})}
@@ -277,6 +341,8 @@ def rapor_md(r):  # rapor.json → Markdown (rapor.md); ekran görüntüleri ekr
             tr = x.get("tarih_metin") or x.get("tarih")
             y.append(f"- [ ] {(x.get('kim') + ': ') if x.get('kim') else ''}{x.get('metin')}" + (f" — {tr}" if tr else ""))
         y.append("")
+    if r.get("kararlar"): y += ["## Kararlar", ""] + [f"- {x.get('metin')}" + (f" ({x['kim']})" if x.get("kim") else "") for x in r["kararlar"]] + [""]
+    if r.get("acik_kalanlar"): y += ["## Açık kalanlar", ""] + [f"- {x.get('metin')}" + (f" ({x['kim']})" if x.get("kim") else "") for x in r["acik_kalanlar"]] + [""]
     ekb = {e["n"]: e for e in r.get("ekranlar") or []}
     for i, b in enumerate(r.get("bolumler") or []):
         y += [f"## {_kisa_saat(b.get('bas'))}–{_kisa_saat(b.get('bit'))} {b.get('baslik')}", ""]
@@ -298,3 +364,119 @@ def rapor_md(r):  # rapor.json → Markdown (rapor.md); ekran görüntüleri ekr
         y += [f"- {d}" if isinstance(d, str) else f"- {d.get('once', '')} → {d.get('sonra', '')}" + (f" ({d['neden']})" if d.get("neden") else "") for d in r.get("duzeltmeler") or []]
         if r.get("duzeltmeler"): y.append("")
     return "\n".join(y).rstrip() + "\n"
+
+# --- Proje tahmini (plan Aşama 4) ---------------------------------------------------------------------------------------------------------------------------
+# projeler: ayar rapor_projeleri [{ad, klasor, anahtar: [sözcük], kisiler: [ad ya da adres]}]; gecmis: önceki raporların seçimi [{baslik, proje}] (elle seçilen
+# ya da projeye gönderilen); takvim: takvimdeki toplantı adı. Puan: başlıkta/takvim adında anahtar ya da proje adı 3, özette anahtar 1, katılımcı 2 (en çok 4),
+# aynı dizinin (başlığın sayı/tarih atılmış hâli) önceki seçimi 4. Emin değilse None: en yüksek puan 3'ten az ya da ikinciyle arası 2'den az.
+def _kucuk(s): return str(s or "").replace("İ", "i").replace("I", "ı").lower()
+def _seri(s): return " ".join(re.sub(r"[\d:./-]+", " ", re.sub(r"\([^)]*\)", " ", _kucuk(s))).split())
+def _gecer(ifade, metin):  # ifade metinde sözcük başında geçiyor mu (Türkçe ek serbest: "bütçe" ~ "bütçesi")
+    ifade = " ".join(_kucuk(ifade).split())
+    return len(ifade) >= 2 and re.search(r"(?<!\w)" + re.escape(ifade), metin) is not None
+def proje_tahmin(r, projeler, gecmis=None, takvim=None):
+    ps = [p for p in projeler or [] if isinstance(p, dict) and _m(p.get("ad"), 120)]
+    if not ps or not isinstance(r, dict): return None
+    bas = _kucuk(" ".join([str(r.get("baslik") or ""), str(takvim or "")])); oz = r.get("ozet") or {}
+    ozet = _kucuk(" ".join([str(oz.get("cumle") or "")] + [str(x) for x in oz.get("maddeler") or []]))
+    kat = []
+    for k in r.get("katilimcilar") or []:
+        if isinstance(k, dict): kat += [_kucuk(k.get(a)) for a in ("ad", "tam", "eposta") if k.get(a)]
+    seri = _seri(r.get("baslik")); puan = []
+    for p in ps:
+        n, ned = 0, []
+        if _gecer(p["ad"], bas): n += 3; ned.append("başlıkta proje adı")
+        for a in [str(x) for x in p.get("anahtar") or [] if isinstance(x, str)][:30]:
+            if _gecer(a, bas): n += 3; ned.append(f"başlıkta «{_m(a, 40)}»")
+            elif _gecer(a, ozet): n += 1; ned.append(f"özette «{_m(a, 40)}»")
+        kp = 0
+        for k in [_kucuk(x).strip() for x in p.get("kisiler") or [] if isinstance(x, str)][:30]:
+            if k and any(k == x or ("@" not in k and _gecer(k, x)) for x in kat): kp += 2
+        if kp: n += min(4, kp); ned.append("katılımcı")
+        if seri and any(isinstance(g, dict) and g.get("proje") == p["ad"] and _seri(g.get("baslik")) == seri for g in gecmis or []): n += 4; ned.append("aynı dizinin önceki toplantısı")
+        puan.append((n, p, ned))
+    puan.sort(key=lambda x: -x[0]); n, p, ned = puan[0]; ikinci = puan[1][0] if len(puan) > 1 else 0
+    if n < 3 or n - ikinci < 2: return None
+    return {"ad": _m(p["ad"], 120), "klasor": _m(p.get("klasor"), 400) or None, "neden": "; ".join(dict.fromkeys(ned))[:300] or None, "guven": round(min(1.0, n / 8.0), 2), "elle": False}
+
+# --- Takip e-postası (taslak yoksa aktarıcı kurar; gönderimi kullanıcı yapar) --------------------------------------------------------------------------------
+def takip_taslak(r, ben=None, en=False):
+    if (r or {}).get("takip"): return dict(r["takip"])
+    r = r or {}; bk = _kucuk(ben).split()[:1]
+    kime = [k["eposta"] for k in r.get("katilimcilar") or [] if isinstance(k, dict) and k.get("eposta") and not (bk and _kucuk(k.get("ad")).split()[:1] == bk)]
+    oz = r.get("ozet") or {}; y = ["Hi," if en else "Merhaba,", "", "Thanks for today's meeting. In short:" if en else "Bugünkü toplantı için teşekkürler. Kısaca:"]
+    if oz.get("cumle"): y.append(oz["cumle"])
+    y += [f"- {m}" for m in (oz.get("maddeler") or [])[:4]]
+    isl = [x for x in r.get("isler") or [] if isinstance(x, dict)]
+    if isl:
+        y += ["", "Next steps:" if en else "Sonraki adımlar:"]
+        y += [f"- {(x.get('kim') + ' — ') if x.get('kim') else ''}{x.get('metin')}" + (f" — {x.get('tarih_metin') or x.get('tarih')}" if x.get("tarih_metin") or x.get("tarih") else "") for x in isl[:10]]
+    if r.get("acik_kalanlar"): y += ["", "Open points:" if en else "Açık kalanlar:"] + [f"- {x.get('metin')}" for x in r["acik_kalanlar"][:6]]
+    return {"kime": kime[:10], "konu": _m(("Follow-up: " if en else "Takip: ") + str(r.get("baslik") or ""), 160), "metin": "\n".join(y)}
+
+# --- Projeye giden döküm ve tek sayfa HTML -------------------------------------------------------------------------------------------------------------------
+def dokum_md(baslik, satirlar):  # _ar_oku satırları → Markdown tablo (gizli bölüm dökümde zaten yok)
+    y = [f"# {baslik or 'Toplantı'} — döküm", "", "_İç belge: kişi adı içerir._", "", "| Saat | Konuşmacı | Metin |", "|---|---|---|"]
+    for x in _satirlar(satirlar):
+        y.append("| {} | {} | {} |".format(x["saat"], (x["kim"] or "").replace("|", "¦"), " ".join(x["metin"].split()).replace("|", "¦")))
+    return "\n".join(y) + "\n"
+_HTML_CSS = (":root{color-scheme:light dark;--z:#FBFBFC;--y:#FFFFFF;--c:#E1E3E7;--m:#0F1216;--m2:#414852;--m3:#666D77;--v:#BC2A15}"
+             "@media(prefers-color-scheme:dark){:root{--z:#0D0F12;--y:#16191E;--c:#22262C;--m:#ECEEF1;--m2:#AEB4BD;--m3:#838A95;--v:#FF7459}}"
+             "body{margin:0;background:var(--z);color:var(--m);font:15px/1.55 system-ui,-apple-system,'Helvetica Neue',sans-serif}"
+             "main{max-width:760px;margin:0 auto;padding:48px 24px 64px}h1,h2{font-family:ui-serif,'New York',Georgia,serif;font-weight:600;letter-spacing:-.01em}"
+             "h1{font-size:30px;line-height:1.2;margin:0 0 8px}h2{font-size:20px;margin:36px 0 10px;padding-top:16px;border-top:1px solid var(--c)}"
+             ".kunye{color:var(--m3);font-size:13px}.ozet{font-family:ui-serif,'New York',Georgia,serif;font-size:19px;line-height:1.45;margin:24px 0 8px}"
+             "ul,ol{padding-left:20px}li{margin:4px 0}.kim{font-weight:600}.saat{font:12px ui-monospace,'SF Mono',Menlo,monospace;color:var(--m3)}"
+             ".tarih{color:var(--v);font-size:13px;margin-left:6px}.bolum p{color:var(--m2);white-space:pre-wrap}figure{margin:14px 0}"
+             "img{max-width:100%;border:1px solid var(--c);border-radius:6px}figcaption{color:var(--m3);font-size:13px;margin-top:4px}"
+             ".pay span{display:inline-block;margin-right:14px}@media print{body{background:#fff;color:#000}}")
+def rapor_html(r, resimler=None):  # tek dosya, kendi içinde: CSS gömülü, ekranlar data: adresiyle (resimler {n: "data:image/…;base64,…"}); betik ve dış bağlantı yok
+    import html as H
+    r = r or {}; e = lambda v: H.escape(str(v or ""), quote=True); resimler = resimler or {}
+    def sekil(n):
+        x = next((k for k in r.get("ekranlar") or [] if k.get("n") == n), None)
+        if not x or n not in resimler: return ""
+        return f'<figure><img src="{resimler[n]}" alt="{e("Ekran " + str(n))}"><figcaption>{e("Ekran " + str(n) + (": " + x["aciklama"] if x.get("aciklama") else ""))}</figcaption></figure>'
+    bas = _iso(r.get("bas")); kun = [bas.strftime("%Y-%m-%d %H:%M")] if bas else []
+    if r.get("sure_sn"): kun.append(_sure_metin(r["sure_sn"]))
+    if r.get("platform"): kun.append(str(r["platform"]))
+    if (r.get("proje") or {}).get("ad"): kun.append("Proje: " + str(r["proje"]["ad"]))
+    y = [f"<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{e(r.get('baslik') or 'Toplantı')}</title>",
+         f"<style>{_HTML_CSS}</style><main><h1>{e(r.get('baslik') or r.get('id') or 'Toplantı')}</h1><div class=kunye>{e(' · '.join(kun))}</div>"]
+    if r.get("katilimcilar"): y.append(f"<div class=kunye>{e(', '.join(k.get('tam') or k.get('ad') or '' for k in r['katilimcilar']))}</div>")
+    oz = r.get("ozet") or {}
+    if oz.get("cumle"): y.append(f"<p class=ozet>{e(oz['cumle'])}</p>")
+    if oz.get("maddeler"): y.append("<ul>" + "".join(f"<li>{e(m)}</li>" for m in oz["maddeler"]) + "</ul>")
+    if r.get("isler"):
+        y.append("<h2>İşler</h2><ol>" + "".join(f"<li>{('<span class=kim>' + e(x.get('kim')) + '</span> — ') if x.get('kim') else ''}{e(x.get('metin'))}"
+                                              + (f"<span class=tarih>{e(x.get('tarih_metin') or x.get('tarih'))}</span>" if x.get("tarih_metin") or x.get("tarih") else "") + "</li>" for x in r["isler"]) + "</ol>")
+    for ad, al in (("Kararlar", "kararlar"), ("Açık kalanlar", "acik_kalanlar")):
+        if r.get(al): y.append(f"<h2>{ad}</h2><ul>" + "".join(f"<li>{e(x.get('metin'))}{(' <span class=kunye>(' + e(x['kim']) + ')</span>') if x.get('kim') else ''}</li>" for x in r[al]) + "</ul>")
+    for b in r.get("bolumler") or []:
+        y.append(f"<section class=bolum><h2><span class=saat>{e(_kisa_saat(b.get('bas')))}–{e(_kisa_saat(b.get('bit')))}</span> {e(b.get('baslik'))}</h2>"
+                 + (f"<p>{e(b['metin'])}</p>" if b.get("metin") else "") + "".join(sekil(n) for n in b.get("ekranlar") or []) + "</section>")
+    kalan = [x["n"] for x in r.get("ekranlar") or [] if x.get("bolum") is None and x.get("n") in resimler]
+    if kalan: y.append("<h2>Ekranlar</h2>" + "".join(sekil(n) for n in kalan))
+    if r.get("sorular"): y.append("<h2>Sorular</h2><ul>" + "".join(f"<li>{('<span class=saat>' + e(_kisa_saat(x.get('saat'))) + '</span> ') if x.get('saat') else ''}{e(x.get('metin'))}</li>" for x in r["sorular"]) + "</ul>")
+    if r.get("konusma_payi"): y.append("<h2>Konuşma payı</h2><p class=pay>" + "".join(f"<span>{e(x['kim'])} %{e(format(x['oran'], 'g'))}</span>" for x in r["konusma_payi"]) + "</p>")
+    y.append("</main></html>")
+    return "".join(y)
+
+# --- Taslaktan eski çıktılar (geriye uyum, Aşama 6'ya kadar): özet .md ve yapı dosyası (karar grafı, defter, Son toplantılar sayıları) ---------------------
+def yapi_turet(taslak, tarih=None):  # rapor taslağı → yapı dosyası sözlüğü (yapi.py YAPI_ORNEK biçimi); soru sorulmaz, teyit istenmez
+    t, _ = taslak_dogrula(taslak); og = []
+    og += [{"tur": "karar", "metin": x["metin"], "kim": x.get("kim") or "", "saat": x.get("saat"), "netlik": "acik"} for x in t.get("kararlar") or []]
+    og += [{"tur": "is", "metin": x["metin"], "sahip": x.get("kim") or "", "tarih": x.get("tarih") or "", "saat": x.get("saat")} for x in t.get("isler") or []]
+    og += [{"tur": "soru", "metin": x["metin"], "kim": x.get("kim") or ""} for x in t.get("acik_kalanlar") or []]
+    dz = [{"saat": "", "yanlis": d.get("once", ""), "dogru": d.get("sonra", "")} for d in t.get("duzeltmeler") or [] if isinstance(d, dict) and d.get("once") and d.get("sonra")]
+    return {"baslik": t.get("baslik") or "", "tarih": tarih or "", "gorsel": "karar_is" if any(o["tur"] in ("karar", "is") for o in og) else "harita",
+            "maddeler": [{"baslik": t.get("baslik") or "Toplantı", "durum": "konuşuldu", "ogeler": og}], "oneri": "",
+            "eposta_yeterdi": t.get("eposta_yeterdi") or {"deger": False, "gerekce": ""}, "duzeltmeler": dz, **({"dokum_notu": t["dokum_notu"]} if t.get("dokum_notu") else {})}
+def ozet_md_turet(taslak, dokum_adi=""):  # rapor taslağı → eski özet .md (pano "Özeti aç", Son toplantılar sayıları "## Toplantı çıktısı"tan)
+    t, _ = taslak_dogrula(taslak); ka, isl, ac = t.get("kararlar") or [], t.get("isler") or [], t.get("acik_kalanlar") or []
+    y = [f"# {t.get('baslik') or 'Toplantı'}", "", f"_İç belge, kişi adı içerir. Döküm: {dokum_adi}_" if dokum_adi else "_İç belge, kişi adı içerir._", "", "## Toplantı çıktısı", "",
+         f"- **Kararlar ({len(ka)}):** " + ("; ".join(x["metin"] for x in ka) or "yok"),
+         f"- **Sahipli işler ({len(isl)}):** " + ("; ".join(f"{x.get('kim') or 'sahipsiz'} — {x['metin']} — {x.get('tarih_metin') or x.get('tarih') or 'tarihsiz'}" for x in isl) or "yok"),
+         f"- **Açık kalanlar ({len(ac)}):** " + ("; ".join(x["metin"] for x in ac) or "yok"), ""]
+    r, _ = rapor_kur(taslak, [], meta={"baslik": t.get("baslik")})
+    return "\n".join(y) + "\n" + "\n".join(rapor_md(r).split("\n")[1:])

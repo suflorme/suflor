@@ -430,7 +430,7 @@ def tp_rapor(i):  # GET /toplantilar/rapor?id= — rapor.json varsa o, yoksa esk
     i = _tp_id(i)
     if not i: return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
     r = _tp_rapor_oku(i); sd = _tp_ses_durum(i)
-    if r: return dict(r, ok=True, ses=dict(r.get("ses") or {}, var=bool(sd)), ses_durum=sd)
+    if r: return dict(r, ok=True, ses=dict(r.get("ses") or {}, var=bool(sd)), ses_durum=sd, kart=tp_kart(r))  # kart: projeye gönderim ve hızlı eylem durumu (sayfa)
     d = _ar_oku(i + ".md")
     if not d: return {"ok": False, "err": _t("döküm yok", "no transcript")}
     oz = _ar_ozetler().get(i + ".md") or {}; om = None
@@ -453,18 +453,307 @@ def toplanti_rapor_yaz(p):  # POST /toplanti-rapor {id, taslak[, katilimcilar]} 
     fp = os.path.join(_tp_klasor(i), "rapor.json")
     with _TP_LOCK:  # aynı toplantı için iki eşzamanlı yazım: ikincisi birincinin sonucunu görür (yeni: false)
         eski = _tp_rapor_oku(i); yeni = eski is None
+        r["proje"] = _tp_proje_sec(r, eski, i)  # kullanıcının seçtiği proje Claude'un önerisiyle ya da tahminle ezilmez
         if eski:
-            if (eski.get("proje") or {}).get("elle"): r["proje"] = eski["proje"]  # kullanıcının seçtiği proje Claude'un tahminiyle ezilmez
             gon = {x.get("metin"): x.get("gonderim") for x in eski.get("isler") or [] if isinstance(x, dict) and isinstance(x.get("gonderim"), dict)}
             for x in r["isler"]:
                 g = gon.get(x["metin"])
                 if g and g.get("durum") not in (None, "yok", "bekliyor"): x["gonderim"] = g  # gönderilmiş iş yeniden gönderilmez
             r["ilk_kuruldu"] = eski.get("ilk_kuruldu") or eski.get("kuruldu")
+            for k in ("disa", "takip_durum", "kart_kapali", "bildirildi"):  # dışa aktarım, takip taslağı, kart ve bildirim durumu korunur
+                if eski.get(k) is not None: r[k] = eski[k]
         else: r["ilk_kuruldu"] = r.get("kuruldu")
+        bildir = not r.get("bildirildi")
+        if bildir: r["bildirildi"] = datetime.datetime.now().isoformat(timespec="seconds")
         try:
             os.makedirs(_tp_klasor(i), exist_ok=True)
             dosya_yaz_esz(fp, r, ensure_ascii=False, indent=1)
         except OSError as e:
             print(f"RAPOR: yazılamadı ({e.__class__.__name__})"); return {"ok": False, "err": _t("diske yazılamadı", "could not write")}
-    print(f"RAPOR: {'yazıldı' if yeni else 'güncellendi'} · {len(r['bolumler'])} bölüm, {len(r['isler'])} iş" + (f", {len(hatalar)} uyarı" if hatalar else ""))
-    return {"ok": True, "id": i, "yeni": yeni, "uyarilar": hatalar[:30]}
+        if (tp_son_id() or "") <= i: _TP["son"] = i
+    print(f"RAPOR: {'yazıldı' if yeni else 'güncellendi'} · {len(r['bolumler'])} bölüm, {len(r['isler'])} iş" + (f", {len(hatalar)} uyarı" if hatalar else "")
+          + ("" if bildir else " · bildirim ve ses yok (bu toplantı için zaten bildirildi)"))
+    if bildir:
+        try: _tp_bildir(r)
+        except Exception as e: print(f"RAPOR: bildirim gönderilemedi ({e.__class__.__name__})")
+        if "kart_bildir" in globals(): kart_bildir()
+    pr = r.get("proje") or {}
+    return {"ok": True, "id": i, "yeni": yeni, "bildirildi": bildir, "proje": pr.get("ad"), "proje_tahmin": bool(pr.get("ad")) and not pr.get("elle"),
+            "projeler": len(tp_projeler()), "uyarilar": hatalar[:30]}
+
+# --- Toplantı sonu tek tur (plan Aşama 4, 12 Aralık): "Rapor hazır" kartı, proje tahmini, projeye dışa aktarım, hızlı eylemler -------------------------------
+# Bildirim ve (ayar ozet_sesli açıksa) sesli okuma toplantı KİMLİĞİNE bağlı: rapor.json'da "bildirildi" yazılıysa aynı toplantının ikinci gönderimi kaydı günceller,
+# yeniden bildirmez, yeniden okumaz (iki kez okunan özetin kök çözümü; aktarıcı yeniden başlasa da geçerli).
+# Proje: ayar rapor_projeleri [{ad, klasor, anahtar, kisiler}]; tahmin aktarici/rapor.py proje_tahmin (başlık, katılımcı, takvim adı, aynı dizinin önceki seçimi).
+# Claude'un taslağındaki proje yalnız ayardaki bir projenin adıysa alınır (klasör hep ayardan). Kullanıcının seçimi (elle) yeniden gönderimde ezilmez.
+# Dışa aktarım (POST /toplantilar/gonder): <klasör>/toplantilar/<id>/ altına rapor.md, rapor.html (tek dosya), dokum.md (ayar rapor_dokum, varsayılan açık), ekranlar/.
+# SES GİTMEZ. Gizli toplantı (dökümde gizli bölüm) ve gizli kip açıkken dışa aktarım ve hızlı eylem yok. Yalnız kendi alt klasörüne yazar: hedef bağlantı (symlink)
+# olamaz; var olan klasörde .suflor-rapor.json işareti (aynı toplantı) yoksa ve klasör boş değilse üzerine yazmaz; önceki gönderimin listesinde olup artık
+# gönderilmeyen dosyayı (dokum.md) siler, başka dosyaya dokunmaz. Yeniden gönderim zararsız (aynı dosyalar yenilenir).
+TP_SON_SAAT = 24        # "Rapor hazır" kartı bu kadar saat görünür (kapatılmazsa)
+TP_HTML_RESIM_MB = 8    # tek sayfa HTML'e gömülen ekranın en büyük boyu
+TP_ISARET = ".suflor-rapor.json"
+
+def tp_projeler():  # ayardaki projeler (yalnız adı ve klasörü olanlar)
+    out = []
+    for p in AYAR.get("rapor_projeleri") or []:
+        if isinstance(p, dict) and str(p.get("ad") or "").strip() and str(p.get("klasor") or "").strip(): out.append(p)
+    return out
+def _tp_proje_bul(ad):
+    return next((p for p in tp_projeler() if str(p.get("ad")).strip() == str(ad or "").strip()), None)
+def _tp_gizli(i):  # dökümde gizli bölüm ya da gizli kip açık → dışarıya (proje klasörü, taslak) hiçbir şey gitmez
+    if "gizli_acik" in globals() and gizli_acik(): return True
+    y = _yapi_mod() if "_yapi_mod" in globals() else None
+    if y and hasattr(y, "gizli_mi"):
+        try: return bool(y.gizli_mi(BASE, i))
+        except Exception: return True
+    try:
+        with open(os.path.join(BASE, i + ".md"), encoding="utf-8", errors="replace") as fh: return any("GİZLİ" in ln for ln in fh)
+    except OSError: return False
+def _tp_gecmis(haric=None, en_cok=200):  # önceki raporlarda kullanıcının seçtiği ya da gönderdiği proje → [{baslik, proje}]
+    try: ls = sorted((d for d in os.listdir(TOPLANTILAR_DIR) if d != haric and _tp_id(d)), reverse=True)[:en_cok]
+    except OSError: return []
+    out = []
+    for d in ls:
+        r = _tp_rapor_oku(d) or {}; pr = r.get("proje") or {}
+        if pr.get("ad") and (pr.get("elle") or (r.get("disa") or {}).get("durum") == "gonderildi"): out.append({"baslik": r.get("baslik"), "proje": pr["ad"]})
+    return out
+def _tp_takvim_adi(i):  # bu toplantının takvimdeki adı (Başlat'ta seçilen olay ya da aynı saatte başlayan olay); yoksa None
+    try:
+        b = _tp_bas(i); g = b[:10]; s = b[11:16]
+        for x in list(globals().get("TAKVIM_TAM", {}).values()):
+            if str(x.get("baslangic") or "")[:10] == g and str(x.get("baslangic") or "")[11:16] == s: return str(x.get("baslik") or "")[:160] or None
+    except Exception: pass
+    return None
+def _tp_proje_sec(r, eski, i):  # rapor.json'a yazılacak proje: elle seçim korunur → Claude'un önerisi (ayarda varsa) → tahmin → None
+    if eski and (eski.get("proje") or {}).get("elle"): return eski["proje"]
+    t = r.get("proje") or {}; p = _tp_proje_bul(t.get("ad")) if t else None
+    if p: return {"ad": str(p["ad"]).strip(), "klasor": str(p["klasor"]), "neden": t.get("neden") or _t("toplantıyı yazan asistanın önerisi", "suggested by the assistant"), "guven": t.get("guven"), "elle": False}
+    try: return _tp_mod()["proje_tahmin"](r, tp_projeler(), _tp_gecmis(i), _tp_takvim_adi(i))
+    except Exception as e: print(f"RAPOR: proje tahmini yapılamadı ({e.__class__.__name__})"); return None
+def _tp_bildir(r):  # yalnız ilk gönderimde (çağıran denetler)
+    if "bildirim" not in globals(): return
+    pr = (r.get("proje") or {}).get("ad")
+    if "_BILDIRIM_YEREL" in globals(): _BILDIRIM_YEREL.asistan = True
+    try: bildirim("Suflor.me", _t("Toplantı raporu hazır", "Meeting report ready"), (r.get("baslik") or r.get("id") or "") + (f" · {pr}" if pr else ""))
+    finally:
+        if "_BILDIRIM_YEREL" in globals(): _BILDIRIM_YEREL.asistan = False
+    if AYAR.get("ozet_sesli") is True and "seslendir" in globals() and ("_ses_serbest" not in globals() or _ses_serbest()):  # v0.256.1: varsayılan kapalı
+        cu = " ".join(str((r.get("ozet") or {}).get("cumle") or "").split())[:400]
+        if seslendir(_t("Rapor hazır. ", "The report is ready. ") + cu, kuyruk=True, ozet=True): print("SES: rapor özeti okunuyor")
+    else: print("SES: rapor hazır — sesli okuma kapalı (ayar ozet_sesli)")
+def _tp_kaydet(i, r):  # kilit içinde çağrılır
+    os.makedirs(_tp_klasor(i), exist_ok=True); dosya_yaz_esz(os.path.join(_tp_klasor(i), "rapor.json"), r, ensure_ascii=False, indent=1)
+def tp_son_id():  # en yeni rapor (kart için); ilk çağrıda klasörden, sonra yazımlarda güncellenir
+    if "son" not in _TP:
+        try: _TP["son"] = next((d for d in sorted(os.listdir(TOPLANTILAR_DIR), reverse=True) if _tp_id(d) and os.path.isfile(os.path.join(TOPLANTILAR_DIR, d, "rapor.json"))), None)
+        except OSError: _TP["son"] = None
+    return _TP["son"]
+def _tp_kart_hizli(r):
+    out = []
+    for k, x in enumerate(r.get("isler") or []):
+        if not isinstance(x, dict) or x.get("tur") != "hizli" or not isinstance(x.get("eylem"), dict): continue
+        e = x["eylem"]; g = x.get("gonderim") or {}
+        out.append({"i": k, "metin": x.get("metin"), "tip": e.get("tip"), "kime": ", ".join(e.get("kime") or [])[:160], "durum": g.get("durum") if g.get("durum") not in (None, "yok") else None})
+    return out
+def tp_kart(r, gizli=None):  # rapor → kartın verisi (pano, mini pano, Toplantılar sayfası); klasör yolu yalnız kısaltılmış görünür
+    pr = r.get("proje") or {}; ds = r.get("disa") or {}; tk = r.get("takip_durum") or {}
+    return {"id": r.get("id"), "baslik": r.get("baslik"), "cumle": (r.get("ozet") or {}).get("cumle") or "", "kuruldu": r.get("ilk_kuruldu") or r.get("kuruldu"),
+            "proje": {"ad": pr.get("ad"), "neden": pr.get("neden"), "guven": pr.get("guven"), "elle": bool(pr.get("elle"))} if pr.get("ad") else None,
+            "projeler": [str(p["ad"]).strip() for p in tp_projeler()][:30], "disa": {"durum": ds.get("durum"), "proje": ds.get("proje"), "t": ds.get("t"), "yol": ds.get("yol_kisa")} if ds else None,
+            "hizli": _tp_kart_hizli(r), "takip": {"durum": tk.get("durum")}, "gizli": bool(_tp_gizli(r.get("id")) if gizli is None else gizli), "is": len(r.get("isler") or [])}
+def tp_son_view():  # /status rapor_son — son TP_SON_SAAT saatteki rapor; kapatılmışsa ya da yoksa None
+    i = tp_son_id()
+    if not i: return None
+    r = _tp_rapor_oku(i)
+    if not r or r.get("kart_kapali"): return None
+    t = _tp_mod()["_iso"](r.get("ilk_kuruldu") or r.get("kuruldu"))
+    if not t or (datetime.datetime.now() - t).total_seconds() > TP_SON_SAAT * 3600: return None
+    return tp_kart(r)
+
+def _tp_disa_kok(klasor):  # ayardaki proje klasörü → gerçek yol | hata metni
+    y = os.path.expanduser(str(klasor or "").strip())
+    if not y or not os.path.isabs(y): return None, _t("proje klasörü tam yol olmalı", "the project folder must be a full path")
+    k = os.path.realpath(y)
+    if not os.path.isdir(k): return None, _t("proje klasörü yok", "the project folder doesn't exist")
+    if k in ("/", os.path.realpath(os.path.expanduser("~"))) or k == os.path.realpath(BASE) or k.startswith(os.path.realpath(BASE) + os.sep): return None, _t("bu klasöre yazılmaz", "can't write to that folder")
+    return k, None
+def _tp_yaz_dosya(hedef, veri):  # aynı klasörde geçici dosya + os.replace (hedef bir bağlantıysa bağlantının kendisi değişir, izlenmez)
+    tm = os.path.join(os.path.dirname(hedef), f".{os.path.basename(hedef)}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        with open(tm, "wb") as f: f.write(veri if isinstance(veri, bytes) else str(veri).encode("utf-8"))
+        os.replace(tm, hedef)
+    except BaseException:
+        try: os.remove(tm)
+        except OSError: pass
+        raise
+def _tp_resimler(i, r):  # tek sayfa HTML için ekranlar → data: adresi (küçüğü varsa o; yoksa aslı; çok büyük olan atlanır)
+    import base64
+    out = {}
+    for e in r.get("ekranlar") or []:
+        fp = os.path.join(BASE, str(e.get("dosya") or ""))
+        if not str(e.get("dosya") or "").startswith(f"kanit/{i}/") or not os.path.isfile(fp): continue
+        b = tp_kucuk(fp) if "tp_kucuk" in globals() else None; tur = "jpeg" if b else "png"
+        if not b:
+            if os.path.getsize(fp) > TP_HTML_RESIM_MB * 1024 * 1024: continue
+            b = open(fp, "rb").read()
+        out[e["n"]] = f"data:image/{tur};base64," + base64.b64encode(b).decode("ascii")
+    return out
+def tp_gonder(p):  # POST /toplantilar/gonder {id, proje?} (pano kökeni + anahtar) → {ok, proje, yol, dosyalar}
+    i = _tp_id(p.get("id"))
+    if not i: return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
+    if _tp_gizli(i): return {"ok": False, "err": _t("gizli toplantı projeye gönderilmez", "a private meeting isn't sent to a project"), "gizli": True}
+    with _TP_LOCK: r = _tp_rapor_oku(i)
+    if not r: return {"ok": False, "err": _t("bu toplantının raporu yok", "this meeting has no report")}
+    ad = str(p.get("proje") or (r.get("proje") or {}).get("ad") or "").strip()
+    pr = _tp_proje_bul(ad)
+    if not pr: return {"ok": False, "err": _t("proje seçilmedi ya da ayarlarda yok", "no project chosen, or it isn't in Settings"), "proje_yok": True}
+    kok, h = _tp_disa_kok(pr["klasor"])
+    if h: return {"ok": False, "err": h}
+    d = _ar_oku(i + ".md") or {"satirlar": [], "baslik": None}
+    try:
+        tk = os.path.join(kok, "toplantilar")
+        if os.path.islink(tk) or (os.path.lexists(tk) and not os.path.isdir(tk)): return {"ok": False, "err": _t("proje klasöründeki toplantilar/ bir bağlantı ya da dosya", "toplantilar/ in the project folder is a link or a file")}
+        os.makedirs(tk, exist_ok=True); hedef = os.path.join(tk, i)
+        if os.path.lexists(hedef):
+            if os.path.islink(hedef) or not os.path.isdir(hedef): return {"ok": False, "err": _t("hedef bir bağlantı ya da dosya; üzerine yazılmadı", "the target is a link or a file; not overwritten")}
+            try: isr = json.load(open(os.path.join(hedef, TP_ISARET), encoding="utf-8"))
+            except (OSError, ValueError): isr = None
+            if not (isinstance(isr, dict) and isr.get("id") == i) and os.listdir(hedef): return {"ok": False, "err": _t("hedef klasörde başka dosyalar var; üzerine yazılmadı", "the target folder has other files; not overwritten")}
+        else: os.mkdir(hedef, 0o755); isr = None
+        if os.path.realpath(hedef) != os.path.join(os.path.realpath(tk), i): return {"ok": False, "err": _t("hedef yol uymuyor", "target path mismatch")}
+        rr = dict(r, proje={"ad": str(pr["ad"]).strip(), "klasor": str(pr["klasor"]), "neden": (r.get("proje") or {}).get("neden"), "guven": (r.get("proje") or {}).get("guven"),
+                           "elle": bool(p.get("proje")) or bool((r.get("proje") or {}).get("elle"))})
+        M = _tp_mod(); yaz = {"rapor.md": M["rapor_md"](rr), "rapor.html": M["rapor_html"](rr, _tp_resimler(i, rr))}
+        if AYAR.get("rapor_dokum", True) is not False: yaz["dokum.md"] = M["dokum_md"](rr.get("baslik"), d["satirlar"])
+        ek = [e for e in rr.get("ekranlar") or [] if str(e.get("dosya") or "").startswith(f"kanit/{i}/") and os.path.isfile(os.path.join(BASE, e["dosya"]))]
+        if ek:
+            ed = os.path.join(hedef, "ekranlar")
+            if os.path.islink(ed) or (os.path.lexists(ed) and not os.path.isdir(ed)): return {"ok": False, "err": _t("ekranlar/ bir bağlantı", "ekranlar/ is a link")}
+            os.makedirs(ed, exist_ok=True)
+            for e in ek: _tp_yaz_dosya(os.path.join(ed, os.path.basename(e["dosya"])), open(os.path.join(BASE, e["dosya"]), "rb").read())
+        for ad_, v in yaz.items(): _tp_yaz_dosya(os.path.join(hedef, ad_), v)
+        liste = sorted(yaz) + [f"ekranlar/{os.path.basename(e['dosya'])}" for e in ek]
+        for eski in (isr or {}).get("dosyalar") or []:  # önceki gönderimde olup artık gitmeyen kendi dosyası (ör. döküm kapatıldı)
+            if isinstance(eski, str) and eski not in liste and re.fullmatch(r"(rapor\.md|rapor\.html|dokum\.md|ekranlar/[\w.-]+\.png)", eski):
+                try: os.remove(os.path.join(hedef, eski))
+                except OSError: pass
+        _tp_yaz_dosya(os.path.join(hedef, TP_ISARET), json.dumps({"id": i, "surum": 1, "t": datetime.datetime.now().isoformat(timespec="seconds"), "dosyalar": liste}, ensure_ascii=False))
+    except OSError as e:
+        print(f"RAPOR: projeye yazılamadı ({e.__class__.__name__})"); return {"ok": False, "err": _t("proje klasörüne yazılamadı", "couldn't write to the project folder")}
+    ev = os.path.realpath(os.path.expanduser("~")); kisa = ("~" + hedef[len(ev):]) if hedef.startswith(ev + os.sep) else hedef
+    with _TP_LOCK:
+        r = _tp_rapor_oku(i) or rr
+        r["proje"] = rr["proje"]; r["disa"] = {"durum": "gonderildi", "proje": rr["proje"]["ad"], "t": datetime.datetime.now().isoformat(timespec="seconds"), "yol_kisa": kisa, "dosya": len(liste)}
+        try: _tp_kaydet(i, r)
+        except OSError: pass
+    print(f"RAPOR: projeye gönderildi · {len(liste)} dosya")  # günlüğe proje adı ve yol yazılmaz
+    return {"ok": True, "id": i, "proje": rr["proje"]["ad"], "yol": kisa, "dosyalar": liste}
+
+def _tp_adresler(kime, r):  # ad ya da adres → (adresler, adresi bulunamayan adlar); katılımcı listesi, sonra kimlik modülü (yerel)
+    adr, yok = [], []
+    kat = {str(k.get(a) or "").strip().lower(): k.get("eposta") for k in r.get("katilimcilar") or [] if isinstance(k, dict) for a in ("ad", "tam") if k.get("eposta")}
+    for x in kime or []:
+        x = str(x).strip()
+        if "@" in x and _tp_mod()["ADRES_RX"].match(x): a = x
+        else:
+            a = kat.get(x.lower()) or next((v for k, v in kat.items() if k.split()[:1] == x.lower().split()[:1]), None)
+            if not a and "kimlik_coz" in globals():
+                try: a = (kimlik_coz(x, kisiler=False, yaz=False) or {}).get("eposta")
+                except Exception: a = None
+        if a and a.lower() not in [y.lower() for y in adr]: adr.append(a)
+        elif not a: yok.append(x)
+    return adr, yok
+def _tp_belge_yol(i, b):  # hızlı eylemin belgesi: bu toplantının ekranı (n) ya da toplantıya eklenen dosya (bağlam kaynağı, adıyla) → yol | None
+    if not isinstance(b, dict): return None
+    if b.get("ekran"):
+        e = next((e for e in _tp_ekranlar(i) if e["n"] == b["ekran"]), None)
+        return os.path.join(BASE, e["dosya"]) if e else None
+    ad = str(b.get("ad") or "")
+    ks = []
+    try: ks += list((json.load(open(os.path.join(BASE, "baglam.json"), encoding="utf-8")) or {}).get("kaynaklar") or [])
+    except (OSError, ValueError): pass
+    try:
+        with open(os.path.join(BASE, "baglam-arsiv.jsonl"), encoding="utf-8") as fh:
+            for ln in fh:
+                try: ks.append(json.loads(ln))
+                except ValueError: pass
+    except OSError: pass
+    for k in reversed(ks):
+        if isinstance(k, dict) and k.get("tur") == "dosya" and os.path.basename(str(k.get("file") or "")) == i + ".md" and (k.get("ad") == ad or os.path.basename(str(k.get("deger") or "")) == ad):
+            y = os.path.expanduser(str(k.get("deger") or ""))
+            if os.path.isfile(y): return y
+    return None
+def _tp_ac_url(u):  # takvim öneri sayfası (tarayıcıda; kendiliğinden davet gitmez)
+    if os.environ.get("SUFLOR_TEST_BASLAT"):
+        if "TASLAK_ACICI" in globals(): TASLAK_ACICI.append({"tur": "takvim", "url": u})
+        print("TAKVİM (deneme): öneri sayfası"); return True, _t("takvim sayfası açıldı (deneme)", "calendar page opened (test)")
+    try: subprocess.Popen(["/usr/bin/open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e: return False, e.__class__.__name__
+    return True, _t("takvim sayfası açıldı; Kaydet'e sen basarsın", "calendar page opened; you press Save")
+def _tp_eylem(i, r, k):  # hızlı eylem → (ok, mesaj, gonderim)
+    x = (r.get("isler") or [None] * (k + 1))[k] if 0 <= k < len(r.get("isler") or []) else None
+    if not isinstance(x, dict) or x.get("tur") != "hizli" or not isinstance(x.get("eylem"), dict): return False, _t("bu iş hızlı eylem değil", "this item isn't a quick action"), None
+    e = x["eylem"]; adr, yok = _tp_adresler(e.get("kime"), r); tip = e.get("tip")
+    if tip in ("eposta", "belge"):
+        ekler = []
+        if tip == "belge":
+            y = _tp_belge_yol(i, e.get("belge"))
+            if not y: return False, _t("belge bulunamadı (toplantıya eklenen dosya ya da ekran olmalı)", "document not found"), None
+            ekler = [y]
+        h, hata = _taslak_dogrula({"konu": e.get("konu") or x.get("metin")[:160], "govde": e.get("metin") or x.get("metin"), "kime": ", ".join(adr)})
+        if hata: return False, hata, None
+        if ekler: h["ekler"] = ekler
+        ok, m = taslak_ac(h); hedef = "eposta"
+    elif tip == "toplanti":
+        en = str(AYAR.get("dil") or "") == "en"; pl = (r.get("platform") if r.get("platform") in _at_platformlar() else None) or _at_platformlar()[0]
+        yarin = (datetime.datetime.now().astimezone() + datetime.timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+        while yarin.weekday() >= 5: yarin += datetime.timedelta(days=1)
+        tt = toplanti_hazirla({"metin": e.get("konu") or x.get("metin"), "baslik": r.get("baslik"), "tarih": str(r.get("bas") or "")[:10]}, pl, [{"eposta": a} for a in adr], simdi=yarin, en=en,
+                              zoom_baglanti=_at_zoom(), acil=False)
+        if tt.get("kopyala"):
+            try: subprocess.run(["/usr/bin/pbcopy"], input=tt["kopyala"].encode("utf-8"), timeout=5, check=False)
+            except (OSError, subprocess.SubprocessError): pass
+        ok, m = _tp_ac_url(tt["url"]); hedef = "takvim"
+    else: return False, _t("bilinmeyen eylem", "unknown action"), None
+    g = {"hedef": hedef, "durum": "acildi" if ok else "hata", "id": None, "t": datetime.datetime.now().isoformat(timespec="seconds"), **({"adressiz": len(yok)} if yok else {})}
+    return ok, m + (_t(f" · {len(yok)} kişinin adresi bulunamadı, taslağa sen ekle", f" · {len(yok)} address(es) not found, add them yourself") if yok else ""), g
+def tp_islem(p):  # POST /toplantilar/islem {id, islem: proje|eylem|takip|kapat|ac, …} (pano kökeni + anahtar)
+    i = _tp_id(p.get("id")); isl = p.get("islem")
+    if not i: return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
+    if isl == "ac":  # mini panodan "Raporu aç": pano penceresi o toplantıyı açar (/status rapor_ac)
+        STATE["rapor_ac"] = {"id": i, "t": time.time()}
+        if time.time() - STATE.get("_menu_yokluyor", 0) <= 60: STATE["pano_ac"] = {"id": "p" + str(int(time.time() * 1000)), "t": time.time()}; kart_bildir(); return {"ok": True, "pencere": True}
+        return {"ok": True, "pencere": False}
+    with _TP_LOCK: r = _tp_rapor_oku(i)
+    if not r: return {"ok": False, "err": _t("bu toplantının raporu yok", "this meeting has no report")}
+    if isl == "kapat":
+        with _TP_LOCK: r = dict(_tp_rapor_oku(i) or r, kart_kapali=True); _tp_kaydet(i, r)
+        return {"ok": True}
+    if isl == "proje":
+        ad = str(p.get("proje") or "").strip(); pr = _tp_proje_bul(ad) if ad else None
+        if ad and not pr: return {"ok": False, "err": _t("proje ayarlarda yok", "project isn't in Settings")}
+        with _TP_LOCK:
+            r = dict(_tp_rapor_oku(i) or r); r["proje"] = {"ad": ad, "klasor": str(pr["klasor"]), "neden": _t("senin seçimin", "your choice"), "guven": None, "elle": True} if pr else None
+            _tp_kaydet(i, r)
+        return {"ok": True, "kart": tp_kart(r)}
+    if _tp_gizli(i): return {"ok": False, "err": _t("gizli toplantıda taslak açılmaz", "no drafts for a private meeting"), "gizli": True}
+    if isl == "takip":
+        en = str(AYAR.get("dil") or "") == "en"; tk = _tp_mod()["takip_taslak"](r, AYAR.get("ad"), en); adr, yok = _tp_adresler(tk.get("kime"), r)
+        h, hata = _taslak_dogrula({"konu": tk.get("konu") or "", "govde": tk.get("metin") or "", "kime": ", ".join(adr)})
+        if hata: return {"ok": False, "err": hata}
+        ok, m = taslak_ac(h)
+        with _TP_LOCK: r = dict(_tp_rapor_oku(i) or r, takip_durum={"durum": "acildi" if ok else "hata", "t": datetime.datetime.now().isoformat(timespec="seconds")}); _tp_kaydet(i, r)
+        print(f"RAPOR: takip e-postası taslağı {'açıldı' if ok else 'açılamadı'}")
+        return {"ok": ok, "mesaj": m + (_t(f" · {len(yok)} kişinin adresi bulunamadı", f" · {len(yok)} address(es) not found") if yok else ""), **({} if ok else {"err": m})}
+    if isl == "eylem":
+        try: k = int(p.get("i"))
+        except (TypeError, ValueError): return {"ok": False, "err": _t("iş numarası yok", "no item number")}
+        ok, m, g = _tp_eylem(i, r, k)
+        if g:
+            with _TP_LOCK:
+                r = _tp_rapor_oku(i) or r
+                if 0 <= k < len(r.get("isler") or []): r["isler"][k]["gonderim"] = g; _tp_kaydet(i, r)
+        print(f"RAPOR: hızlı eylem {'açıldı' if ok else 'açılamadı'}")
+        return {"ok": ok, "mesaj": m, "gonderim": g, **({} if ok else {"err": m})}
+    return {"ok": False, "err": _t("bilinmeyen işlem", "unknown action")}
