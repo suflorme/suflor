@@ -83,9 +83,9 @@ def olcek_disi(t):
     for m in re.finditer(r"(?<![\w-])font:\s*([^;}\"'`]*)", t):
         z = re.search(r"(?:^|\s)([0-9.]+px|var\(--yz-[0-9]+\))(?:/|\s|$)", m.group(1).strip() + " ")
         if z: x.append(z.group(1))
-    return [v for v in x if v not in ("inherit",) and not re.fullmatch(r"var\(--yz-(12|13|15|18|24|40)\)", v)]
+    return [v for v in x if v not in ("inherit",) and not re.fullmatch(r"var\(--yz-(11|12|13|14|15|16|18|24|40)\)", v)]
 sx = {p: olcek_disi(t) for p, t in PANO.items()}
-kontrol(f"pano.html ve bugun.css yazı boyu yalnız ölçekte (12·13·15·18·24·40) ({[v for l in sx.values() for v in l][:3] or '—'})", not any(sx.values()))
+kontrol(f"pano.html ve bugun.css yazı boyu yalnız ölçekte (12·13·15·18·24·40; ara 11·14·16) ({[v for l in sx.values() for v in l][:3] or '—'})", not any(sx.values()))
 kr = [m for t in PANO.values() for m in re.findall(r"border-radius:\s*(?:[1-9][0-9.]*px)", t)] + [m for t in PANO.values() for m in re.findall(r"var\(--r-(?!6\)|8\)|14\)|tam\))[a-z0-9-]*\)", t)]
 kontrol(f"pano.html ve bugun.css köşe yalnız belirteçte (6·8·14·tam) ({kr[:3] or '—'})", not kr)
 sp = [m for t in PANO.values() for m in re.findall(r"(?:padding|margin|gap)(?:-[a-z]+)?:\s*[^;}\"'`]*", t) if re.search(r"(?<![-\w(,.])(?:[1-9][0-9]?)px", re.sub(r"(?:calc|max|min|clamp)\([^;}]*\)", "", m)) and not re.search(r"-[0-9]+px", m)]

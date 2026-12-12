@@ -1,8 +1,8 @@
 /* 11 Aralık: gömülü marka yazı tipleri kalktı; aileler renk.css'te (--serif/--sans/--mono → --f-baslik/--f-govde/--f-mono). */
 /* Pano tasarım sistemi (adım 1, 6 Kasım): tek yazı ölçeği, boşluk ve köşe belirteçleri. Pano, Bugün ve pencereler yalnız bunları kullanır (pano.html, pano/bugun.css);
    test/renk.py ölçek dışı sabit px yazı boyunu, belirteç dışı köşeyi ve boşluk belirteçlerinin varlığını denetler. Aşağıdaki --b-yz-* / --b-k-* eski adlar yalnız kurulum sihirbazı
-   (sihirbaz.css) ve toplantı grafı belgesi (yapi.py) için durur; pano onları kullanmaz. Yazı: 12 · 13 · 15 · 18 · 24 · 40. Boşluk: 4 · 8 · 12 · 16 · 24 · 32 · 48. Köşe: 6 · 8 · 14 · tam. */
-:root{--yz-12:12px;--yz-13:13px;--yz-15:15px;--yz-18:18px;--yz-24:24px;--yz-40:40px;
+   (sihirbaz.css) ve toplantı grafı belgesi (yapi.py) için durur; pano onları kullanmaz. Yazı: 12 · 13 · 15 · 18 · 24 · 40; ara boylar (12 Aralık, yeni pano tasarımı) 11 (mono saat/künye) · 14 (döküm) · 16 (yaprak cevabı). Oluk: sol künye sütunu 112. Boşluk: 4 · 8 · 12 · 16 · 24 · 32 · 48. Köşe: 6 · 8 · 14 · tam. */
+:root{--yz-12:12px;--yz-13:13px;--yz-15:15px;--yz-18:18px;--yz-24:24px;--yz-40:40px;--yz-11:11px;--yz-14:14px;--yz-16:16px;--oluk:112px;
 --bo-4:4px;--bo-8:8px;--bo-12:12px;--bo-16:16px;--bo-24:24px;--bo-32:32px;--bo-48:48px;
 --r-6:6px;--r-8:8px;--r-14:14px;--r-tam:999px;--d-yuk:36px;--d-yuk-k:32px}
 /* Bugün sayfası ölçüleri (v0.189.0): yazı boyları, köşeler, gölge, hareket. Sayfa kuralları pano/bugun.css yalnız bunları kullanır. */

@@ -24,7 +24,12 @@ function cardsHtml(v,mini,tum){
   const qs=(v.questions||[]).map(q=>`<div class=kq>${q.tur==="ozet"?L("Ne diyeyim? — replik hazırlanıyor…"):L(q.tur==="girdi"?"İletildi: ":"Soruldu: ")+esc(q.text)}</div>`).join("")
   const kcs=karsiOnayKartlari(v),kcl=kartSirala(shKartlar(v,mini)),ilk=kcl.findIndex(c=>kartOncelik(c)>=3)  // tek öncelik (K1): DUR, karşı tarafın sorusu, senden iş bekleyen, Cevap, Not
   const katli=(c,i)=>!mini&&!tum&&i!==ilk&&kartOncelik(c)>=3&&!KAC.has(c.id)
-  const kart=(c,i)=>kcs.has(c.id)?karsiKartHtml(c,v):`<div class="k k-${esc(c.kind)}${c.replik?" k-replik":""}${katli(c,i)?" kkat":""}${(firstCards||seenCards.has(c.id+(c.geri||"")))?"":" yeni"}" data-id="${esc(c.id)}"${c.onay?` data-onay=1`:` title="${katli(c,i)?L('Dokun: aç'):L('Dokun: kapat')}"`}><div class=km><b>${c.geri?`<span title="${L('Sonraya bırakmıştın; şimdi geri geldi')}">↩ </span>`:""}${ic(KI[c.onay?'onay':c.replik?'replik':c.kind]||'liste')}${c.onay?L("Onay bekliyor"):c.replik?L("Ne diyeyim"):KL[c.kind]||KL.not}${c.gizli?" · "+L("gizli"):""}</b>${c.q?`<div class=kw>↳ ${esc(c.q)}</div>`:""}${c.replik?`<span class=rp>${esc(c.text)}</span>`:bag(esc(c.text))}${c.durum?`<div class=kd>${esc(c.durum)}</div>`:""}${ayGor(c.why)&&!mini?`<div class=kw>${bag(esc(ayGor(c.why)))}</div>`:""}</div><div class=ka>${soyleBtn(c.text,true)}${ackBtns(c)}</div></div>`
+  // 12 Aralık (taslak d): panoda kart kutusuz — künye oluğunda tür + saat, metin (en öndeki tek odak: serif 24), altta kaynak satırı ve sağında eylem simgeleri; menü paneli eski kısa düzende
+  const zt=c=>{const d=new Date(c.geri||c.at||'');return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+  const kart=(c,i)=>{if(kcs.has(c.id))return karsiKartHtml(c,v);const bas=`<b>${c.geri?`<span title="${L('Sonraya bırakmıştın; şimdi geri geldi')}">↩ </span>`:""}${ic(KI[c.onay?'onay':c.replik?'replik':c.kind]||'liste')}${c.onay?L("Onay bekliyor"):c.replik?L("Ne diyeyim"):KL[c.kind]||KL.not}${c.gizli?" · "+L("gizli"):""}</b>`
+    const gv=`${c.q?`<div class=kw>↳ ${esc(c.q)}</div>`:""}${c.replik?`<span class=rp>${esc(c.text)}</span>`:bag(esc(c.text))}`,alt=`${c.durum?`<div class=kd>${esc(c.durum)}</div>`:""}${ayGor(c.why)&&!mini?`<div class=kw>${bag(esc(ayGor(c.why)))}</div>`:""}`,ka=`<div class=ka>${soyleBtn(c.text,true)}${ackBtns(c)}</div>`
+    return `<div class="k k-${esc(c.kind)}${c.replik?" k-replik":""}${katli(c,i)?" kkat":""}${!mini&&i===0&&!katli(c,i)?" odak":""}${(firstCards||seenCards.has(c.id+(c.geri||"")))?"":" yeni"}" data-id="${esc(c.id)}"${c.onay?` data-onay=1`:` title="${katli(c,i)?L('Dokun: aç'):L('Dokun: kapat')}"`}>`
+      +(mini?`<div class=km>${bas}${gv}${alt}</div>${ka}`:`<div class=kol>${bas}${zt(c)?`<span class="kz mono">${zt(c)}</span>`:''}</div><div class=km><div class=kmt>${gv}</div><div class=kalt><div class=kay>${alt}</div>${ka}</div></div>`)+`</div>`}
   // menü paneli (K2): en önemli tek kart + sayaç; öbürleri sayaca dokununca (DOM'da durur)
   const oc=mini&&kcl.length>1?kart(kcl[0],0)+`<button type=button class=kdaha data-kdaha=1 aria-expanded=${KDAHA}>${esc(KDAHA?L("Daha az göster"):L("+{n} kart",{n:kcl.length-1}))}</button><div class="kdhs${KDAHA?" acik":""}">${kcl.slice(1).map((c,i)=>kart(c,i+1)).join("")}</div>`:kcl.map(kart).join("")
   const cc=(v.closed||[]).slice(-3).reverse().map(c=>`<div class=kc title="${esc(c.text)}">${ACK_ICON[c.status]||ic("x")}<span>${esc(c.text)}</span></div>`).join("")
@@ -71,7 +76,7 @@ async function sendNote(t){await fetch("/note",{method:"POST",body:JSON.stringif
 async function sendAsk(t){await fetch("/ask",{method:"POST",body:JSON.stringify({text:t})})}
 async function sendGirdi(t,soru){try{return await (await fetch("/girdi",{method:"POST",body:JSON.stringify({text:t,soru,sesli:kutuSesliAcik()||undefined,at:new Date().toISOString()})})).json()}catch(e){return{}}}
 // kanıt — toplantı sekmesindeki eklenti ≤ 3 sn içinde görüntüyü alır; kutudaki yazı kanıtın notu olur
-async function sendKanit(b,ta){const t=ta?ta.value.trim():"";if(ta)ta.value="";if(b){b.disabled=true;b.innerHTML=ic('cam','…')}await fetch("/kanit-iste",{method:"POST",body:JSON.stringify({not:t,kaynak:"pano"})});setTimeout(()=>{if(b){b.disabled=false;b.innerHTML=ic('cam')}refresh()},4000)}
+async function sendKanit(b,ta){const t=ta?ta.value.trim():"";if(ta)ta.value="";if(b){b.disabled=true;b.innerHTML=ic('cam','…')}await fetch("/kanit-iste",{method:"POST",body:JSON.stringify({not:t,kaynak:"pano"})});setTimeout(()=>{if(b){b.disabled=false;b.innerHTML=ic('cam',b.id==='kz'?esc(L('Kanıt')):'')}refresh()},4000)}
 // ⭐ önemli an — aktarıcı dökümde işaretler, özet öne çıkarır (eski Option + Shift + S)
 async function sendOnemli(b){if(b)b.disabled=true;try{const r=await (await fetch("/komut",{method:"POST",body:JSON.stringify({tur:"onemli"})})).json();if(b&&r.ok){b.innerHTML=ic('star','✓');setTimeout(()=>{b.innerHTML=ic('star');b.disabled=false},2000);return}}catch(e){}if(b)b.disabled=false}
 // sessiz (Option + Shift + M ile aynı): 10 dk kart yok, tekrar basınca kapanır; durum düğmede ve "Şimdi" başlığında
@@ -144,7 +149,9 @@ function sureTxt(s){const v=s.sure;if(!v)return["","",""];const k=v.kalan_dk;let
   if(v.kayma>=2)t+=L(" · {n} madde geride",{n:v.kayma})
   return[t,k<=0?"ac":(k<=5||v.kayma>=2?"uy":""),ti]}
 const yuz=v=>DIL==="en"?v+"%":"%"+v  // İngilizcede 52%
-function payHtml(s){const p=s.pay;if(!p)return"";const f=l=>l.map(([k,v])=>k===p.ben?`<span class=ben>${esc(k)} ${yuz(v)}</span>`:`${esc(k)} ${yuz(v)}`).join(" · ")
-  if(p.adsiz>=50)return L("Konuşma payı ölçülemiyor (konuşmacı adı gelmiyor)")
-  return`${L("Konuşma payı")}${p.kelime_son?L(" (son 10 dk)"):``}: ${f(p.kelime_son?p.son:p.top)}${p.kelime_son?` <span class=hint>· ${L("toplam")}: ${f(p.top.slice(0,3))}</span>`:""}`}
+// 12 Aralık (taslak d): künye oluğunda "Konuşma payı · son 10 dk"; tek ince parçalı çubuk (senin payın mürekkep), altında ad ve yüzde; toplam title'da
+function payHtml(s){const p=s.pay;if(!p)return"";const kn=`<div class=pyk>${L("Konuşma payı")}${p.kelime_son?`<small>${L("son 10 dk")}</small>`:''}</div>`
+  if(p.adsiz>=50)return kn+`<div class=pyi>${L("Konuşma payı ölçülemiyor (konuşmacı adı gelmiyor)")}</div>`
+  const l=(p.kelime_son?p.son:p.top)||[],tt=p.kelime_son?L("toplam")+': '+(p.top||[]).slice(0,3).map(([k,v])=>k+' '+yuz(v)).join(' · '):''
+  return kn+`<div class=pyi title="${esc(tt)}"><div class=pyc aria-hidden=true>${l.map(([k,v])=>`<i${k===p.ben?' class=ben':''} style="flex:${Math.max(1,+v||0)}"></i>`).join('')}</div><div class=pya>${l.map(([k,v])=>`<span${k===p.ben?' class=ben':''}>${esc(k)}<span class=mono>${yuz(v)}</span></span>`).join('')}</div></div>`}
 function payUy(s){const p=s.pay;return!!(p&&p.ben_son!=null&&p.ben_son>=60&&p.kelime_son>=150)}

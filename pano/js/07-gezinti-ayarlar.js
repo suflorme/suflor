@@ -2,6 +2,7 @@
 // "Ara ya da komut ver ⌘K" ve Ayarlar. Toplantı sürerken başta Şimdi (canlı toplantı adı ve süre); toplantıda Bugün ve Toplantılar elle açılabilir (kcElle), Şimdi toplantıya döner.
 // Mac'te araç çubuğu ya da Command + Option + S gizler (kenarAcKapa); tarayıcıda dar ekranda başlıktaki menü düğmesi çekmece olarak açar. Toplantı listesi, arama ve dökümler Toplantılar'da;
 // Elle başlat, Prova odası, Dışa aktar komut penceresinde (Command + K) ve sayfa ⋯ menüsünde.
+ICO.ara='<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'  // 12 Aralık: kenar çubuğunda arama satırı (kutu değil, gezinme satırı)
 let kcSec='tks',kcImza='',kcElle=false,kcTopOnce=false  // kcSec: kc (Şimdi) · tks (Bugün) · toplantilar · gecmis (Araştırmalar ve çıktılar) · tv (Takvim); kcElle: toplantıda kullanıcı bir sayfayı elle seçti
 function bnToplantida(){return kcElle&&['tks','gecmis','toplantilar'].includes(kcSec)}
 // Tek göreli tarih yardımcısı (tasarım sistemi, 6 Kasım): "Bugün", "Yarın", "Dün", "3 gün sonra", "3 gün önce", vadeli işte "1 gün gecikti", 7 günden uzaksa "12 Kas" (başka yılda yıl da). Tam tarih title'da (goreliTam, goreliSpan).
@@ -20,7 +21,7 @@ function kenarCiz(s,top){const t=(document.getElementById('t').textContent||L('T
   const h=`<div class=klogo>${REPLIKSVG}<b>Suflor.me</b></div>`
     +(top?`<div class=kb>${L('Şimdi')}</div>`+o('kc','<span class=nok></span>',t,su,' data-canli=1')+'<div class=kay></div>':'')
     +o('bugun',ic('gun'),L('Bugün'))+o('takvim',ic('takvim'),L('Takvim'))+o('toplantilar',ic('dalga'),L('Toplantılar'))
-    +`<div class=kbos></div><button type=button class=kara data-bn=komut aria-keyshortcuts="Meta+K"><span>${L('Ara ya da komut ver')}</span><kbd>⌘K</kbd></button>`+o('ayar',ic('gear'),L('Ayarlar'))
+    +`<div class=kbos></div><button type=button class=kara data-bn=komut aria-keyshortcuts="Meta+K">${ic('ara')}<span class=tx>${L('Ara ya da komut ver')}</span><kbd>⌘K</kbd></button>`+o('ayar',ic('gear'),L('Ayarlar'))
     +`<div class=kalt><i class="dot ${dc?dc[1]:''}"></i><span>${esc(dm)}</span></div>`
   document.documentElement.dataset.gr=sec==='kc'?'kc':sec==='bugun'?'tks':sec==='toplantilar'&&!TOP.acik?'gecmis':sec  // görünüm: CSS seçilmeyen bölümleri gizler
   if(h!==kcImza){kcImza=h;document.getElementById('kenar').innerHTML=h}}

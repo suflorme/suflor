@@ -625,7 +625,8 @@ def tp_kart(r, gizli=None):  # rapor → kartın verisi (pano, mini pano, Toplan
     return {"id": r.get("id"), "baslik": r.get("baslik"), "cumle": (r.get("ozet") or {}).get("cumle") or "", "kuruldu": r.get("ilk_kuruldu") or r.get("kuruldu"),
             "proje": {"ad": pr.get("ad"), "neden": pr.get("neden"), "guven": pr.get("guven"), "elle": bool(pr.get("elle"))} if pr.get("ad") else None,
             "projeler": [str(p["ad"]).strip() for p in tp_projeler()][:30], "disa": {"durum": ds.get("durum"), "proje": ds.get("proje"), "t": ds.get("t"), "yol": ds.get("yol_kisa")} if ds else None,
-            "hizli": _tp_kart_hizli(r), "takip": {"durum": tk.get("durum")}, "gizli": bool(_tp_gizli(r.get("id")) if gizli is None else gizli), "is": len(r.get("isler") or [])}
+            "hizli": _tp_kart_hizli(r), "takip": {"durum": tk.get("durum")}, "gizli": bool(_tp_gizli(r.get("id")) if gizli is None else gizli), "is": len(r.get("isler") or []),
+            "cikti": {"karar": len(r.get("kararlar") or []), "is": len(r.get("isler") or []), "acik": len(r.get("acik_kalanlar") or [])}}  # Kapandı sayım satırı
 def tp_son_view():  # /status rapor_son — son TP_SON_SAAT saatteki rapor; kapatılmışsa ya da yoksa None
     i = tp_son_id()
     if not i: return None

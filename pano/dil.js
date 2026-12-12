@@ -1467,5 +1467,26 @@ globalThis.SUFLOR_EN = {
   // --- Toplantılar sayfası: Toplantı çıktısı bloğu (12 Aralık)
   "Toplantı çıktısı": "Meeting outcome",
   "{n} açık kalan": "{n} still open",
-  "{t} · gecikti": "{t} · overdue"
+  "{t} · gecikti": "{t} · overdue",
+  // --- Pano yeni tasarım (12 Aralık): Bugün oluk düzeni, Hat çizelgesi, Kapandı bölümü, yaprak, canlı toplantı
+  "son 10 dk": "last 10 min",
+  "{ad} bu toplantıyı biliyor; hakkında sorabilirsin": "{ad} knows this meeting; you can ask about it",
+  "{ad} önerdi": "suggested by {ad}",
+  "Toplantı kapandı": "Meeting closed",
+  "Kapandı": "Closed",
+  "Hepsi taslak açar; sen göndermeden hiçbir şey gitmez.": "Each one opens a draft; nothing is sent until you send it.",
+  "Açıldı": "Opened",
+  "Taslağı aç": "Open draft",
+  "Daveti aç": "Open invite",
+  "Belgeyi aç": "Open document",
+  "{n} açık konu": "{n} open topics",
+  "{s} sa": "{s} h",
+  "Bugün takvimde toplantı yok.": "No meetings on your calendar today.",
+  "{n} dk çakışıyor": "{n} min overlap",
+  "art arda": "back to back",
+  "{t} boş": "{t} free",
+  "{t} sonra": "in {t}",
+  "{ad} hazır": "{ad} is ready",
+  "Katla (Esc)": "Fold (Esc)",
+  "Katla": "Fold"
 };

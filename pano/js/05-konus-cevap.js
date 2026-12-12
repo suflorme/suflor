@@ -160,7 +160,7 @@ function kcOge(e,i,son,mini_){const p=e.cevap.split(/\n\s*-{3,}\s*\n?/),ky=p[0].
   return`<div class="kcq${son?' son':''}">${q}${a}</div>`}
 async function kcKopya(b,d){const e=KC[+b.dataset.kop];if(!e)return;const t=e.cevap;let ok=false
   try{await (d.defaultView||window).navigator.clipboard.writeText(t);ok=true}catch(x){try{const ta=d.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';d.body.appendChild(ta);ta.select();ok=d.execCommand('copy');ta.remove()}catch(y){}}
-  b.textContent=ok?'✓ '+L('Kopyalandı'):L('Kopyalanamadı');setTimeout(()=>{b.innerHTML=ic('kopya')},1500)}
+  const h0=b.innerHTML;b.textContent=ok?'✓ '+L('Kopyalandı'):L('Kopyalanamadı');setTimeout(()=>{b.innerHTML=h0},1500)}
 // yeniden çizimde okuma yeri korunur; yeni soru/cevap gelince son sorunun başına kayar
 function kcKonum(kok,sc){const h=kok.__kt;sc=sc||kok;if(!sc||!kok.querySelector('.kcq'))return
   if(kok.__ks!==kcSur){kok.__ks=kcSur;const son=kok.querySelector('.kcq.son');if(son)sc.scrollTop=son.getBoundingClientRect().top-sc.getBoundingClientRect().top+sc.scrollTop}else if(h!=null)sc.scrollTop=h}
@@ -175,11 +175,14 @@ function konusGorunum(s,mini_,ust_){const k=s.konus||{},cvp=!!(s.eylem&&s.eylem.
   if(!mini_){kcDurum=d;kcDf=df}
   const kl=kRec||!taze?[]:(s.aktif?KC.filter(e=>!e.gecmis&&e.t>=kcTop):KC).slice(-KC_KISA),off=KC.length-kl.length,son=kl[kl.length-1],ky=son&&son.cevap?son.cevap.split(/\n\s*-{3,}\s*\n?/)[0].trim():''
   const ust=modHtml(k)+(otonomHtml(k)||asistanHtml(k)),sus=k.durum==='konusuyor'||s.ses_caliyor?`<button class=gh data-sus>${L('Sus')}</button>`:'',sb=ky&&!kRec&&!sur?soyleBtn(ky):''
-  if(ust_)return (ust+(shAcik?'':df+shPil(k))).trim()  // v0.212.0: sohbet paneli açıkken ya da toplantı dışında konuşma panelde; burada yalnız toplantı durumu (ve kapalı panelin tek satırı)
+  if(ust_)return (ust+(shAcik||kcSur===shKapSur?'':shPil(k))).trim()  // v0.212.0: konuşma yaprakta (sohbet paneli); burada yalnız toplantı durumu. 12 Aralık: kapalı yaprağın tek satırı yalnız okunmamış cevap varken; "Son toplantı hazır" satırı kutudaki bağlam çipine (kbgCiz) taşındı
   const h=`${ust}${df}${d?`<div class=meta>${esc(d)}</div>`:''}${kl.length?`<div class=kcv>${kl.map((e,i)=>kcOge(e,off+i,i===kl.length-1,mini_)).join('')}</div>`:''}${sus||sb||(kl.some(e=>e.cevap)&&!mini_)?`<div class=kdb>${sus}${sb}${kl.some(e=>e.cevap)&&!mini_?(s.aktif?`<button class=gh data-kos title="${esc(L('Konuşma geçmişini aç'))}">${L('Geçmiş')}</button>`:`<button class=gh data-kgec title="${esc(L('Konuşma geçmişini aç'))}">${L('Tümü')}</button>`):''}</div>`:''}`
   return h.trim()}
-function renderKonus(s){const sec=document.getElementById('kns'),s0=kcSur,h=konusGorunum(s,false,shAcik||!toplantidaMi(s));sec.hidden=!h;mikCiz(document.getElementById('kb'),s);document.getElementById('ksb').hidden=document.getElementById('kb').hidden=!!s.aktif&&!(s.konus||{}).toplanti
-  document.getElementById('tbr').hidden=!toplantidaMi(s);document.getElementById('nb').classList.toggle('bos',shAcik&&!h&&!toplantidaMi(s));shYeniTur(s,s0);shCiz(s);shFab(s);shSekmeCiz(s);const kd=document.getElementById('knd'),c0=kd.querySelector('.kcv');if(c0)kd.__kt=c0.scrollTop
+// 12 Aralık: asistanın bildiği son toplantı kutunun araç satırında çip (eski "Son toplantı hazır: … — sorabilirsin" satırı); dosya adı yalnız title'da
+function kbgCiz(s){const e=document.getElementById('kbg');if(!e)return;const d=(s.konus||{}).defter,ad=d&&!kRec&&!toplantidaMi(s)?toplantiAdi(d.ad,''):'',h=ad?ic('belge')+`<span>${esc(ad)}</span>`:''
+  e.hidden=!ad;if(e.__h!==h){e.__h=h;e.innerHTML=h;e.title=ad?L('{ad} bu toplantıyı biliyor; hakkında sorabilirsin',{ad:asGor(s.konus)})+(d.saat?' · '+d.saat:''):''}}
+function renderKonus(s){const sec=document.getElementById('kns'),s0=kcSur,h=konusGorunum(s,false,shAcik||!toplantidaMi(s));kbgCiz(s);sec.hidden=!h;mikCiz(document.getElementById('kb'),s);document.getElementById('ksb').hidden=document.getElementById('kb').hidden=!!s.aktif&&!(s.konus||{}).toplanti
+  document.getElementById('tbr').hidden=!toplantidaMi(s);document.getElementById('nb').classList.toggle('bos',shAcik&&!h&&!toplantidaMi(s)&&!document.querySelector('#nb>#shp'));shYeniTur(s,s0);shCiz(s);shFab(s);shSekmeCiz(s);const kd=document.getElementById('knd'),c0=kd.querySelector('.kcv');if(c0)kd.__kt=c0.scrollTop
   if(h&&sec.dataset.h!==h){sec.dataset.h=h;setH(kd,h)}if(h){const c1=kd.querySelector('.kcv');if(c1)kcKonum(kd,c1)}}
 {document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.altKey&&e.shiftKey&&!document.getElementById('kb').hidden){e.preventDefault();if(!e.repeat)konusBasla()}})
   document.addEventListener('keyup',e=>{if(kRec&&(e.code==='Space'||e.key==='Alt'||e.key==='Shift')){e.preventDefault();konusBitir()}})}

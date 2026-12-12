@@ -12,16 +12,20 @@ const bsSat=x=>`<div class="sat bs" data-id="${esc(x.id||'')}"${x.ek||''}>${x.ik
 const bsTarih=t=>t?goreliSpan(String(t).slice(0,10),''):''
 function bsEylem(x){const ay=x.ayrinti&&x.tur!=='izin'?esc(ayGor(x.ayrinti).replace(/\s+/g,' ').slice(0,140)):''
   return bsSat({id:x.id,nokta:'bek',t:esc(x.baslik||'')+(x.kim?' — '+esc(x.kim):''),a:[esc(EYT[x.tur]||x.tur),ay].filter(Boolean).join(' · '),e:`<span class="etiket bekliyor">${L('Onay bekliyor')}</span>`,d:`<button type=button class=b data-bn=panel data-ref="e:${esc(x.id)}">${L('İncele')}</button>`})}
-// Sıradaki toplantı: saat kutusu (saat + süre), başlık, alt satır (platform · kişi · hazırlık), Hazırlığı aç; altında izleme adayları / e-posta işareti ve saat şeridi
-function bsSira(o,s,serit){const hd=hzDurum(o,s),ks=o.kisi_sayisi||(o.katilimcilar||[]).length,sure=Math.max(0,bnDk(o.bitis_saat)-bnDk(o.saat)),kim=o.katilimcilar||[]
-  const alt=[o.platform?(PL[o.platform]||o.platform):'',ks?(kim.length?kim.slice(0,3).map(bnIlk).join(', ')+(ks>3?' '+L('+{n} kişi',{n:ks-3}):''):L('{n} kişi',{n:ks})):'',L(HZW[hd]||HZW.yok)].filter(Boolean).join(' · '),ekS=izSatir(o)+epSatir(o)
-  return`<section class="bolum sira2" aria-label="${L('Sıradaki toplantı')}"><h2 class=kb2>${L(o.suruyor?'Şimdi':'Sıradaki')}</h2><div class=sirak><div class=sirab><div class=saatk><span class=mono>${esc(o.saat)}</span><span>${esc(L('{n} dk',{n:sure}))}</span></div><div class=sm><span class=ad>${esc(o.baslik||L('(başlıksız)'))}</span><span class=alt>${esc(alt)}</span></div><div class=keylem>`
-    +(o.suruyor?`<button type=button class="b ana iri" data-bn=bas data-id="${esc(o.id)}">${ic('video')}${L('Toplantıyı başlat')}</button><button type=button class="b iri" data-bn=panel data-ref="t:${esc(o.id)}">${L('Hazırlığı aç')}</button>`
-      :`<button type=button class="b sade" data-bn=bas data-id="${esc(o.id)}">${L('Başlat')}</button><button type=button class="b ana iri" data-bn=panel data-ref="t:${esc(o.id)}">${L('Hazırlığı aç')}</button>`)
-    +`</div></div>${ekS?`<div class=siraek>${ekS}</div>`:''}</div>${serit}</section>`}
+// 12 Aralık (yeni pano tasarımı): süren toplantı tek odak (künye oluğunda kırmızı "Şimdi", saat, süre; serif başlık; Toplantıyı başlat + Hazırlığı aç), altında günün çizelgesi (Hat).
+// Sıradaki toplantı (süren yoksa) tek satır: saat · ad · platform, kişi, "1 sa 52 dk sonra" · Başlat ve Hazırlığı aç sessiz düğme. ikincil: ekranda başka dolu düğme var (Kapandı bölümü)
+function bsSira(o,s,hat,kala,ikincil){const hd=hzDurum(o,s),ks=o.kisi_sayisi||(o.katilimcilar||[]).length,sure=Math.max(0,bnDk(o.bitis_saat)-bnDk(o.saat)),kim=o.katilimcilar||[]
+  const kisi=ks?(kim.length?kim.slice(0,3).map(bnIlk).join(', ')+(ks>3?' '+L('+{n} kişi',{n:ks-3}):''):L('{n} kişi',{n:ks})):'',pl=o.platform?(PL[o.platform]||o.platform):'',ekS=izSatir(o)+epSatir(o),cz=hat?`<div class=cz>${hat}</div>`:''
+  if(o.suruyor)return`<section class="bolum bol${ikincil?'':' odak'} sira2" aria-label="${L('Şimdi')}"><div class=kunye><div class=simdi-et><i></i>${L('Şimdi')}</div><div class="saat-b mono">${esc(o.saat)}</div><div class="saat-k mono">${esc(L('{n} dk',{n:sure}))}</div></div>`
+    +`<div class=icb><h2>${esc(o.baslik||L('(başlıksız)'))}</h2><p class=meta>${[pl,kisi].filter(Boolean).map(esc).concat(`<b>${esc(L(hd==='eksik'?'Hazırlık eksik':HZW[hd]||HZW.yok))}</b>`).join(' · ')}</p>${ekS?`<div class=siraek>${ekS}</div>`:''}`
+    +`<div class=eylem><button type=button class="b ${ikincil?'':'ana '}iri" data-bn=bas data-id="${esc(o.id)}">${ic('video')}${L('Toplantıyı başlat')}</button><button type=button class="b iri" data-bn=panel data-ref="t:${esc(o.id)}">${L('Hazırlığı aç')}</button></div></div>${cz}</section>`
+  const ne=kala!=null&&kala>0?L('{t} sonra',{t:bnSureY(kala)}):''
+  return`<section class="bolum bol sira2" aria-label="${L('Sıradaki toplantı')}"><div class=kunye>${L('Sıradaki')}</div><div class=icb><div class=sirada><span class="mono saat">${esc(o.saat)}</span><div class=sm><span class=ad>${esc(o.baslik||L('(başlıksız)'))}</span><span class=alt>${esc([pl,kisi,ne,L(HZW[hd]||HZW.yok)].filter(Boolean).join(' · '))}</span></div>`
+    +`<div class=eylem><button type=button class="b sade" data-bn=bas data-id="${esc(o.id)}">${L('Başlat')}</button><button type=button class="b sade git2" data-bn=panel data-ref="t:${esc(o.id)}">${L('Hazırlığı aç')}${ic('ileri')}</button></div></div>${ekS?`<div class=siraek>${ekS}</div>`:''}</div>${cz}</section>`}
 // durum hapı: asistan konuşuyor/dinliyor/düşünüyor, değilse panonun durum satırının kısa hâli (Hazır, uyarı)
 function bnHap(s){const k=s.konus||{},d=durum(s);let c=String(d.c||'nt').split(' ')[0],m=String(d.m||'').split(' — ')[0]
-  if(bnDin||k.durum==='konusuyor'){c='ok';m=L('Konuşuyor')}else if(k.durum==='yaziya'||k.durum==='dinliyor'){c='ok';m=L('Dinliyor')}else if(k.durum==='dusunuyor'){c='ok';m=L('Düşünüyor')}
+  if(c==='nt'&&!d.a)m=L('{ad} hazır',{ad:asGor(k)});if(bnDin||k.durum==='konusuyor'){c='ok';m=L('Konuşuyor')}  // 12 Aralık: "Marvin hazır" (taslak a)
+  else if(k.durum==='yaziya'||k.durum==='dinliyor'){c='ok';m=L('Dinliyor')}else if(k.durum==='dusunuyor'){c='ok';m=L('Düşünüyor')}
   return`<span class="hap ${c==='wa'?'wa':c==='er'?'er':''}" role=status title="${esc(d.a||'')}"><i aria-hidden=true></i>${esc(m)}</span>`}
 // ---- Yaklaşan tarihler (GET /yaklasan-tarihler) ve Araştırmalar (GET /arastirma): uç yoksa, izin yoksa ya da boşsa blok gizli. Eylemler POST'la; taslak hiçbir şey göndermez.
 let ytV=null,arV=null,arDetay={},bnEkT=0,bnEkYuk=false

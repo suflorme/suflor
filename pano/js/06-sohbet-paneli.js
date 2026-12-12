@@ -1,4 +1,5 @@
-// v0.212.0 sohbet paneli (kullanıcı, 9 Kasım — seçenek A): asistanla konuşma sağdan açılan panelde (#shp); yer yetiyorsa yan sütun, yetmiyorsa içeriğin üstüne katman (shYerlesim); her sayfada aynı panel ve
+// 12 Aralık (yeni pano tasarımı, "yaprak"): sağ panel kalktı — #shp alttaki kutunun (#nb) içinde yukarı büyüyen yaprak; açıkken sayfa soluk, Esc/Katla/dışarı tıklama kutuya katlar (shYerlesim → sh-katman).
+// v0.212.0 sohbet paneli (kullanıcı, 9 Kasım — seçenek A): asistanla konuşma (#shp); her sayfada aynı yaprak ve
 // aynı konuşma (KC). Açılış: toplantı dışında soru sorunca (kutu, Konuş, kısayol) kendiliğinden; başlıktaki düğme ya da kapalı panelin tek satırı. Toplantıda varsayılan kapalı (kartlar,
 // döküm, Ne diyeyim? akışı aynen). Yenilenince son 20 tur /konus-gecmis'ten (tam yazılı cevap; gizli kip turları gösterilmez). Kutu (.kt) panel açıkken panelin altına taşınır.
 // Onay bekleyen kayıt kartları (izin "kayit", /card-ack) ve sesli talimat onayları (eylem kuyruğu, /eylem-karar) ilgili cevabın altında. Mini pano ve Mac menü paneli eski kısa görünümde.
@@ -14,7 +15,7 @@ function shAcIc(ac,odak,kaydetme){const n=document.getElementById('n');if(ac===s
   if(ac&&/(^| )(panel|ayarlar|yardim)( |$)/.test(document.documentElement.className))return  // menü paneli, Ayarlar ve Yardım pencerelerinde sohbet paneli yok (kısa görünüm kalır)
   const f=document.activeElement===n,kt=n.closest('.kt'),kal=document.getElementById('kal'),yer=ac?document.getElementById('shk'):document.getElementById('nb')
   shAcik=ac;document.getElementById('shp').hidden=!ac;document.documentElement.classList.toggle('sh-acik',ac);yer.appendChild(kt);yer.appendChild(kal);shKapSur=kcSur;shYerlesim();shFab(last)
-  const b=document.getElementById('shb');b.classList.toggle('on',ac);b.setAttribute('aria-expanded',String(ac))
+  const b=document.getElementById('shb');b.classList.toggle('on',ac);b.setAttribute('aria-expanded',String(ac));shbGor()
   if(!toplantidaMi(last)&&!kaydetme)shKayit('shAcik',ac?'1':null)  // toplantıda açıp kapatmak toplantı dışı tercihini değiştirmez
   shSig='';shSur=-1;if(ac)shGecmisYukle();if(f||odak)n.focus();if(last){renderKonus(last);paintCards(document.getElementById("kc"),last);document.getElementById('sk').hidden=!last.aktif&&!shKartlar(last).length&&!(last.questions||[]).length&&!(last.claude_age_s!=null&&last.claude_age_s<120);document.title=(shKartlar(last).length?`(${shKartlar(last).length}) `:"")+"Suflor.me pano"}}
 async function shGecmisYukle(){if(shYuk)return;shYuk=1;let r=null;try{r=await j('/konus-gecmis')}catch(e){}
@@ -35,18 +36,17 @@ function shYeniTur(s,s0){const top=toplantidaMi(s),gec=top!==shTop;shTop=top
     else if(shSesBek&&kcSur!==shSesSur&&(KC[KC.length-1]||{}).cevap){shSesBek=0;setTimeout(()=>{if(shSekmeAcik&&!shAcik)shSekmeSec('marvin',false)})}}
   const sor=!!(s.eylem&&s.eylem.sesli),yeniSor=sor&&!shSor;shSor=sor  // "Yazayım mı?" sesli onay sorusu da paneli açar (cevap ipucu orada)
   if((kcSur!==s0||yeniSor)&&!shAcik&&!top&&!terminalAcik(s))setTimeout(()=>shAc(true,false))}
+// 12 Aralık: kutudaki panel düğmesi (#shb) toplantıda sekmeyi seçer (her zaman görünür); toplantı dışında yaprak kapalıyken görünür (geçmiş konuşmaya her zaman ulaşılsın), açıkken başlıktaki katla düğmesi aynı işi yapar
+function shbGor(){const b=document.getElementById('shb');if(!b)return;const g=shSekmeAcik||!shAcik;if(b.hidden===g)b.hidden=!g}
 function shGenisle(g,kaydetme){const h=document.documentElement;g=g==null?!h.classList.contains('sh-genis'):g;h.classList.toggle('sh-genis',g);const b=document.getElementById('shw'),t=L(g?'Paneli daralt':'Paneli genişlet')
   b.innerHTML=ic(g?'daral':'genis');b.title=t;b.setAttribute('aria-label',t);if(!kaydetme)shKayit('shGenis',g?'1':null);shYerlesim()}
-// yerleşim: ana içerik panelden sonra en az SH_ANA_EN kalıyorsa yan sütun (içerik o kadar daralır), kalmıyorsa katman (içerik hiç daralmaz); odak kipinde ve dar ekranda katman
-function shYerlesim(){const h=document.documentElement;if(!shAcik||shSekmeAcik){h.classList.remove('sh-yan','sh-katman');return}  // sekmeli sütunda panel akışın içinde
-  const dar=matchMedia('(max-width:720px)').matches,g=h.classList.contains('sh-genis')&&!dar,m=document.querySelector('main'),yan0=h.classList.contains('sh-yan')
-  const taban=m?m.getBoundingClientRect().width+(yan0?shW:0):0,yan=!g&&!dar&&taban-shW>=SH_ANA_EN
-  h.classList.toggle('sh-yan',yan);h.classList.toggle('sh-katman',!yan&&!g)}
+// yerleşim (12 Aralık): yaprak hep ana sütunda, içeriği daraltmaz; açıkken sh-katman (dış tıklama katlar), Genişlet'te sh-genis (kenar çubuğundan sağa tüm alan). sh-yan artık yok.
+function shYerlesim(){const h=document.documentElement;h.classList.remove('sh-yan');if(!shAcik||shSekmeAcik){h.classList.remove('sh-katman');return}h.classList.toggle('sh-katman',!h.classList.contains('sh-genis'))}
 function shGenAyarla(w){shW=Math.round(Math.max(SH_MIN,Math.min(SH_MAX,w)));document.documentElement.style.setProperty('--sw',shW+'px')}
 // kapalı paneli açan sağ alt düğme: yeni cevap (toplantıda) ya da sesli sohbetin devam penceresi varsa nokta
 function shFab(s){const b=document.getElementById('shfab');if(!b)return;const so=((s||{}).konus||{}).sohbet||{},dv=!!(so.acik&&so.devam),n=b.querySelector('.nk')
   const yeni=!shAcik&&kcSur!==shKapSur&&toplantidaMi(s||{})  // toplantıda panel kendiliğinden açılmaz: kapandıktan sonra yeni tur → nokta
-  n.hidden=!(yeni||dv);b.classList.toggle('devam',dv);{const sb=document.getElementById('shb');if(sb)sb.classList.toggle('nokta',(yeni||dv)&&!shAcik)}const ad=asGor((s||{}).konus),t=dv?L('{ad} dinliyor — paneli aç',{ad}):yeni?L('{ad} cevap verdi — paneli aç',{ad}):L('{ad} paneli',{ad})
+  n.hidden=!(yeni||dv);b.classList.toggle('devam',dv);shbGor();{const sb=document.getElementById('shb');if(sb)sb.classList.toggle('nokta',(yeni||dv)&&!shAcik)}const ad=asGor((s||{}).konus),t=dv?L('{ad} dinliyor — paneli aç',{ad}):yeni?L('{ad} cevap verdi — paneli aç',{ad}):L('{ad} paneli',{ad})
   if(b.title!==t){b.title=t;b.setAttribute('aria-label',t)}}
 // S260 (seçenek B): toplantıda tek sağ sütun, sekmeli — Döküm · Gündem · {asistan}. Sohbet paneli (#shp) sütunun içine taşınır; {asistan} sekmesi seçiliyken shAcik (kutu panelde,
 // kayıt onay kartları panelde), değilken kapalı (kutu ana alanda, kartlar ana listede). Kapalı sekmeye yeni cevap → nokta, onay kartı → sayı. Son sekme hatırlanır (yanSekme).
@@ -84,11 +84,14 @@ function shOnaylar(s){const r=[],T=id=>{const m=/^e(\d{12,})/.exec(id||'');retur
   for(const c of s.cards||[])if(c.onay&&c.izin==='kayit')r.push({t:T(c.eylem)||Date.now(),h:shOnKart(String(c.text||'').replace(/^(?:İzin|Permission):\s*/,''),`data-ack=onaylandi data-id="${esc(c.id)}"`,`data-ack=reddedildi data-id="${esc(c.id)}"`)})
   for(const x of ((s.eylem||{}).liste||[]))if(x.durum==='bekliyor'&&x.yerel&&SH_TALIMAT.includes(x.tur))r.push({t:T(x.id)||Date.parse(x.at)||Date.now(),h:shOnKart((EYT[x.tur]||x.tur)+': '+(x.baslik||''),`data-shey=onaylandi data-id="${esc(x.id)}"`,`data-shey=reddedildi data-id="${esc(x.id)}"`)})
   return r}
-function shTur(e,i,onh){const p=e.cevap?e.cevap.split(/\n\s*-{3,}\s*\n?/):[],ky=(p[0]||'').trim(),ay=p.slice(1).join('\n').trim()
+// söyleşi düzeni (12 Aralık): oluğa saat ve sesle sorulduysa mikrofon; soru küçük kalın, cevap serif; "---" sonrası Ayrıntı katlı; Kopyala yalnız son cevapta
+function shTur(e,i,onh){const p=e.cevap?e.cevap.split(/\n\s*-{3,}\s*\n?/):[],ky=(p[0]||'').trim(),ay=p.slice(1).join('\n').trim(),son=i===KC.length-1
+  const o=`<div class=sho>${e.t?`<span>${esc(shSaat(e.t))}</span>`:''}${e.sesli?`<span title="${esc(L('Sesle soruldu'))}">${ic('mik')}</span>`:''}</div>`
   const ek=(e.ek||[]).length?`<div class=shc>${e.ek.map(shCip).join('')}</div>`:''
-  const u=e.soru?`<div class="shu${e.bekliyor?' bek':''}"${e.sesli?` title="${esc(L('Sesle soruldu'))}"`:''}>${e.sesli?ic('mik'):''}${esc(e.soru)}</div>`:''
-  const sg=kcKonus(ky),a=ky||ay?`<div class=sha>${sg?sg.map(g=>`${g.ad?`<div class=shad>${esc(g.ad)}</div>`:''}<div class=kcm>${kcMd(g.t)}</div>`).join(''):`<div class=kcm>${kcMd(ky)}</div>`}${ay?`<button type=button class="shay-d${e.ayAcik?' ac':''}" data-shay=${i} aria-expanded=${e.ayAcik?'true':'false'}>${ic('chev')}<span>${esc(L('Ayrıntı'))}</span></button>${e.ayAcik?`<div class=shay><div class=kcm>${kcMd(ay)}</div></div>`:''}`:''}<div class=shx><button type=button class=kop data-kop=${i} title="${esc(L('Kopyala'))}" aria-label="${esc(L('Kopyala'))}">${ic('kopya')}</button>${e.t?`<span>${esc(shSaat(e.t))}</span>`:''}</div></div>`:''
-  return`<div class=sht>${ek}${u}${a}${onh}</div>`}
+  const u=e.soru?`<div class="shu${e.bekliyor?' bek':''}"${e.sesli?` title="${esc(L('Sesle soruldu'))}"`:''}>${esc(e.soru)}</div>`:''
+  const iz=ay||(son&&ky)?`<div class=shx>${ay?`<button type=button class="shay-d${e.ayAcik?' ac':''}" data-shay=${i} aria-expanded=${e.ayAcik?'true':'false'}>${ic('chev')}<span>${esc(L('Ayrıntı'))}</span></button>`:''}${son&&ky?`<button type=button class=kop data-kop=${i} title="${esc(L('Kopyala'))}" aria-label="${esc(L('Kopyala'))}">${ic('kopya')}<span>${esc(L('Kopyala'))}</span></button>`:''}</div>`:''
+  const sg=kcKonus(ky),a=ky||ay?`<div class=sha>${sg?sg.map(g=>`${g.ad?`<div class=shad>${esc(g.ad)}</div>`:''}<div class=kcm>${kcMd(g.t)}</div>`).join(''):`<div class=kcm>${kcMd(ky)}</div>`}${ay&&e.ayAcik?`<div class=shay><div class=kcm>${kcMd(ay)}</div></div>`:''}${iz}</div>`:''
+  return`<div class=sht>${o}${ek}${u}${a}${onh}</div>`}
 function shDurum(s){const k=s.konus||{},ad=asGor(k),son=KC[KC.length-1]
   const nk=t=>`<div class=shd role=status><span class=shnk aria-hidden=true><i></i><i></i><i></i></span><span>${esc(t)}</span></div>`
   if(kRec)return''
@@ -117,7 +120,7 @@ function shCiz(s){if(!shAcik)return;const k=s.konus||{},ad=asGor(k),ae=document.
   sl.addEventListener('click',ev=>{const b=ev.target.closest('button[data-shey]');if(b){ev.stopPropagation();eylemKarar(b.dataset.id,b.dataset.shey,b);return}
     const ay=ev.target.closest('button[data-shay]');if(ay){const e=KC[+ay.dataset.shay];if(e){e.ayAcik=!e.ayAcik;shSig='';if(last)shCiz(last)}return}
     const o=ev.target.closest('button[data-shoner]');if(o){const n=document.getElementById('n');n.value=o.dataset.shoner;boyla(n);n.focus();if(n.__gonder)n.__gonder(false)}})
-  document.getElementById('shx').innerHTML=ic('x');document.getElementById('shx').onclick=()=>shAc(false,true)
+  document.getElementById('shx').innerHTML=ic('asagi');document.getElementById('shx').onclick=()=>shAc(false,true)  // Katla: yaprak kutuya döner
   document.getElementById('shg').innerHTML=ic('hist');document.getElementById('shg').onclick=()=>gecmisAc()
   document.getElementById('shw').onclick=()=>shGenisle();shGenisle(shOku('shGenis')==='1',true)
   document.getElementById('shb').innerHTML=ic('panel');document.getElementById('shb').onclick=()=>shAc(!shAcik,true)
@@ -132,7 +135,7 @@ function shCiz(s){if(!shAcik)return;const k=s.konus||{},ad=asGor(k),ae=document.
     rz.addEventListener('pointermove',mv);rz.addEventListener('pointerup',bit);rz.addEventListener('pointercancel',bit)})
   rz.addEventListener('dblclick',()=>{shGenAyarla(SH_VARS);kaydet();shYerlesim()})
   rz.addEventListener('keydown',ev=>{const d={ArrowLeft:24,ArrowRight:-24}[ev.key];if(!d)return;ev.preventDefault();shGenAyarla(Math.min(sinir(),shW+d));kaydet();shYerlesim()})
-  // katman ve odak kipinde dışarı tıklama kapatır (yan sütunda panel içeriğin yanında durur, kapatmaz)
+  // yaprak (sh-katman) ve odak kipinde dışarı tıklama katlar
   document.addEventListener('pointerdown',ev=>{const h=document.documentElement;if(!shAcik||shSekmeAcik||!h.matches('.sh-katman,.sh-genis'))return;const t=ev.target
     if(!(t instanceof Element)||t.closest('#shp,#shb,#shfab,[data-shac],dialog,#bnPanel,#bnPerde,.emk'))return;shAc(false)},true)
   {let rq=0;addEventListener('resize',()=>{if(!rq)rq=requestAnimationFrame(()=>{rq=0;shYerlesim()})})}
