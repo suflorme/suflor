@@ -120,7 +120,7 @@ const TOP=(()=>{
     const benAd=(last&&last.ad)||'',pay=r.konusma_payi||[],tam={};(r.katilimcilar||[]).forEach(k=>{tam[k.ad]=k.tam&&k.tam!==k.ad?k.tam:''})
     const adlar=[...new Set([...pay.map(p=>p.kim),...ham.filter(x=>!x.sistem).map(x=>x.kim)])].filter(Boolean),K=[],KI={};let renk=0
     for(const ad of adlar){const ben=benMi(ad,benAd),belirsiz=/^(karşı taraf|diğer|bilinmeyen|other|unknown)/i.test(ad)
-      KI[ad]=K.length;K.push({ad,tam:tam[ad]||'',ben,renk:ben?'var(--k-ben)':belirsiz||renk>=5?'var(--k-diger)':`var(--k-${++renk})`})}
+      KI[ad]=K.length;K.push({ad,tam:tam[ad]||'',ben,renk:ben?'var(--k-ben)':belirsiz||renk>=5?'var(--k-diger)':`color-mix(in oklab,var(--k-${++renk}) 62%,var(--metin-3))`})}
     const yol=K.map((k,i)=>i).slice(0,5),diger=K.length>5  // şeritte en çok 5 ad yolu; fazlası tek "Diğer" yolunda
     K.forEach((k,i)=>{k.yol=i<5?i:5})
     ham.forEach(x=>{x.k=x.sistem?-1:(KI[x.kim]??-1)})
@@ -205,7 +205,7 @@ const TOP=(()=>{
     const esik=Math.min(.45,ad*.2),enb=YH-2
     for(let y=0;y<YS;y++){const c=y*YH+YH/2,kisi=y<5?D.K[y]:null,v=z?(kisi&&kisi.ben?z.ben:z.karsi):null;let d=''
       for(let i=0;i<n;i++){if(pay[y][i]<esik)continue;const dz=duzey(v,i),yuk=dz===null?Math.min(enb,5):3+Math.pow(Math.max(0,Math.min(1,(dz-.12)/.68)),1.3)*(enb-3);d+=`M${(i*ad).toFixed(2)} ${(c-yuk/2).toFixed(1)}h${bw.toFixed(2)}v${yuk.toFixed(1)}h-${bw.toFixed(2)}z`}
-      h+=`<path fill="${y<5?D.K[y].renk:'var(--k-diger)'}" d="${d}"/>`}
+      h+=`<path${y<5&&D.K[y].ben?' class=ben':''} fill="${y<5?D.K[y].renk:'var(--k-diger)'}" d="${d}"/>`}
     sv.innerHTML=h
     // bölüm adı: yer varsa kısa ad da görünür (sığmazsa üç noktayla kesilir); çok darsa yalnız numara, üzerine gelince tam ad
     qa('#tpBolumAd button').forEach(b=>{const gen=b.getBoundingClientRect().width;b.classList.toggle('dar',gen<58);b.classList.toggle('kesik',gen>=58&&b.querySelector('.ad').scrollWidth>b.querySelector('.ad').clientWidth+1)})}
