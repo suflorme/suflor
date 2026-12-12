@@ -2080,7 +2080,7 @@ def konus_basla():  # pano: düğmeye basıldı — süreç ve Whisper ısınsı
 # 5 Kasım: panodaki kutuya yazılan her şey asistana gider; not mu soru mu talimat mı ayrımını asistan yapar. Bu kural kutudan gelen her turun başına eklenir
 # (sistem istemi değişmez: süreç yenilenmez). Etiketleri cevap bitince aktarıcı ayıklar ve işi yapar (notlar.py kutu_etiketleri).
 KUTU_KURAL = {"tr": ("Bu yazı panodaki tek kutudan geldi; kullanıcı onu not, soru ya da talimat olarak yazmış olabilir, ayrımı sen yap. Soruysa cevapla. "
-                     "Düzeltme talimatıysa (örnek: «Mira Kalem değil Mira Kalın», «Ümit Mut şeklinde formal yaz»: ses tanımanın yanlış yazdığı ad ya da terim) "
+                     "Düzeltme talimatıysa (örnek: «Mira Kalem değil Mira Kalın», «Okan Kaya şeklinde formal yaz»: ses tanımanın yanlış yazdığı ad ya da terim) "
                      "cevabın sonuna her düzeltme için ayrı satırda tam şu etiketi koy: [SÖZLÜK: yanlış yazılış => doğru yazılış] ve «Tamam, sözlüğe ekledim: yanlış → doğru» de "
                      "(yanlış yazılış kullanıcının verdiği biçim; yalnız kişi, firma ve terim adı için; geçmiş kayıtları ve özetleri düzeltemezsin, bunu bir cümleyle söyle). "
                      "Yalnız hatırlatma ya da not niteliğindeyse (yapılacak, söz, aklında tutulacak bilgi) cevabın sonuna [NOT: kullanıcının sözleri] etiketi koy ve kısaca «Not aldım.» de. "

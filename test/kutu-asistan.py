@@ -109,9 +109,9 @@ try:
     ok("aktarıcıda hata yok (asistan açık)", "Traceback" not in log1())
     # 2) asistan hiç çalışamıyor (claude yok): yazı not olarak kalır ve panoda söylenir
     P2 = bos_port(PORT + 5); r2, d2, k2 = baslat("canli2", P2, ayar("ayar2", claude=bozuk, port=P2)); u2 = Uc(P2, k2)
-    g = u2.post("/girdi", {"text": "Ümit Mut şeklinde formal yaz"}); k = u2.bekle("Ümit Mut")
+    g = u2.post("/girdi", {"text": "Okan Kaya şeklinde formal yaz"}); k = u2.bekle("Okan Kaya")
     ok("asistan çalışamazsa: durum hata, panoda yazının not olarak kaydedildiği söylenir", k["durum"] == "hata" and "not olarak kaydedildi" in (k.get("hata") or ""))
-    ok("yazı Notlar defterinde kaldı", [x["metin"] for x in jsonl(d2, "notlar.jsonl")] == ["Ümit Mut şeklinde formal yaz"])
+    ok("yazı Notlar defterinde kaldı", [x["metin"] for x in jsonl(d2, "notlar.jsonl")] == ["Okan Kaya şeklinde formal yaz"])
     ok("aktarıcıda hata yok (asistan yok)", "Traceback" not in open(os.path.join(T, "canli2.log"), encoding="utf-8").read())
 finally:
     for p in (r1, r2):
