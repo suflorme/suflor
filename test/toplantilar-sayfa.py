@@ -6,6 +6,9 @@
 #   2) Uçlar (yalıtılmış aktarıcı, boş port, uydurma toplantı: döküm + sentetik ses + üretilmiş PNG): sunulan sayfada stil gömülü; döküm satırında sn ve sure_sn;
 #      GET /toplantilar/zarf (hazırlanıyor → kanal başına yarım saniyelik düzey; ses olan yerde dolu, sessiz yerde 0: düzey uydurulmaz), kaynaksız toplantıda yok;
 #      karışım (toplanti.m4a) üretilince zarf.json yanında; GET /kanit/…png?kucuk=1 küçük JPEG (önbellekli), parametresiz asıl PNG; listede is_sayisi.
+#   3) Toplantı çıktısı (12 Aralık): eski toplantıda özetin "Toplantı çıktısı" yapılandırılmış gelir; headless Chrome (geçici kopyaya deneme betiği) rapor ve eski
+#      toplantıda üç grubun maddeli çizildiğini, kırmızının yalnız bugünkü işte olduğunu, özet metninde yinelemenin kalktığını ve 480 px'de satırın alt alta geçtiğini sayar.
+#   Ekran görüntüsü: … test/toplantilar-sayfa.py --gorsel <klasör> → Toplantı çıktısı bloğu (eski toplantı; açık/koyu tema; 1400 ve 480 px) PNG olarak.
 #   Görsel deneme verisi: python3 -B test/toplantilar-sayfa.py --kur <canli klasörü> [--ben "Ad Soyad"] → uydurma tam raporlu toplantıyı o klasöre kurar,
 #   rapor taslağını <canli>/ornek-taslak.json'a yazar (POST /toplanti-rapor ile gönderilir). Adlar ve içerik uydurmadır.
 #   PYTHONDONTWRITEBYTECODE=1 python3 -B test/toplantilar-sayfa.py      (kaldı → çıkış 1; ~10 sn, afconvert ve sips gerekir: macOS)
@@ -84,6 +87,9 @@ def ornek_kur(canli, ben="Ayşe Deneme", dakika=42, png=(1470, 702), ses=True):
                         {"kim": "Ece Kıyı", "metin": "Müşteri bilgi mesajı şablonunu güncelle", "tarih": "2026-12-08", "saat": hm(bolum_bas[1] + 300)},
                         {"kim": ben, "metin": "Taşıma tarihini ekibe duyur: cumartesi", "tarih": "2026-12-12", "saat": hm(bolum_bas[2] + 260), "ben": True},
                         {"kim": "Bora Tez", "metin": "Koli için iki teklif daha al", "tarih": "2026-12-15", "saat": hm(bolum_bas[3] + 60)}],
+              "kararlar": [{"metin": "Geciken hattın çıkış saati yarım saat öne alınacak", "kim": "Deniz Yalın", "saat": hm(bolum_bas[1] + 200)},
+                           {"metin": "Raf taşıması etiketler geldikten sonra, cumartesi başlayacak", "kim": "Can Örnek", "saat": hm(bolum_bas[2] + 250)}],
+              "acik_kalanlar": [{"metin": "Yeni koli fiyatı bütçeye ne zaman yansıyacak?", "kim": "Bora Tez"}, {"metin": "İade kutularının etiket hatasının kaynağı"}],
               "sorular": [{"saat": hm(bolum_bas[1] + 240), "kim": "Ece Kıyı", "metin": "Müşteriye bilgi mesajını kim gönderiyor?", "not": "Ece üstlendi."},
                           {"saat": hm(bolum_bas[2] + 60), "kim": "Deniz Yalın", "metin": "A koridorunda forklift dönüşü için yer kalıyor mu?"},
                           {"kim": "Bora Tez", "metin": "Yeni koli fiyatı bütçeye ne zaman yansıyacak?", "not": "Teklifler gelince netleşecek."}],
@@ -96,6 +102,7 @@ if "--kur" in sys.argv:
 
 from bosport import bos_port
 from pano_kaynak import pano_kaynak, pano_js
+GORSEL = sys.argv[sys.argv.index("--gorsel") + 1] if "--gorsel" in sys.argv else None  # --gorsel <klasör>: Toplantı çıktısı bloğunun ekran görüntüleri (eski toplantı, açık/koyu, 1400 ve 480 px)
 PORT = bos_port(8804); hata = []
 def bak(ad, k, ek=None):
     print(("✓ " if k else "✗ ") + ad + ("" if k or ek is None else f" → {ek}"))
@@ -122,6 +129,12 @@ tanimli = set(re.findall(r"(--[\w-]+)\s*:", oku("pano", "renk.css") + oku("pano"
 bak("toplantilar.css: bütün belirteçler tanımlı", not (set(re.findall(r"var\((--[\w-]+)", css)) - tanimli), sorted(set(re.findall(r"var\((--[\w-]+)", css)) - tanimli))
 bak("toplantilar.css: kurallar #tps altında ya da tp-ac ile sınırlı", all(re.match(r"\s*(#tps|html\.tp-ac|@|\d+%|from|to|\}|$)", s) for s in re.sub(r"\{[^{}]*\}", "{}", renksiz).replace("}", "}\n").replace("{", "\n").split("\n") if s.strip() and s.strip() != "}"),
     [s for s in re.sub(r"\{[^{}]*\}", "{}", renksiz).replace("}", "}\n").replace("{", "\n").split("\n") if s.strip() and not re.match(r"\s*(#tps|html\.tp-ac|@|\d+%|from|to|\}|$)", s)][:4])
+bak("Toplantı çıktısı: tek blok rapor ve eski toplantıda (kararlar numaralı, işler sahibe göre, açık kalanlar halkalı); kırmızı yalnız bugün/geciken işte",
+    tj.count("function ciktiHtml(") == 1 and tj.count("ciktiHtml(") >= 4 and "const isler=(r.isler||[])" in tj and "tpKararL" in tj and "tpAcikL" in tj and "sahibeGore(isl)" in tj
+    and "tpTrh dikkat" in tj and "gec<=14" in tj and re.search(r"#tps \.tpTrh\.dikkat\{[^}]*var\(--vurgu-metin\)", css) and re.search(r"#tps \.tpCiktiBas h2\{[^}]*var\(--f-baslik\)", css))
+cikti_css = "\n".join(l for l in css.split("\n") if re.search(r"\.(tpCikti\w*|tpCm|tpCAlt|tpNo|tpHalka|tpTrh|tpOneri)\b", l))
+bak("Toplantı çıktısı stili: yazı boyu --yz-*, köşe --kose*, sabit px yazı boyu yok", cikti_css and not re.search(r"font(-size)?:[^;}]*\b\d+(\.\d+)?px", cikti_css) and "var(--yz-" in cikti_css and "var(--kose" in cikti_css,
+    re.findall(r"font(?:-size)?:[^;}]*\d+px", cikti_css)[:3])
 anahtarlar = set(re.findall(r"""L\('((?:[^'\\]|\\.)*)'""", tj)); eksik = [a for a in anahtarlar if re.search(r"[çğıöşüÇĞİÖŞÜ]|[a-z]{3}", a) and a != "tr-TR" and ('"' + a.replace("\\'", "'") + '"') not in dil and ("'" + a + "'") not in dil]
 bak("İngilizce metinler dil.js'te", not eksik, eksik[:6])
 
@@ -133,7 +146,20 @@ shutil.copytree(os.path.join(KOD, "aktarici"), os.path.join(T, "aktarici")); shu
 A_ID, TASLAK, SAT = ornek_kur(canli, dakika=6, png=(1200, 572)); B_ID = "2026-12-07-1400-Kisa-gorusme"
 open(os.path.join(canli, B_ID + ".md"), "w", encoding="utf-8").write("# Canlı transkript — Kısa görüşme\n\n**Başlangıç: 2026-12-07 14:00 · Kaynak: Zoom · Aktarıcı: Suflor.me**\n\n| Saat | Konuşmacı | Metin | İşaret |\n|---|---|---|---|\n"
     "| 14:00:05 | Can Örnek | Kısa bir görüşme. | |\n| 14:03:00 | Ayşe Deneme | Tamam. | |\n")
+BUGUN = datetime.date.today(); AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+B_OZET = os.path.join(canli, "ozetler", "kisa-gorusme-ozeti.md")
+open(B_OZET, "w", encoding="utf-8").write("# Kısa görüşme\n\n_İç belge._\n\nGörüşme kısa sürdü.\n\n## Toplantı çıktısı\n\n- **Kararlar (2):** Sayım cuma yapılacak (Can; teyit bekliyor); raf düzeni değişmeyecek.\n"
+    f"- **Sahipli işler (3):** Can Örnek — tutanağı paylaş (14:03:00) — {BUGUN.day} {AYLAR[BUGUN.month - 1]} {BUGUN.year}; Ece Kıyı — koli teklifi al — tarihsiz; Can Örnek — etiketleri say — haftaya.\n"
+    "- **Açık kalanlar (1):** iade kutularının onayı kimde.\n- **Öneri:** Gündemi bir gün önce gönder.\n\n## Konuşma\n\nKısa notlar.\n")
+open(os.path.join(canli, "son-toplantilar.jsonl"), "w", encoding="utf-8").write(json.dumps({"dosya": B_ID + ".md", "kopya": B_OZET, "id": "kisa-1", "baslik": "Kısa görüşme"}, ensure_ascii=False) + "\n")
 ay = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "port": PORT, "uygulama": T, "proje": T, "ortak": T}, open(ay, "w"))
+open(os.path.join(T, "pano", "js", "99-deneme.js"), "w", encoding="utf-8").write("""setTimeout(async()=>{const o={},bk=ms=>new Promise(r=>setTimeout(r,ms));while(!window.denemeBasla)await bk(100);try{
+  for(const [ad,id] of [['rapor','%s'],['eski','%s']]){TOP.ac(id);for(let i=0;i<60;i++){const v=TOP.veri;if(v&&v.id===id&&document.querySelector('#tpOku .tpBolumler'))break;await bk(100)}await bk(200)
+    const k=document.querySelector('#tps'),n=s=>k.querySelectorAll(s).length,li=k.querySelector('.tpIsler li:not(.ayni)'),y=e=>e?Math.round(e.getBoundingClientRect().top):-1,ana=k.querySelector('#tpAna')
+    o[ad]={cikti:n('#tpCikti'),karar:n('.tpKararL li'),is:n('.tpIsler li'),acik:n('.tpAcikL li'),sayi:[...k.querySelectorAll('.tpCiktiSatir .tpSayi')].map(e=>e.textContent),dikkat:n('.tpTrh.dikkat'),yok:n('.tpTrh.yok'),
+      ayni:n('.tpIsler li.ayni'),an:n('.tpKararL .tpAn')+n('.tpIsler button.tpAn'),md:(k.querySelector('#tpMd')||{}).textContent||'',oneri:(k.querySelector('.tpOneri')||{}).textContent||'',
+      altta:li?y(li.querySelector('.tpNe'))>y(li.querySelector('.tpKim')):null,tasma:ana?ana.scrollWidth-ana.clientWidth:-1,belge:document.documentElement.scrollWidth-innerWidth}}}catch(e){o.hata=String(e&&e.stack||e)}
+  const p=document.createElement('pre');p.id='denemeSonuc';p.hidden=true;p.textContent=JSON.stringify(o);document.body.appendChild(p)},300)\n""" % (A_ID, B_ID))
 env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=ay, SUFLOR_TEST_BASLAT="1")
 rp = subprocess.Popen([sys.executable, "-B", "relay.py", "--dir", canli, "--port", str(PORT)], cwd=T, stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT, env=env)
 PANO = f"http://127.0.0.1:{PORT}"
@@ -189,6 +215,42 @@ try:
     bak("rapor görünümü sayfanın kullandığı alanları taşıyor", r.get("tur") == "rapor" and len(r.get("bolumler") or []) == 4 and all(isinstance(b.get("sn"), (int, float)) for b in r["bolumler"])
         and len(r.get("ekranlar") or []) == 5 and all(isinstance(e.get("sn"), (int, float)) and e.get("aciklama") for e in r["ekranlar"]) and r.get("ses_durum") == "hazir"
         and isinstance((r.get("ses") or {}).get("ofset_sn"), (int, float)) and (r.get("konusma_payi") or [{}])[0].get("oran"), {k: r.get(k) for k in ("tur", "ses_durum", "ses")})
+    e = js(istek("/toplantilar/rapor?id=" + B_ID))
+    bak("eski toplantı: özetin Toplantı çıktısı yapılandırılmış geliyor, çıktı satırları özet metninden çıkmış", e.get("tur") == "eski" and [len(e.get(k) or []) for k in ("kararlar", "isler", "acik_kalanlar")] == [2, 3, 1]
+        and "Toplantı çıktısı" not in (e.get("ozet_md") or "") and "Görüşme kısa sürdü" in (e.get("ozet_md") or "") and (e["isler"][0].get("sn") or 0) > 0, {k: e.get(k) for k in ("isler", "ozet_md", "err")})
+    from gizlichrome import chrome_yolu, CHROME_EK
+    # DevTools (node, yerleşik WebSocket): genişlik verilen değere sabitlenir, sonra deneme betiği başlar (window.denemeBasla); sonuç sayfadaki <pre>'den okunur.
+    # Görsel istenince Toplantı çıktısı bloğu açık ve koyu temada (prefers-color-scheme öykünmesi, tema "sistem") çekilir.
+    CDP = """const [gorsel,gen,port]=process.argv.slice(-3),bk=ms=>new Promise(r=>setTimeout(r,ms));(async()=>{let ws=null
+  for(let i=0;i<100&&!ws;i++){try{const l=await(await fetch(`http://127.0.0.1:${port}/json/list`)).json(),p=l.find(x=>x.type==='page'&&/^http/.test(x.url));if(p)ws=p.webSocketDebuggerUrl}catch(e){}if(!ws)await bk(200)}
+  if(!ws){console.log('{}');process.exit(0)}const s=new WebSocket(ws);await new Promise(r=>s.onopen=r);let n=0;const bek={};s.onmessage=m=>{const d=JSON.parse(m.data);if(bek[d.id]){bek[d.id](d);delete bek[d.id]}}
+  const cdp=(method,params)=>new Promise(r=>{const i=++n;bek[i]=r;s.send(JSON.stringify({id:i,method,params:params||{}}))})
+  const ev=async x=>{const d=await cdp('Runtime.evaluate',{expression:x,returnByValue:true});return d.result&&d.result.result&&d.result.result.value}
+  await cdp('Emulation.setDeviceMetricsOverride',{width:+gen,height:900,deviceScaleFactor:1,mobile:false})
+  for(let i=0;i<100&&!(await ev("typeof TOP==='object'"));i++)await bk(100)
+  await ev('window.denemeBasla=1')
+  for(let i=0;i<150;i++){const v=await ev("(document.getElementById('denemeSonuc')||{}).textContent||''")
+    if(v){if(gorsel)for(const t of ['light','dark']){await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:t}]})
+        await ev("try{TEMA='sistem'}catch(e){};delete document.documentElement.dataset.theme;const a=document.querySelector('#tpAna'),c=document.querySelector('#tpCikti');a.scrollTop+=c.getBoundingClientRect().top-a.getBoundingClientRect().top-140;1")
+        await bk(400);const d=await cdp('Page.captureScreenshot',{format:'png'});require('fs').writeFileSync(gorsel+'-'+t+'.png',Buffer.from(d.result.data,'base64'))}
+      console.log(v);process.exit(0)}await bk(200)}
+  console.log('{}');process.exit(0)})()"""
+    def ciz(gen):  # headless Chrome (Dock'ta görünmeyen kopya) + DevTools (node): pano açılır, deneme betiği iki toplantıyı açıp çizileni sayar, sonuç sayfadan okunur
+        dp = bos_port(9333 + gen % 7); pr = subprocess.Popen([chrome_yolu(), "--headless=new", *CHROME_EK, "--disable-features=MacAppCodeSignClone", "--disable-gpu", f"--user-data-dir={T}/p{gen}",
+                              "--no-first-run", f"--window-size={gen},900", f"--remote-debugging-port={dp}", f"{PANO}/?k={anahtar()}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try: cik = subprocess.run(["node", "-e", CDP, GORSEL and os.path.join(GORSEL, f"cikti-{gen}") or "", str(gen), str(dp)], capture_output=True, text=True, timeout=120).stdout.strip()
+        except subprocess.TimeoutExpired: cik = ""
+        finally: pr.terminate(); pr.wait(10)
+        try: return json.loads(cik.splitlines()[-1]) if cik else {}
+        except ValueError: return {}
+    g = ciz(1400); ra, es = g.get("rapor") or {}, g.get("eski") or {}
+    bak("sayfa (rapor): Toplantı çıktısı bloğu üç grup, başlıkta sayılar, kararın saati tıklanır", ra.get("cikti") == 1 and (ra.get("karar"), ra.get("is"), ra.get("acik")) == (2, 6, 2)
+        and ra.get("sayi") == ["2", "6", "2"] and ra.get("an", 0) >= 2, ra)
+    bak("sayfa (eski): aynı blok maddeli; bugünün işi kırmızı, tarihsiz soluk, aynı sahibin işi gruplu; öneri satırı", es.get("cikti") == 1 and (es.get("karar"), es.get("is"), es.get("acik")) == (2, 3, 1)
+        and es.get("dikkat") == 1 and es.get("yok") == 1 and es.get("ayni") == 1 and "Gündemi bir gün önce" in es.get("oneri", ""), es)
+    bak("sayfa (eski): özet metninde çıktı satırları yinelenmiyor, kalan özet duruyor", "Sayım cuma" not in es.get("md", "x") and "Görüşme kısa sürdü" in es.get("md", ""), es.get("md"))
+    d4 = ciz(480).get("eski") or {}
+    bak("sayfa 480 px: iş satırında metin sahibin altına geçer, yatay taşma yok", d4.get("cikti") == 1 and d4.get("altta") is True and d4.get("tasma", 1) <= 0 and d4.get("belge", 1) <= 0, d4)
     log = open(os.path.join(T, "relay.log"), encoding="utf-8").read()
     bak("günlükte hata yok", "Traceback" not in log, [l for l in log.splitlines() if "Traceback" in l or "Error" in l][:5])
 finally:

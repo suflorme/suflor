@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Toplantılar (plan Aşama 2, 11 Aralık; aktarici/rapor.py + aktarici/toplantilar.py):
 #   1) Birim (rapor.py saf işlevler): taslak_dogrula, rapor_kur (bölüm bitişi/dakikası/ekranları, iş → bölüm, saat doğrulama, konuşma payı, ses alanı,
-#      gece yarısı geçişi), eski_gorunum, rapor_md.
+#      gece yarısı geçişi), eski_gorunum, rapor_md; eski özetin "Toplantı çıktısı" ayrıştırması (ozet_cikti_ayir) ve rapor.md/html çıktı grupları.
 #   2) Uçlar (yalıtılmış aktarıcı, boş port, yapay döküm + sentetik wav; gerçek canli klasörüne dokunmaz): GET /toplantilar yeni alanları, /toplantilar/rapor
 #      eski görünüm ve rapor, POST /toplanti-rapor (anahtarsız 401, yeni → yeni:false, elle proje korunur), POST /toplantilar/ses-bilet (anahtar + pano kökeni),
 #      GET /toplantilar/ses (ilk istek 202 → tam_karistir ile stereo m4a; Range 206 + Content-Range, sondan aralık, 416, tamamı 200; yanlış/başka toplantının/
@@ -70,7 +70,7 @@ e = R["eski_gorunum"]({"id": "2026-12-10-1000-Depo", "baslik": "Depo", "bas": "2
 bak("eski_gorunum: tur eski, süre, ekranlar, katılımcılar, eski özet metni", e["tur"] == "eski" and e["sure_sn"] == 1855 and len(e["ekranlar"]) == 2 and e["ozet_md"].startswith("# Özet")
     and e["ozet_id"] == "s1" and e["platform"] == "meet" and e["satir"] == 5)
 md = R["rapor_md"](r)
-bak("rapor_md: başlık, özet, işler (onay kutusu), bölüm saatleri, ekran bağlantısı, sorular", md.startswith("# Depo toplantısı") and "## Özet" in md and "- [ ] Can Örnek: Stok sayımını bitir — 2026-12-12" in md
+bak("rapor_md: başlık, özet, işler (onay kutusu), bölüm saatleri, ekran bağlantısı, sorular", md.startswith("# Depo toplantısı") and "## Özet" in md and "- [ ] **Can Örnek** — Stok sayımını bitir · _2026-12-12_" in md
     and "## 10:15–10:31 Bütçe" in md and "](ekranlar/101600-1.png)" in md and "## Sorular" in md, md[:400])
 
 # --- 1b) Birim: toplantı sonu tek tur (12 Aralık, plan Aşama 4) — iş türleri, proje tahmini, tek sayfa HTML, eski çıktılar ---------------------------------
@@ -107,6 +107,47 @@ bak("yapi_turet: karar/iş/soru ögeleri, görsel karar_is, düzeltme yanlis→d
     and og[-1]["tur"] == "soru" and y["gorsel"] == "karar_is" and y["duzeltmeler"][0]["dogru"] == "Can" and y["eposta_yeterdi"]["deger"] is False, y)
 om = R["ozet_md_turet"](dict(TASLAK, kararlar=["Sayım cuma"]), "d.md")
 bak("ozet_md_turet: '## Toplantı çıktısı' sayı satırları (Son toplantılar okur)", "## Toplantı çıktısı" in om and "**Kararlar (1):**" in om and "**Sahipli işler (3):**" in om and "**Açık kalanlar (0):** yok" in om, om[:400])
+# --- 1c) Birim: eski özetin "Toplantı çıktısı" ayrıştırması (12 Aralık) ve rapor.md / rapor.html çıktı grupları — adlar uydurma --------------------------
+ay = R["ozet_cikti_ayir"]; G = datetime.date(2026, 12, 11)
+OM = ("# Özet\n\n_İç belge._\n\n## Toplantı çıktısı\n\n- **Kararlar (2):** Depo sayımı cuma yapılacak (Can; teyit bekliyor); raf düzeni değişmeyecek.\n"
+      "- **Sahipli işler (3):** Can Örnek — sayım tutanağını paylaş (10:12:30) — tarihsiz; Ece — \"koli; bant\" teklifini al — 11 Aralık (bugün); sahipsiz — etiket siparişi — 15 Aralık.\n"
+      "- **Açık kalanlar (2):** gündemin 3 maddesi konuşulmadı; Bora'nın iade sorusu (iki kez soruldu; cevap yok) cevapsız kaldı.\n- **Öneri:** Gündemi bir gün önce gönder.\n\n## Konuşma\n\nUzun metin.\n")
+c = ay(OM, G)
+bak("çıktı ayrıştırma: tek satır ';' listesi, parantez/tırnak içi bölünmez, sayılar tutar", [len(c[k]) for k in ("kararlar", "isler", "acik_kalanlar")] == [2, 3, 2]
+    and c["kararlar"][0]["metin"] == "Depo sayımı cuma yapılacak (Can; teyit bekliyor)" and c["isler"][1]["metin"] == "\"koli; bant\" teklifini al" and "iki kez soruldu; cevap yok" in c["acik_kalanlar"][1]["metin"], c)
+i0, i1, i2 = c["isler"]
+bak("çıktı ayrıştırma: iş 'Kim — iş — tarih'; tarihsiz → yok, '(bugün)' tarih metninde, ISO tarih toplantı yılından; sahipsiz → kim yok; saat metinden",
+    (i0["kim"], i0["tarih"], i0["tarih_metin"], i0["saat"]) == ("Can Örnek", None, None, "10:12:30") and (i1["kim"], i1["tarih"], i1["tarih_metin"]) == ("Ece", "2026-12-11", "11 Aralık (bugün)")
+    and (i2["kim"], i2["tarih"]) == (None, "2026-12-15") and c["oneri"] == "Gündemi bir gün önce gönder", c["isler"])
+bak("çıktı ayrıştırma: kullanılan satırlar özetten çıkar, kalan özet durur", "Toplantı çıktısı" not in c["kalan_md"] and "**Kararlar" not in c["kalan_md"] and "## Konuşma" in c["kalan_md"] and c["kalan_md"].startswith("# Özet"), c["kalan_md"])
+c = ay("## Toplantı çıktısı\n- **Kararlar (0):** yok; açık onaylanan karar çıkmadı.\n- **Sahipli işler (0):** yok\n- **Açık kalanlar (0):** yok\n- **Öneri:** Bir dahakine kısa tut.\n", G)
+bak("çıktı ayrıştırma: '(0)' / 'yok' → boş; üçü de boşsa özet aynen kalır", not (c["kararlar"] or c["isler"] or c["acik_kalanlar"]) and "Toplantı çıktısı" in c["kalan_md"], c)
+c = ay("# Summary\n\n## Meeting outcome\n\n- **Decisions (1):** Ship on Friday.\n- **Action items (2):** Can — send the deck — December 14; Ece — book the room — no date\n- **Open items (0):** none\n", G)
+bak("çıktı ayrıştırma: İngilizce başlık ve ad", [x["metin"] for x in c["kararlar"]] == ["Ship on Friday"] and [(x["kim"], x["tarih"]) for x in c["isler"]] == [("Can", "2026-12-14"), ("Ece", None)] and not c["acik_kalanlar"], c)
+c = ay("## Toplantı çıktısı\n- **Kararlar (1):** Sayım cuma.\n- **Sahipli işler (0):** yok\n- **Açık kalanlar (0):** yok\n\n## Takip işleri\n\n- Can — tutanağı paylaş — 12 Aralık\n- Ece — teklif al — tarihsiz\n\n## Cevapsız sorular\n\n- İade kim onaylıyor?\n\n## Sözlük önerileri\n- x\n", G)
+bak("çıktı ayrıştırma: işler boşsa Takip işleri, açık kalan boşsa Cevapsız sorular; kullanılan bölümler özetten çıkar", [x["kim"] for x in c["isler"]] == ["Can", "Ece"]
+    and [x["metin"] for x in c["acik_kalanlar"]] == ["İade kim onaylıyor?"] and "Takip işleri" not in c["kalan_md"] and "Cevapsız sorular" not in c["kalan_md"] and "Sözlük önerileri" in c["kalan_md"], c)
+c = ay("## Toplantı çıktısı\n- **Sahipli işler (2):** Can — tutanak — 12 Aralık; Ece — teklif — tarihsiz\n\n## Takip işleri\n\n| Kim | Ne | Ne zaman |\n|---|---|---|\n| Can | tutanak | 12 Aralık |\n| Ece | teklif | tarihsiz |\n", G)
+bak("çıktı ayrıştırma: ikisi de varsa yineleme yok (tablo biçimli Takip işleri dahil)", len(c["isler"]) == 2 and "Takip işleri" not in (c["kalan_md"] or ""), c)
+c = ay("## Toplantı çıktısı\n- **Kararlar (2):**\n  1. Sayım cuma; tutanak ortak klasörde.\n  2. Raf düzeni değişmez.\n- **Sahipli işler (1):**\n  - Can — tutanak — tarihsiz\n- **Tespitler (karar değil):**\n  - Bora iade istedi.\n", G)
+bak("çıktı ayrıştırma: başlık altında girintili/numaralı maddeler; bilinmeyen grup özette kalır", [x["metin"] for x in c["kararlar"]] == ["Sayım cuma; tutanak ortak klasörde", "Raf düzeni değişmez"]
+    and len(c["isler"]) == 1 and "Tespitler" in c["kalan_md"] and "Bora iade istedi" in c["kalan_md"] and "Raf düzeni" not in c["kalan_md"], c)
+bak("çıktı ayrıştırma: bozuk/boş girdi sessizce boş", ay(None)["kalan_md"] is None and ay("düz metin")["kalan_md"] == "düz metin" and ay("## Toplantı çıktısı\n- **Kararlar:**")["kararlar"] == [])
+e3 = R["eski_gorunum"]({"id": "2026-12-10-1000-Depo", "baslik": "Depo", "bas": "2026-12-10T10:00:00"}, DOKUM, [], None, OM.replace("10:12:30", "10:12:00"), "s1")
+bak("eski_gorunum: kararlar/işler/açık kalanlar/öneri alanları, işin saati toplantı saniyesine çevrilir, ozet_md'den çıktı satırları çıkar", len(e3["kararlar"]) == 2 and len(e3["isler"]) == 3
+    and abs(e3["isler"][0]["sn"] - 720) <= 10 and len(e3["acik_kalanlar"]) == 2 and e3["oneri"] and "Toplantı çıktısı" not in e3["ozet_md"] and e3["isler"][1]["tarih"] == "2026-12-11" and e3["isler"][1]["tarih_metin"] == "11 Aralık (bugün)",
+    {k: e3.get(k) for k in ("isler", "ozet_md")})
+rc = {"baslik": "D", "bas": "2026-12-11T10:00:00", "kararlar": [{"metin": "Sayım cuma", "kim": "Can", "saat": "10:05:00"}, {"metin": "Raf aynı"}],
+      "isler": [{"kim": "Can", "metin": "Tutanak", "tarih": "2026-12-11"}, {"kim": "Ece", "metin": "Teklif", "tarih_metin": "haftaya"}, {"kim": "Can", "metin": "Etiket"}],
+      "acik_kalanlar": [{"metin": "İade kim onaylıyor?", "kim": "Bora"}]}
+mdc = R["rapor_md"](rc)
+bak("rapor_md: kararlar numaralı (kim · saat), işler sahibe göre gruplu onay kutulu, açık kalanlar '— _kim_'", "## Kararlar (2)\n\n1. Sayım cuma — _Can · 10:05_\n2. Raf aynı\n" in mdc
+    and "- [ ] **Can** — Tutanak · _2026-12-11_\n- [ ] **Can** — Etiket\n- [ ] **Ece** — Teklif · _haftaya_" in mdc and "- İade kim onaylıyor? — _Bora_" in mdc, mdc)
+bak("rapor.md geri okunur: aynı ayrıştırıcı rapor.md biçimini de çözer", [len(ay(mdc, G)[k]) for k in ("kararlar", "isler", "acik_kalanlar")] == [2, 3, 1] and ay(mdc, G)["kararlar"][0]["kim"] == "Can", ay(mdc, G))
+hc = R["rapor_html"](rc)
+bak("rapor_html: üç grup sayılı; toplantı günündeki iş dikkat, tarihsiz soluk; aynı sahibin ikinci işi gruplu", "<h2>Toplantı çıktısı</h2>" in hc and "Kararlar <span class=say>2</span>" in hc
+    and "class='trh dikkat'>2026-12-11" in hc and "class='trh yok'>tarihsiz" in hc and "class='trh ileri'>haftaya" in hc and hc.count("<li class=ayni>") == 1 and "class=halka" in hc and "<script" not in hc, hc[-1200:])
+bak("rapor_html: çıktısız raporda blok yok", "Toplantı çıktısı" not in R["rapor_html"]({"baslik": "x"}))
 tk = R["takip_taslak"]({"baslik": "Depo", "katilimcilar": [{"ad": "Ayşe Deneme", "eposta": "ayse\x40ornek.com"}, {"ad": "Can Örnek", "eposta": "can\x40ornek.com"}], "ozet": {"cumle": "Kısa."},
                          "isler": [{"kim": "Can", "metin": "Say"}]}, "Ayşe Deneme")
 bak("takip_taslak: kendisi alıcı değil; konu ve sonraki adımlar", tk["kime"] == ["can\x40ornek.com"] and tk["konu"] == "Takip: Depo" and "Can — Say" in tk["metin"], tk)

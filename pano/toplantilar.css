@@ -205,11 +205,34 @@ html.tp-ac main>.sc>section#tps{flex:1;min-height:0;max-width:none!important;wid
 #tps .tpIslerSatir{margin-top:38px}
 #tps .tpIslerSatir>.tpOluk{padding-top:13px}
 #tps .tpSayi{letter-spacing:0;margin-left:3px}
-#tps .tpIsler{display:grid;grid-template-columns:fit-content(150px) minmax(0,1fr) auto;column-gap:18px}
+#tps .tpIsler{display:grid;grid-template-columns:fit-content(150px) minmax(0,1fr) auto auto;column-gap:18px}
 #tps .tpIsler li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;padding:10px 0 11px;border-top:1px solid var(--cizgi);align-items:baseline}
 #tps .tpIsler li:last-child{border-bottom:1px solid var(--cizgi)}
 #tps .tpIsler .tpKim{font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #tps .tpIsler .tpNe{color:var(--metin);text-wrap:pretty}
+/* 12 Aralık: Toplantı çıktısı — kararlar (numaralı), işler (sahibe göre gruplu, sağda tarih etiketi), açık kalanlar (açık halka); rapor ve eski toplantıda aynı */
+#tps .tpCikti{margin-top:38px}
+#tps .tpCiktiBas h2{font:600 calc(var(--yz-5)*1.25)/1.25 var(--f-baslik);letter-spacing:-.01em;margin:0 0 2px}
+#tps .tpCiktiBas .tpK23{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding-bottom:4px}
+#tps .tpCiktiSatir{margin-top:22px}
+#tps .tpCiktiSatir>.tpOluk{padding-top:11px}
+#tps .tpCikti .tpIslerSatir{margin-top:22px}
+#tps .tpCiktiL{list-style:none;margin:0;padding:0}
+#tps .tpCiktiL li{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:10px;padding:10px 0 11px;border-top:1px solid var(--cizgi)}
+#tps .tpCiktiL li:last-child{border-bottom:1px solid var(--cizgi)}
+#tps .tpCm{margin:0;color:var(--metin);text-wrap:pretty;overflow-wrap:anywhere}
+#tps .tpCAlt{margin:2px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;font-size:var(--yz-2);color:var(--metin-3)}
+#tps .tpCAlt .tpAn{font-size:var(--yz-2)}
+#tps .tpNo{font-size:var(--yz-2);line-height:1.7;color:var(--metin-3);text-align:right}
+#tps .tpHalka{width:9px;height:9px;margin:7px 0 0 auto;border:1.5px solid var(--metin-3);border-radius:var(--kose-tam);box-sizing:border-box}
+#tps .tpIsler li.ayni{border-top-color:transparent;padding-top:0}
+#tps .tpIsler li.ayni .tpKim{visibility:hidden}
+#tps .tpIsler li.ben .tpKim{font-weight:700}
+#tps .tpTrh{justify-self:end;white-space:nowrap;font-size:var(--yz-2);font-weight:600;line-height:1.5;padding:0 8px;border:1px solid var(--cizgi);border-radius:var(--kose-tam);color:var(--metin-2)}
+#tps .tpTrh.gecmis,#tps .tpTrh.yok{color:var(--metin-3);font-weight:500}
+#tps .tpTrh.yok{border-color:transparent;padding:0}
+#tps .tpTrh.dikkat{color:var(--vurgu-metin);background:var(--vurgu-zemin);border-color:transparent}
+#tps .tpOneri{margin:0;padding-top:9px;color:var(--metin-2);text-wrap:pretty}
 #tps .tpEtk{font-size:12px;font-weight:600;color:var(--vurgu-metin);white-space:nowrap;margin-left:8px}
 #tps .tpEtk.solgun{color:var(--metin-3);font-weight:500}
 #tps .tpNot .tpEtk{margin-left:0}
@@ -420,10 +443,16 @@ html.tp-ac main>.sc>section#tps{flex:1;min-height:0;max-width:none!important;wid
   #tps .tpOzet{font-size:20.5px;line-height:1.42}
   #tps .tpOluk{padding-top:0!important;margin-bottom:8px}
   #tps .tpIslerSatir{margin-top:30px}
-  #tps .tpIsler{grid-template-columns:minmax(0,1fr) auto}
+  #tps .tpIsler{grid-template-columns:minmax(0,1fr) auto auto;column-gap:10px}
   #tps .tpIsler li{row-gap:2px}
-  #tps .tpIsler .tpNe{grid-column:1/3;grid-row:2}
-  #tps .tpIsler .tpAn{grid-column:2;grid-row:1}
+  #tps .tpIsler .tpNe{grid-column:1/-1;grid-row:2}
+  #tps .tpIsler .tpTrh{grid-column:2;grid-row:1}
+  #tps .tpIsler .tpAn,#tps .tpIsler li>span:last-child{grid-column:3;grid-row:1}
+  #tps .tpIsler li.ayni .tpKim{display:none}
+  #tps .tpIsler li.ayni .tpNe{grid-column:1;grid-row:1}
+  #tps .tpIsler li.ayni{padding-top:4px}
+  #tps .tpCikti{margin-top:30px}
+  #tps .tpCiktiSatir{margin-top:18px}
   #tps .tpKenar .tpFilm button,#tps .tpFilm button{width:calc((100% - 24px)/5)}
   #tps .tpBolum.yapay .tpSekil{max-width:none}
   #tps .tpBolumler{margin-top:44px}

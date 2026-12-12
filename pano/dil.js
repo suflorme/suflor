@@ -1463,5 +1463,9 @@ globalThis.SUFLOR_EN = {
   "Toplantı oturumu": "Meeting session",
   "Toplantı sesini sakla": "Keep meeting audio",
   "Toplantının sesi Mac’te saklanır ve Toplantılar sayfasında dinlenir. {g} gün ya da {b} GB dolunca en eski toplantıdan başlayarak silinir (döküm ve rapor silinmez). Ses Mac’ten çıkmaz.": "Meeting audio is kept on this Mac and can be played on the Meetings page. When it is older than {g} days or the total passes {b} GB, the oldest meetings are deleted first (transcripts and reports stay). Audio never leaves this Mac.",
-  "Toplantı oturumunu kapatır; toplantı sonu raporu yazılmaz. Sürdürmek için sonra Terminal'de göster.": "Closes the meeting session; the end-of-meeting report isn't written. To continue later, use Show in Terminal."
+  "Toplantı oturumunu kapatır; toplantı sonu raporu yazılmaz. Sürdürmek için sonra Terminal'de göster.": "Closes the meeting session; the end-of-meeting report isn't written. To continue later, use Show in Terminal.",
+  // --- Toplantılar sayfası: Toplantı çıktısı bloğu (12 Aralık)
+  "Toplantı çıktısı": "Meeting outcome",
+  "{n} açık kalan": "{n} still open",
+  "{t} · gecikti": "{t} · overdue"
 };

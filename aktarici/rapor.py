@@ -309,19 +309,186 @@ def rapor_kur(taslak, dokum_satirlari, ekranlar=None, tam_json=None, katilimcila
          **({"kuruldu": simdi.isoformat(timespec="seconds")} if simdi else {})}
     return r, hatalar
 
+# --- Eski özetin "Toplantı çıktısı" → yapılandırılmış kararlar / işler / açık kalanlar (rapor.json'u olmayan toplantı; 12 Aralık) ---------------------
+# Biçim (toplanti-claude.py ozet_cikti ile aynı satırlar): "- **Kararlar (n):** a; b" · "- **Sahipli işler (n):** Kim — iş — tarih; …" · "- **Açık kalanlar (n):** …"
+# · "- **Öneri:** …". Liste tek satırda ";" ya da " · " ile ayrılır, ya da başlık satırının altında girintili/numaralı maddedir. "(0)" ya da "yok" → boş.
+# Yedek bölümler: "## Kararlar", "## Takip işleri" (madde ya da Kim | Ne | Ne zaman tablosu), "## Cevapsız sorular": çıktı satırı boşsa (ya da bölüm daha çok
+# madde taşıyorsa: Kararlar, Takip işleri) onlar kullanılır. Kullanılan satır ve bölümler özet metninden çıkarılır (sayfada yineleme olmasın).
+# Ayrıştırılamazsa boş döner; özet metni aynen kalır.
+_AYLAR = {a: i + 1 for i, a in enumerate(("ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"))}
+_AYLAR.update({a: i + 1 for i, a in enumerate(("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"))})
+_CIKTI_BAS = re.compile(r"^##\s*(?:Toplantı çıktısı|Meeting outcome)\b", re.I)
+_BOLUM_BAS = re.compile(r"^#{1,2}(?!#)\s*(.*?)\s*$")
+_GRUP_SATIR = re.compile(r"^[-*]\s*\*\*([^*(:]+?)\s*(?:\((\d+)\))?\s*:?\s*\*\*\s*:?\s*(.*)$")
+_MADDE = re.compile(r"^\s*(?:[-*•]|\d{1,3}[.)])\s+(.*\S)\s*$")
+_TIRE = re.compile(r"\s+[—–]\s+")
+_SAAT_IC = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?![\d:])")
+_YOK = re.compile(r"^(?:(?:yok|none)\b|[-—–]\s*$)", re.I)
+def _grup_turu(ad):
+    ad = _kucuk(ad).strip()
+    if ad.startswith(("karar", "decision")): return "karar"
+    if ad.startswith(("açık", "open", "unresolved")): return "acik"
+    if ad.startswith(("öneri", "suggest", "recommend")): return "oneri"
+    if re.search(r"\biş|işler|action|task|follow", ad): return "is"
+    return None
+def _bol(govde, n=None):  # ";" ya da " · " ile böl; parantez, köşeli parantez ve tırnak içinde bölme (n: satırdaki sayı)
+    out, buf, d, trn, i = [], [], 0, False, 0
+    while i < len(govde):
+        c = govde[i]
+        if c in "([": d += 1
+        elif c in ")]": d = max(0, d - 1)
+        elif c in "“«": trn = True
+        elif c in "”»": trn = False
+        elif c == '"': trn = not trn
+        if d == 0 and not trn and (c == ";" or govde.startswith(" · ", i)):
+            out.append("".join(buf)); buf = []; i += 3 if c != ";" else 1; continue
+        buf.append(c); i += 1
+    out.append("".join(buf)); out = [x for x in (_madde_temiz(s) for s in out) if x]
+    if n and len(out) > n:  # sayı satırdakinden çoksa ";" madde içinde de kullanılmış: küçük harfle başlayan parça öncekine eklenir (sayıya yaklaşıyorsa)
+        bir = []
+        for x in out:
+            if bir and x[:1].islower(): bir[-1] += "; " + x
+            else: bir.append(x)
+        if abs(len(bir) - n) < abs(len(out) - n): out = bir
+    return out
+def _madde_temiz(s):
+    s = " ".join(str(s or "").split()); m = _MADDE.match(s)
+    if m: s = m.group(1)
+    s = re.sub(r"^\[[ xX]\]\s*", "", s); s = re.sub(r"^\*\*(.+?)\*\*\s*", r"\1 ", s).strip()
+    return s[:-1].rstrip() if s.endswith(".") and not s.endswith("..") else s
+def _buyuk(s): return (("İ" if s[0] == "i" else s[0].upper()) + s[1:]) if s else s  # madde başı büyük harf (Türkçe i → İ)
+def _ilk_saat(s):
+    m = _SAAT_IC.search(s or "")
+    return f"{int(m.group(1)):02d}:{m.group(2)}" + (f":{m.group(3)}" if m.group(3) else "") if m else None
+def _tarih_coz(tm, gun):  # "11 Aralık (bugün)" / "bugün" / "yarın" → ISO (yıl toplantı gününden); çözülemezse None
+    k = _kucuk(tm)
+    if not gun: return None
+    if re.match(r"^(bugün|today)\b", k): return gun.isoformat()
+    if re.match(r"^(yarın|tomorrow)\b", k): return (gun + datetime.timedelta(days=1)).isoformat()
+    m = re.match(r"^(\d{1,2})\s+([a-zçğıöşü]+)", k); e = re.match(r"^([a-z]+)\s+(\d{1,2})\b", k); yil = re.search(r"\b(20\d\d)\b", k)
+    gs, ad = (m.group(1), m.group(2)) if m else (e.group(2), e.group(1)) if e else (None, None)
+    ay = next((n for a, n in _AYLAR.items() if ad and ad.startswith(a)), None)
+    if not ay: return None
+    y = int(yil.group(1)) if yil else gun.year + (1 if ay < gun.month - 6 else -1 if ay > gun.month + 6 else 0)
+    try: return datetime.date(y, ay, int(gs)).isoformat()
+    except ValueError: return None
+def _kim_mi(s): return bool(s) and len(s) <= 48 and len(s.split()) <= 6 and not re.search(r"[:;?!]|\d{2}", s)
+def _is_coz(s, gun):  # "Kim — iş — tarih" → {kim, metin, tarih, tarih_metin}
+    p = _TIRE.split(s); kim = tm = None
+    if len(p) >= 2 and _kim_mi(p[0]): kim, p = p[0], p[1:]
+    if len(p) >= 2 and len(p[-1]) <= 60: tm, p = p[-1], p[:-1]
+    metin = re.sub(r"\s*\((?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[–-]\s*\d{1,2}:\d{2}(?::\d{2})?)?)\)", "", " — ".join(p)).strip()  # yalnız saat olan parantez: saat ayrı gösterilir
+    if not metin: return None
+    if tm:
+        tm = re.sub(r"\btarihsiz\b|\btarih yok\b|\bno (?:due )?date\b|\bundated\b|\(\s*\)", "", tm, flags=re.I); tm = " ".join(tm.split()).replace(" ,", ",").strip(" ,;.—–-/")
+        if re.fullmatch(r"\(.*\)", tm or ""): tm = ""
+        tm = re.sub(r"^\((.*)\)$", r"\1", tm).strip() or None
+    if kim and _kucuk(kim) in ("sahipsiz", "unowned", "-"): kim = None
+    return {"kim": kim, "metin": metin, "tarih": _tarih_coz(tm, gun) if tm else None, "tarih_metin": tm, "saat": _ilk_saat(s), "ben": False, "tur": "proje"}
+def _bolumler(md):  # "## Ad" bölümleri → [(ad, bas satırı, bit satırı)]
+    sat = md.split("\n"); bas = [(i, _BOLUM_BAS.match(l).group(1)) for i, l in enumerate(sat) if _BOLUM_BAS.match(l)]
+    return [(ad, i, bas[k + 1][0] if k + 1 < len(bas) else len(sat)) for k, (i, ad) in enumerate(bas)], sat
+def _bolum_maddeleri(satirlar):  # madde ya da tablo satırları → [metin] / [[hücre]]; devam satırı önceki maddeye eklenir
+    out, tablo = [], []
+    for l in satirlar:
+        if l.strip().startswith("|"):
+            h = [c.strip() for c in l.strip().strip("|").split("|")]
+            if not all(re.fullmatch(r":?-{2,}:?", c) for c in h if c): tablo.append(h)
+            continue
+        m = re.match(r"^(?:[-*•]|\d{1,3}[.)])\s+\S", l)
+        if m: out.append(l)
+        elif l.strip() and out and l.startswith((" ", "\t")): out[-1] += " " + l.strip()
+    return [x for x in (_madde_temiz(x) for x in out) if x], tablo[1:] if tablo and re.search(r"kim|who|owner", _kucuk(tablo[0][0])) else tablo
+def ozet_cikti_ayir(md, gun=None):
+    # md: eski özet .md · gun: toplantı günü (datetime.date; tarih yılı ve "bugün" için) → {kararlar, isler, acik_kalanlar, oneri, kalan_md}
+    bos = {"kararlar": [], "isler": [], "acik_kalanlar": [], "oneri": None, "kalan_md": md}
+    if not isinstance(md, str) or not md.strip(): return bos
+    try:
+        bl, sat = _bolumler(md); sil = set(); g = {"karar": [], "is": [], "acik": []}; oneri = None
+        cb = next((b for b in bl if _CIKTI_BAS.match(sat[b[1]])), None)
+        if cb:
+            tur = n = girinti = None; alt = {}
+            for i in range(cb[1] + 1, cb[2]):
+                l = sat[i]; m = _GRUP_SATIR.match(l)
+                if m:
+                    tur = _grup_turu(m.group(1)); n = int(m.group(2)) if m.group(2) else None; govde = " ".join(m.group(3).split()); girinti = None
+                    if tur: sil.add(i)
+                    if tur == "oneri": oneri = None if _YOK.match(govde) else _madde_temiz(govde) or None
+                    elif tur: g[tur] = [] if n == 0 or (n is None and _YOK.match(govde)) else _bol(govde, n); alt[tur] = []
+                    continue
+                ic = len(l) - len(l.lstrip())
+                if tur and l.strip() and (ic > 0 or re.match(r"^\d{1,3}[.)]\s", l)):  # başlık satırının altındaki girintili ya da numaralı madde
+                    sil.add(i)
+                    if tur == "oneri": oneri = ((oneri + " ") if oneri else "") + l.strip(); continue
+                    if n == 0: continue
+                    if _MADDE.match(l) and (girinti is None or ic <= girinti): girinti = ic if girinti is None else girinti; alt[tur].append(l)
+                    elif alt[tur]: alt[tur][-1] += " " + l.strip()
+                elif l.strip(): tur = None
+            for k in ("karar", "is", "acik"):
+                a = [x for x in (_madde_temiz(x) for x in alt.get(k) or []) if x]
+                if a: g[k] = a
+        def yedek(adlar):
+            b = next((b for b in bl if any(_kucuk(b[0]).startswith(a) for a in adlar)), None)
+            return (b, *_bolum_maddeleri(sat[b[1] + 1:b[2]])) if b else (None, [], [])
+        b, mad, _ = yedek(("kararlar", "decisions"))
+        if b and mad and len(mad) >= len(g["karar"]): g["karar"] = mad; sil.update(range(b[1], b[2]))
+        elif b and mad and g["karar"]: sil.update(range(b[1], b[2]))
+        b, mad, tab = yedek(("takip işleri", "işler", "follow-up", "follow up", "action items", "tasks"))
+        mad = [re.sub(r"\s+·\s+_([^_]+)_$", r" — \1", x) for x in mad]  # rapor.md biçimi: "**Kim** — iş · _tarih_"
+        isy = [" — ".join(x for x in (h + ["", "", ""])[:3] if x) if len(h) >= 2 else h[0] for h in tab if h and any(h)] or mad
+        if b and isy and len(isy) > len(g["is"]): g["is"] = isy; sil.update(range(b[1], b[2]))
+        elif b and isy and g["is"]: sil.update(range(b[1], b[2]))
+        b, mad, _ = yedek(("cevapsız sorular", "açık kalanlar", "unanswered", "open items", "still open"))
+        if b and mad and not g["acik"]: g["acik"] = mad; sil.update(range(b[1], b[2]))
+        def kimli(x):  # rapor.md biçimi: "metin — _kim · saat_" → (metin, kim)
+            m = re.match(r"^(.*\S)\s+—\s+_([^_]+)_$", x)
+            if not m: return x, None
+            k = re.sub(r"\s*·?\s*\d{1,2}:\d{2}(?::\d{2})?\s*$", "", m.group(2)).strip(" ·"); return m.group(1) + (" " + m.group(2) if not k and _ilk_saat(m.group(2)) else ""), k or None
+        ka = [{"metin": _buyuk(_m(kimli(x)[0], 600)), "kim": _m(kimli(x)[1], 80) or None, "saat": _ilk_saat(x)} for x in g["karar"][:60]]
+        isl = [x for x in (_is_coz(s, gun) for s in g["is"][:80] if not re.match(r"(yapıldı|tamamlandı|done)\s*:", s, re.I)) if x]  # yapılmış iş takip edilmez
+        for x in isl: x["metin"] = _m(x["metin"], 600); x["kim"] = _m(x["kim"], 80) or None
+        ac = [{"metin": _buyuk(_m(kimli(x)[0], 600)), "kim": _m(kimli(x)[1], 80) or None} for x in g["acik"][:60]]
+        if cb and all(i in sil or not sat[i].strip() for i in range(cb[1] + 1, cb[2])): sil.update(range(cb[1], cb[2]))
+        if not (ka or isl or ac): return dict(bos, oneri=_m(oneri, 600) or None)
+        kalan = re.sub(r"\n{3,}", "\n\n", "\n".join(l for i, l in enumerate(sat) if i not in sil)).strip()
+        return {"kararlar": ka, "isler": isl, "acik_kalanlar": ac, "oneri": _m(oneri, 600) or None, "kalan_md": kalan + "\n" if kalan else None}
+    except Exception: return bos  # biçim bozuksa eski görünüm aynen sürer
 def eski_gorunum(meta, dokum_satirlari, ekranlar=None, tam_json=None, ozet_md=None, ozet_id=None):
     # rapor.json'u olmayan toplantı: döküm, ekranlar, ses ve (varsa) eski özetin metni. Döküm satırları ayrı uçtan (/toplantilar/dokum) gelir.
+    # ozet_md'nin "Toplantı çıktısı" yapılandırılır (kararlar, isler, acik_kalanlar, oneri; rapor.json alanlarıyla aynı biçim); kullanılan satırlar ozet_md'den çıkar
     meta = meta or {}; st = _satirlar(dokum_satirlari); cz = _Cizgi(meta.get("bas"), st)
+    c = ozet_cikti_ayir(ozet_md, cz.bas.date() if cz.tarih_bilinir else None); om = c["kalan_md"]
+    for x in c["kararlar"] + c["isler"]: x["sn"] = cz.sn(x["saat"]) if x.get("saat") else None
     return {"surum": SURUM, "tur": "eski", "id": str(meta.get("id") or ""), "baslik": _m(meta.get("baslik"), 160) or str(meta.get("id") or ""),
             "bas": cz.bas.isoformat(timespec="seconds") if cz.tarih_bilinir else None, "bit": cz.bit.isoformat(timespec="seconds") if cz.tarih_bilinir else None,
             "sure_sn": cz.sure(), "platform": meta.get("platform") or None, "katilimcilar": _katilimcilar(None, st),
             "ekranlar": _ekranlar(ekranlar, cz), "konusma_payi": _konusma_payi(st, cz), "ses": _ses(tam_json, cz),
-            "satir": sum(1 for x in st if not x["sistem"]), "ozet_md": ozet_md if isinstance(ozet_md, str) and ozet_md.strip() else None, "ozet_id": ozet_id or None}
+            "satir": sum(1 for x in st if not x["sistem"]), "ozet_md": om if isinstance(om, str) and om.strip() else None, "ozet_id": ozet_id or None,
+            "kararlar": c["kararlar"], "isler": c["isler"], "acik_kalanlar": c["acik_kalanlar"], "oneri": c["oneri"]}
 
 # --- Projeye giden sade metin ------------------------------------------------------------------------------------------------------------------------
 def _sure_metin(sn):
     dk = int(round((sn or 0) / 60)); return f"{dk // 60} sa {dk % 60} dk" if dk >= 60 else f"{dk} dk"
 def _kisa_saat(s): return str(s or "")[:5]
+def _sahibe_gore(isl):  # işler sahibe göre gruplu (grup sırası ilk geçiş; kullanıcının kendi işleri başta), grup içinde sıra korunur → [(sıra no, iş)]
+    sira = {}
+    for i, x in enumerate(isl): sira.setdefault(_kucuk(x.get("kim")).strip() or "\uffff", (0 if x.get("ben") else 1, i))
+    return sorted(enumerate(isl), key=lambda a: (sira[_kucuk(a[1].get("kim")).strip() or "\uffff"], a[0]))
+def cikti_md(r):  # Toplantı çıktısı → Markdown satırları: kararlar numaralı, işler onay kutulu ("- [ ] **Kim** — iş · _tarih_"), açık kalanlar madde
+    y = []; ka, isl, ac = r.get("kararlar") or [], [x for x in r.get("isler") or [] if isinstance(x, dict)], r.get("acik_kalanlar") or []
+    if ka:
+        y += [f"## Kararlar ({len(ka)})", ""]
+        for i, x in enumerate(ka, 1):
+            alt = " · ".join(v for v in (x.get("kim"), _kisa_saat(x.get("saat"))) if v); y.append(f"{i}. {x.get('metin')}" + (f" — _{alt}_" if alt else ""))
+        y.append("")
+    if isl:
+        y += [f"## İşler ({len(isl)})", ""]
+        for _, x in _sahibe_gore(isl):
+            tr = x.get("tarih_metin") or x.get("tarih")
+            y.append(f"- [ ] {('**' + x['kim'] + '** — ') if x.get('kim') else ''}{x.get('metin')}" + (f" · _{tr}_" if tr else ""))
+        y.append("")
+    if ac: y += [f"## Açık kalanlar ({len(ac)})", ""] + [f"- {x.get('metin')}" + (f" — _{x['kim']}_" if x.get("kim") else "") for x in ac] + [""]
+    return y
 def rapor_md(r):  # rapor.json → Markdown (rapor.md); ekran görüntüleri ekranlar/<dosya adı> olarak yanında durur
     r = r or {}; y = [f"# {r.get('baslik') or r.get('id') or 'Toplantı'}", ""]
     bas = _iso(r.get("bas")); bil = []
@@ -334,15 +501,7 @@ def rapor_md(r):  # rapor.json → Markdown (rapor.md); ekran görüntüleri ekr
     oz = r.get("ozet") or {}
     if oz.get("cumle") or oz.get("maddeler"):
         y += ["## Özet", ""] + ([oz["cumle"], ""] if oz.get("cumle") else []) + [f"- {m}" for m in oz.get("maddeler") or []] + ([""] if oz.get("maddeler") else [])
-    isl = r.get("isler") or []
-    if isl:
-        y += ["## İşler", ""]
-        for x in isl:
-            tr = x.get("tarih_metin") or x.get("tarih")
-            y.append(f"- [ ] {(x.get('kim') + ': ') if x.get('kim') else ''}{x.get('metin')}" + (f" — {tr}" if tr else ""))
-        y.append("")
-    if r.get("kararlar"): y += ["## Kararlar", ""] + [f"- {x.get('metin')}" + (f" ({x['kim']})" if x.get("kim") else "") for x in r["kararlar"]] + [""]
-    if r.get("acik_kalanlar"): y += ["## Açık kalanlar", ""] + [f"- {x.get('metin')}" + (f" ({x['kim']})" if x.get("kim") else "") for x in r["acik_kalanlar"]] + [""]
+    y += cikti_md(r)
     ekb = {e["n"]: e for e in r.get("ekranlar") or []}
     for i, b in enumerate(r.get("bolumler") or []):
         y += [f"## {_kisa_saat(b.get('bas'))}–{_kisa_saat(b.get('bit'))} {b.get('baslik')}", ""]
@@ -420,8 +579,8 @@ def dokum_md(baslik, satirlar):  # _ar_oku satırları → Markdown tablo (gizli
     for x in _satirlar(satirlar):
         y.append("| {} | {} | {} |".format(x["saat"], (x["kim"] or "").replace("|", "¦"), " ".join(x["metin"].split()).replace("|", "¦")))
     return "\n".join(y) + "\n"
-_HTML_CSS = (":root{color-scheme:light dark;--z:#FBFBFC;--y:#FFFFFF;--c:#E1E3E7;--m:#0F1216;--m2:#414852;--m3:#666D77;--v:#BC2A15}"
-             "@media(prefers-color-scheme:dark){:root{--z:#0D0F12;--y:#16191E;--c:#22262C;--m:#ECEEF1;--m2:#AEB4BD;--m3:#838A95;--v:#FF7459}}"
+_HTML_CSS = (":root{color-scheme:light dark;--z:#FBFBFC;--y:#FFFFFF;--c:#E1E3E7;--m:#0F1216;--m2:#414852;--m3:#666D77;--v:#BC2A15;--vz:rgba(214,51,28,.09)}"
+             "@media(prefers-color-scheme:dark){:root{--z:#0D0F12;--y:#16191E;--c:#22262C;--m:#ECEEF1;--m2:#AEB4BD;--m3:#838A95;--v:#FF7459;--vz:rgba(255,83,53,.14)}}"
              "body{margin:0;background:var(--z);color:var(--m);font:15px/1.55 system-ui,-apple-system,'Helvetica Neue',sans-serif}"
              "main{max-width:760px;margin:0 auto;padding:48px 24px 64px}h1,h2{font-family:ui-serif,'New York',Georgia,serif;font-weight:600;letter-spacing:-.01em}"
              "h1{font-size:30px;line-height:1.2;margin:0 0 8px}h2{font-size:20px;margin:36px 0 10px;padding-top:16px;border-top:1px solid var(--c)}"
@@ -429,7 +588,38 @@ _HTML_CSS = (":root{color-scheme:light dark;--z:#FBFBFC;--y:#FFFFFF;--c:#E1E3E7;
              "ul,ol{padding-left:20px}li{margin:4px 0}.kim{font-weight:600}.saat{font:12px ui-monospace,'SF Mono',Menlo,monospace;color:var(--m3)}"
              ".tarih{color:var(--v);font-size:13px;margin-left:6px}.bolum p{color:var(--m2);white-space:pre-wrap}figure{margin:14px 0}"
              "img{max-width:100%;border:1px solid var(--c);border-radius:6px}figcaption{color:var(--m3);font-size:13px;margin-top:4px}"
-             ".pay span{display:inline-block;margin-right:14px}@media print{body{background:#fff;color:#000}}")
+             ".pay span{display:inline-block;margin-right:14px}"
+             # Toplantı çıktısı: üç grup (sayfadaki .tpCikti ile aynı görünüm); tek kırmızı yalnız toplantı günü ya da öncesine tarihli işte
+             ".cikti h3{font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--m3);margin:22px 0 4px}.say{font:12px ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:0;margin-left:4px}"
+             ".cikti ol,.cikti ul{list-style:none;padding:0;margin:0}.cikti li{margin:0;border-top:1px solid var(--c)}.cikti li:last-child{border-bottom:1px solid var(--c)}.cikti p{margin:0}"
+             ".karar li,.acik li{display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:10px;padding:10px 0 11px}.karar .no{font:12px/22px ui-monospace,'SF Mono',Menlo,monospace;color:var(--m3)}"
+             ".alt{color:var(--m3);font-size:13px;margin-top:2px}.halka{width:9px;height:9px;border:1.5px solid var(--m3);border-radius:50%;margin-top:7px;box-sizing:border-box}"
+             ".isler li{display:grid;grid-template-columns:minmax(80px,150px) minmax(0,1fr) auto;column-gap:16px;padding:10px 0 11px;align-items:baseline}.isler li.ayni{border-top-color:transparent;padding-top:0}.isler li.ayni .kim{visibility:hidden}"
+             ".isler .kim{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trh{font-size:12px;font-weight:600;white-space:nowrap;padding:1px 8px;border-radius:999px;color:var(--m2);border:1px solid var(--c)}"
+             ".trh.yok{color:var(--m3);font-weight:500;border-color:transparent}.trh.dikkat{color:var(--v);background:var(--vz);border-color:transparent}"
+             "@media(max-width:480px){.isler li{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.isler .ne{grid-column:1/3;grid-row:2}.isler li.ayni .kim{display:none}.isler li.ayni .trh{grid-row:1}.isler li.ayni .ne{grid-row:1;grid-column:1}}"
+             "@media print{body{background:#fff;color:#000}}")
+def cikti_html(r, e):  # Toplantı çıktısı → HTML (sayfadaki üç grubun görünümü; gün etiketi toplantı gününe göre: o gün ya da önce → dikkat)
+    ka, isl, ac = r.get("kararlar") or [], [x for x in r.get("isler") or [] if isinstance(x, dict)], r.get("acik_kalanlar") or []
+    if not (ka or isl or ac): return ""
+    b = _iso(r.get("bas")); gun = b.date().isoformat() if b else None
+    say = lambda ad, n: f"<h3>{ad} <span class=say>{n}</span></h3>"
+    y = ["<section class=cikti><h2>Toplantı çıktısı</h2>"]
+    if ka:
+        y.append(say("Kararlar", len(ka)) + "<ol class=karar>" + "".join(
+            f"<li><span class=no>{i}</span><div><p>{e(x.get('metin'))}</p>" + (f"<p class=alt>{e(' · '.join(v for v in (x.get('kim'), _kisa_saat(x.get('saat'))) if v))}</p>" if x.get("kim") or x.get("saat") else "") + "</div></li>"
+            for i, x in enumerate(ka, 1)) + "</ol>")
+    if isl:
+        h, onceki = [], None
+        for _, x in _sahibe_gore(isl):
+            k = _kucuk(x.get("kim")).strip(); tr = x.get("tarih_metin") or x.get("tarih")
+            sn = "dikkat" if x.get("tarih") and gun and x["tarih"] <= gun else "ileri" if tr else "yok"
+            h.append(f"<li{' class=ayni' if onceki is not None and k == onceki else ''}><span class=kim>{e(x.get('kim') or '—')}</span><span class=ne>{e(x.get('metin'))}</span>"
+                     f"<span class='trh {sn}'>{e(tr or 'tarihsiz')}</span></li>"); onceki = k
+        y.append(say("İşler", len(isl)) + "<ul class=isler>" + "".join(h) + "</ul>")
+    if ac:
+        y.append(say("Açık kalanlar", len(ac)) + "<ul class=acik>" + "".join(f"<li><i class=halka></i><div><p>{e(x.get('metin'))}</p>" + (f"<p class=alt>{e(x['kim'])}</p>" if x.get("kim") else "") + "</div></li>" for x in ac) + "</ul>")
+    return "".join(y) + "</section>"
 def rapor_html(r, resimler=None):  # tek dosya, kendi içinde: CSS gömülü, ekranlar data: adresiyle (resimler {n: "data:image/…;base64,…"}); betik ve dış bağlantı yok
     import html as H
     r = r or {}; e = lambda v: H.escape(str(v or ""), quote=True); resimler = resimler or {}
@@ -447,11 +637,7 @@ def rapor_html(r, resimler=None):  # tek dosya, kendi içinde: CSS gömülü, ek
     oz = r.get("ozet") or {}
     if oz.get("cumle"): y.append(f"<p class=ozet>{e(oz['cumle'])}</p>")
     if oz.get("maddeler"): y.append("<ul>" + "".join(f"<li>{e(m)}</li>" for m in oz["maddeler"]) + "</ul>")
-    if r.get("isler"):
-        y.append("<h2>İşler</h2><ol>" + "".join(f"<li>{('<span class=kim>' + e(x.get('kim')) + '</span> — ') if x.get('kim') else ''}{e(x.get('metin'))}"
-                                              + (f"<span class=tarih>{e(x.get('tarih_metin') or x.get('tarih'))}</span>" if x.get("tarih_metin") or x.get("tarih") else "") + "</li>" for x in r["isler"]) + "</ol>")
-    for ad, al in (("Kararlar", "kararlar"), ("Açık kalanlar", "acik_kalanlar")):
-        if r.get(al): y.append(f"<h2>{ad}</h2><ul>" + "".join(f"<li>{e(x.get('metin'))}{(' <span class=kunye>(' + e(x['kim']) + ')</span>') if x.get('kim') else ''}</li>" for x in r[al]) + "</ul>")
+    y.append(cikti_html(r, e))
     for b in r.get("bolumler") or []:
         y.append(f"<section class=bolum><h2><span class=saat>{e(_kisa_saat(b.get('bas')))}–{e(_kisa_saat(b.get('bit')))}</span> {e(b.get('baslik'))}</h2>"
                  + (f"<p>{e(b['metin'])}</p>" if b.get("metin") else "") + "".join(sekil(n) for n in b.get("ekranlar") or []) + "</section>")

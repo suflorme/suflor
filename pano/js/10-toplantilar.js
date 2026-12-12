@@ -134,7 +134,7 @@ const TOP=(()=>{
     const bolumOf=s=>Math.max(0,sonIdx(B,s,b=>b.s))
     const ekran=(r.ekranlar||[]).filter(e=>e.dosya).map(e=>({n:e.n,dosya:e.dosya,a:e.aciklama||'',s:typeof e.sn==='number'?Math.max(0,Math.min(SURE,e.sn)):0})).sort((a,b)=>a.s-b.s||a.n-b.n)
     ekran.forEach((e,i)=>{e.i=i;e.b=bolumOf(e.s)});ham.forEach(x=>{x.b=bolumOf(x.sn)})
-    const isler=(rapor?r.isler||[]:[]).map(x=>({...x,s:typeof x.sn==='number'?Math.max(0,x.sn):null})).map(x=>({...x,b:x.s!==null?bolumOf(x.s):null}))
+    const isler=(r.isler||[]).map(x=>({...x,ben:!!x.ben||(!rapor&&benMi(x.kim||'',benAd)),s:typeof x.sn==='number'?Math.max(0,x.sn):null})).map(x=>({...x,b:x.s!==null?bolumOf(x.s):null}))  // eski toplantıda özetin "Toplantı çıktısı"ndan
     const sorular=(rapor?r.sorular||[]:[]).map(x=>({...x,s:typeof x.sn==='number'?Math.max(0,x.sn):null})).map(x=>({...x,b:x.s!==null?bolumOf(x.s):null}))
     if(yapayBos(B,ham,ekran))B=B.filter((b,i)=>ham.some(x=>x.b===i)||ekran.some(e=>e.b===i)).map(b=>b)
     if(B.some(b=>b.yapay)){const yeni=s=>Math.max(0,sonIdx(B,s,b=>b.s));ekran.forEach(e=>{e.b=yeni(e.s)});ham.forEach(x=>{x.b=yeni(x.sn)})}
@@ -225,6 +225,31 @@ const TOP=(()=>{
   const gonderim=x=>{const g=x.gonderim||{};if(!g.durum||['yok','bekliyor'].includes(g.durum))return'';return`<span class="tpEtk solgun">${esc(g.durum==='acildi'?(g.hedef==='takvim'?L('Takvim sayfası açıldı'):L('Taslak açıldı')):g.durum==='hata'?L('Açılamadı'):g.hedef==='animsatici'?L('Anımsatıcılar’da'):g.hedef==='takvim'?L('Takvimde'):L('Gönderildi'))}</span>`}
   const isAn=x=>x.s===null?'<span></span>':x.saat_dogru===false?`<span class="tpAn tpMono solgun" title="${L('Bu saat dökümde doğrulanamadı')}">${saat(x.s)}</span>`:an(x.s)
   const isRenk=x=>x.ben?'var(--k-ben)':(D.KI[x.kim]!==undefined?kRenk(D.KI[x.kim]):'var(--metin)')
+  // 12 Aralık: Toplantı çıktısı (kararlar, işler, açık kalanlar) — rapor ve eski toplantıda aynı blok. Kırmızı yalnız bugün ya da son 14 günde geciken işte
+  const bugunS=()=>{const b=new Date();return b.getFullYear()+'-'+p2(b.getMonth()+1)+'-'+p2(b.getDate())}
+  const trhEtk=x=>{const t=/^\d{4}-\d{2}-\d{2}$/.test(x.tarih||'')?x.tarih:'',bs=bugunS(),m=x.tarih_metin||(t?goreliTarih(t):'')
+    if(!t&&!m)return`<span class="tpTrh yok">${L('tarihsiz')}</span>`
+    if(t===bs)return`<span class="tpTrh dikkat" title="${esc(m)}">${L('bugün')}</span>`
+    const gec=t&&t<bs?Math.round((tarihOf(bs)-tarihOf(t))/864e5):0
+    return gec>0&&gec<=14?`<span class="tpTrh dikkat" title="${esc(m)}">${esc(L('{t} · gecikti',{t:m}))}</span>`:`<span class="tpTrh${gec?' gecmis':''}">${esc(m)}</span>`}
+  const sahipAnah=x=>katla(x.kim||'').trim()||'\uffff'
+  const sahibeGore=ls=>{const s={};ls.forEach((x,i)=>{const k=sahipAnah(x);if(!(k in s))s[k]=[x.ben?0:1,i]});return ls.map((x,i)=>({x,i})).sort((a,b)=>{const p=s[sahipAnah(a.x)],r_=s[sahipAnah(b.x)];return p[0]-r_[0]||p[1]-r_[1]||a.i-b.i})}
+  function ciktiHtml(onec){const r=D.r,ka=(r.kararlar||[]).map(x=>({...x,s:typeof x.sn==='number'?Math.max(0,x.sn):null})),ac=r.acik_kalanlar||[],isl=D.isler
+    if(!ka.length&&!isl.length&&!ac.length)return''
+    const say=(ad,n)=>`<div class="tpOluk tpKunye">${ad} <span class="tpMono tpSayi">${n}</span></div>`,yan=()=>{const h=onec?`<div class=tpK3>${onec}</div>`:'';onec='';return h}
+    const ozet=[ka.length?L('{n} karar',{n:ka.length}):'',isl.length?L('{n} iş',{n:isl.length}):'',ac.length?L('{n} açık kalan',{n:ac.length}):''].filter(Boolean).join(' · ')
+    let h=`<section class=tpCikti id=tpCikti aria-label="${L('Toplantı çıktısı')}"><div class="tpIzgara tpCiktiBas"><div class="tpK23"><h2>${L('Toplantı çıktısı')}</h2><span class="tpKunye">${esc(ozet)}</span></div></div>`
+    if(ka.length)h+=`<div class="tpIzgara tpCiktiSatir">${say(L('Kararlar'),ka.length)}<div class=tpK2><ol class="tpCiktiL tpKararL">`
+      +ka.map((x,i)=>`<li><span class="tpNo tpMono">${i+1}</span><div><p class=tpCm>${esc(x.metin)}</p>${x.kim||x.s!==null?`<p class=tpCAlt>${x.kim?`<span>${esc(x.kim)}</span>`:''}${x.s!==null?an(x.s):''}</p>`:''}</div></li>`).join('')+`</ol></div>${yan()}</div>`
+    if(isl.length){let onceki=null;const bugunN=isl.filter(x=>x.tarih===bugunS()).length
+      h+=`<div class="tpIzgara tpCiktiSatir tpIslerSatir">${say(L('İşler'),isl.length)}<div class=tpK2><ol class=tpIsler>`
+        +sahibeGore(isl).map(({x,i})=>{const k=sahipAnah(x),ayni=k===onceki;onceki=k
+          return`<li class="${ayni?'ayni':''}${x.ben?' ben':''}"><span class=tpKim style="color:${isRenk(x)}" title="${esc(x.kim||'')}">${x.ben?L('Ben'):esc(x.kim||'—')}</span><span class=tpNe>${esc(x.metin)}${gonderim(x)}${hzDug(i)}</span>${trhEtk(x)}${isAn(x)}</li>`}).join('')
+        +`</ol><p class=tpIslerAlt>${bugunN?esc(L('{n} işin tarihi bugün.',{n:bugunN}))+' ':''}${isl.some(x=>x.s!==null)?(D.sesVar?L('Saate tıkla, o an çalar.'):L('Saate tıkla, döküm o ana gider.')):''}</p></div>${yan()}</div>`}
+    if(ac.length)h+=`<div class="tpIzgara tpCiktiSatir">${say(L('Açık kalanlar'),ac.length)}<div class=tpK2><ul class="tpCiktiL tpAcikL">`
+      +ac.map(x=>`<li><i class=tpHalka aria-hidden=true></i><div><p class=tpCm>${esc(x.metin)}</p>${x.kim?`<p class=tpCAlt><span>${esc(x.kim)}</span></p>`:''}</div></li>`).join('')+`</ul></div>${yan()}</div>`
+    if(r.oneri)h+=`<div class="tpIzgara tpCiktiSatir"><div class="tpOluk tpKunye">${L('Öneri')}</div><p class="tpK2 tpOneri">${esc(r.oneri)}</p></div>`
+    return h+'</section>'}
   function payHtml(){const pay=(D.r.konusma_payi||[]).filter(p=>p.oran>0);if(!pay.length)return''
     const rk=p=>D.KI[p.kim]!==undefined?kRenk(D.KI[p.kim]):'var(--k-diger)'
     return`<div class="tpOluk tpKunye">${L('Konuşma payı')}</div><div class=tpK2><div class=tpPayYazi>${pay.map(p=>`<span><i class=tpNokta style="--k:${rk(p)}"></i>${esc(p.kim)}<b class=tpMono>%${String(Math.round(p.oran)).replace('.',',')}</b></span>`).join('')}</div><div class=tpPayCubuk>${pay.map(p=>`<i style="flex:${p.oran};--k:${rk(p)}"></i>`).join('')}</div><p class=tpDipnot>${L('Pay, döküm satırlarının süresinden hesaplanır.')}</p></div>`}
@@ -244,14 +269,13 @@ const TOP=(()=>{
     if(D.rapor){const oz=r.ozet||{},md=oz.maddeler||[]
       if(oz.cumle)h+=`<div class="tpIzgara tpOzetSatir" id=tpOzet><div class="tpOluk tpKunye">${L('Özet')}</div><p class="tpOzet tpK23">${esc(oz.cumle)}</p></div>`
       const onec=md.length?`<span class=tpKunye>${L('Öne çıkanlar')}</span><ul class=tpOnec>${md.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:''
-      if(D.isler.length){const bugunN=D.isler.filter(x=>isTarih(x).includes(L('bugün'))&&!isTarih(x).includes('solgun')).length
-        h+=`<div class="tpIzgara tpIslerSatir"><div class="tpOluk tpKunye">${L('İşler')} <span class="tpMono tpSayi">${D.isler.length}</span></div><div class=tpK2><ol class=tpIsler>`
-          +D.isler.map((x,k)=>`<li><span class=tpKim style="color:${isRenk(x)}">${esc(x.kim||'—')}</span><span class=tpNe>${esc(x.metin)}${isTarih(x)}${gonderim(x)}${hzDug(k)}</span>${isAn(x)}</li>`).join('')
-          +`</ol><p class=tpIslerAlt>${bugunN?esc(L('{n} işin tarihi bugün.',{n:bugunN}))+' ':''}${D.sesVar?L('Saate tıkla, o an çalar.'):L('Saate tıkla, döküm o ana gider.')}</p></div>${onec?`<div class=tpK3>${onec}</div>`:''}</div>`}
+      const cikti=ciktiHtml(onec)
+      if(cikti)h+=cikti
       else if(onec)h+=`<div class="tpIzgara tpIslerSatir"><div class="tpOluk tpKunye">${L('Öne çıkanlar')}</div><div class=tpK2><ul class="tpOnec ana">${md.map(o=>`<li>${esc(o)}</li>`).join('')}</ul></div></div>`}
     else{const p=[L('{n} satır döküm',{n:(r.satir||0).toLocaleString(loc())})];if(D.ekran.length)p.push(L('{n} ekran görüntüsü',{n:D.ekran.length}));p.push(D.sesVar?L('ses kaydı var'):L('ses kaydı yok'))
       if(r.ozet_md){h+=`<div class="tpIzgara tpOzetSatir" id=tpOzet><div class="tpOluk tpKunye">${L('Özet')}</div><div class=tpK2><div class="tpMd kisa" id=tpMd>${mdHtml(String(r.ozet_md).replace(/^\s*#\s+.*\n/,'').replace(/^\s*_[^\n]*_\s*\n/,''))}</div>`
-        +`<div class=tpMdAlt><button type=button class=tpMetinDugme data-tp=mdac aria-expanded=false>${ik('asagi')}<span>${L('Özetin tamamı')}</span></button>${r.ozet_id?`<button type=button class=tpMetinDugme data-tp=ozetac data-id="${esc(r.ozet_id)}">${L('Özeti aç')}</button>`:''}</div></div></div>`}
+        +`<div class=tpMdAlt><button type=button class=tpMetinDugme data-tp=mdac aria-expanded=false>${ik('asagi')}<span>${L('Özetin tamamı')}</span></button>${r.ozet_id?`<button type=button class=tpMetinDugme data-tp=ozetac data-id="${esc(r.ozet_id)}">${L('Özeti aç')}</button>`:''}</div></div></div>`+ciktiHtml('')}
+      else if(ciktiHtml(''))h+=ciktiHtml('')
       else h+=`<div class="tpIzgara tpOzetSatir" id=tpOzet><div class="tpOluk tpKunye">${L('Özet')}</div><div class=tpK23><p class=tpBosMetin>${r.satir?L('Bu toplantının raporu yok.'):L('Bu toplantıda konuşma kaydedilmemiş.')}</p><p class=tpBosAlt>${esc(L('Kayıtta: {x}.',{x:p.join(', ')}))}</p></div></div>`}
     // bölümler (raporda) ya da saat dilimleri (eski toplantıda döküm açık gelir)
     const yapay=D.B[0].yapay
