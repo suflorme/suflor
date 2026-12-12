@@ -16,7 +16,7 @@ POSTA_GONDER_RX = re.compile(r"(?i)\b(gönderdiğim|gönderdim|yolladığım|yol
 _POSTA_BOS = {"mail", "maili", "mailler", "posta", "eposta", "e-posta", "ileti", "gelen", "kutusu", "son", "bana", "benim", "var", "mı", "mi", "geldi", "gelmiş", "neler", "hangi",
               "kimden", "okunmamış", "bugün", "dün", "hafta", "bu", "şu", "bir", "ne", "kim", "yazmış", "atmış", "cevap", "yanıt", "about", "from", "the", "any", "email", "emails"}
 def posta_acik(): return AYAR.get("eposta_oku") is True
-# v0.224.2: Mail kapalıyken yeni ileti Mac'e inmez; pano "Mail kapalı" uyarısı + "Mail'i aç" (yalnız düğmeyle, kendiliğinden açılmaz). Ayar eposta_mail_uyari (varsayılan açık).
+# v0.224.2: Mail kapalıyken yeni ileti Mac'e inmez; durum /status posta.mail_acik alanında (v0.262.0: pano uyarısı ve "Mail'i aç" kalktı).
 MAIL = {"t": 0.0, "acik": None}
 def _mail_pgrep():  # Mail süreci çalışıyor mu (testte değiştirilir)
     try: return subprocess.run(["pgrep", "-x", "Mail"], capture_output=True, timeout=5).returncode == 0
@@ -32,17 +32,11 @@ def posta_son_gelen():  # en yeni gelen (gönderilen değil) iletinin zamanı (I
     ts = [x.get("t") for x in POSTA["iletiler"] if not x.get("gonderilen") and x.get("t")]
     try: return max(ts, key=lambda t: _zaman(t)) if ts else None
     except (ValueError, TypeError): return None
-def posta_mail_kapali(): return AYAR.get("eposta_mail_uyari") is not False and mail_acik_mi() is False
-def posta_mail_ac():  # panodaki "Mail'i aç": arka planda (öne gelmez) açar
-    try: r = subprocess.run(["open", "-g", "-a", "Mail"], capture_output=True, timeout=15)
-    except (OSError, subprocess.SubprocessError): return {"ok": False, "err": "açılamadı"}
-    if r.returncode != 0: return {"ok": False, "err": "açılamadı"}
-    MAIL["t"] = 0.0; print("POSTA: Mail düğmeyle açıldı"); POSTA["t"] = 0.0
-    return {"ok": True}
+def posta_mail_kapali(): return mail_acik_mi() is False  # asistanın e-posta cevabına not (aşağıda)
 def posta_view():
     if not posta_acik(): return None
     return {"durum": POSTA["durum"], "hata": POSTA["hata"], "n": len(POSTA["iletiler"]), "guncel": POSTA["guncel"], "uygulama": os.path.isdir(POSTA_APP),
-            "mail_acik": mail_acik_mi(), "son_gelen": posta_son_gelen(), "mail_uyari": posta_mail_kapali()}
+            "mail_acik": mail_acik_mi(), "son_gelen": posta_son_gelen()}
 def posta_ad_haritasi():  # 12 Kasım: {adres (küçük harf): kayıttaki ad} — adres tek kişide geçiyorsa; Mail'deki gönderen adı takma ad olabilir (kayıt veritabanı kişi/adres tabloları)
     h, cift = {}, set()
     try:

@@ -1,63 +1,47 @@
 #!/usr/bin/env python3
-# Söküm 1 (v0.261.0): defter varsayılan kapalı (ayar `defter`, Ayarlar'da görünmez). Tek kapı yapi.defter_acik: okuyanlar boş, yazanlar DefterKapali;
-# veritabanı silinmez; kişi eş adları açık kalır. Aktarıcı: /status defter false, yazan uçlar {ok: false, err: "kapalı"}, okuyan uçlar boş, e-posta takibi
-# ayarı açık olsa da çalışmaz. Pano: menüde Kararlar ve işler / Ekip yok, komut penceresinde defter komutu yok, Bugün'de e-posta bölümü yok, son toplantılar
-# Toplantılar'a bağlı. Asistan: kayıt araçları ve kayıt komutları kapalı, "projede tutuluyor" der. Hazırlıkta yazışma bulma posta.py ile sürer.
+# Kayıt sökümü izi kalmadı (Söküm 2, v0.262.0): karar ve iş kaydı, Ekip sayfası, e-posta takibi, gün planı, değerlendirici, proaktif öneri, mutabakat, iş kopyası, belge önerisi,
+# kapanış turu, dış kayıt, ortak bulut, Basecamp okuma, Anımsatıcı eşitlemesi ve karar grafı koddan çıktı. Bu test geri dönüşü yakalar: aktarıcı kaynağı ve rota tablosu,
+# yalıtılmış aktarıcıda kalkan uçlar ve /status alanları, pano menüsü, /bugun-veri, asistan araç listeleri, ayar kümesi (eski ayar dosyasıyla da), "karar-grafi.sqlite" adı.
+# Not: /status'taki toplantı bölümü alanı (S48) KALIR; ona bakılmaz.
 #   PYTHONDONTWRITEBYTECODE=1 python3 -B test/defter-kapali.py      (kaldı → çıkış 1)
 AT = "\x40"  # e-posta biçimi kaynakta geçmesin (açık depo taraması)
-import ast, datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)
-os.environ.pop("SUFLOR_DEFTER", None)
-import yapi; from bosport import bos_port; from pano_kaynak import pano_js
+from bosport import bos_port; from pano_kaynak import pano_js, pano_kaynak
 from ortak_yol import ORTAK as ORTAK_YOL
 hata = []
 def bak(ad, k):
     print(("✓ " if k else "✗ ") + ad)
     if not k: hata.append(ad)
 def oku(p): return open(os.path.join(KOD, p), encoding="utf-8").read()
+DF = "def" + "ter"  # kalkan ayar adı ve işlev öneki; kaynakta düz yazılmaz
+KALKAN_UC = ["/kayitlar", "/kayit-menu", "/kayit-eylem", "/kayit-not", "/karar-onay", "/is-durum", "/disa-aktar", "/belge-oneri", "/mutabakat", "/is-kopya", "/ortak", "/eposta-onemli",
+             "/proaktif", "/gundem-taslagi", "/kapanis-turu", "/dusunme", "/animsatici", "/mail-ac"]
+KALKAN_AYAR = [DF, "dis_" + DF, "eposta_takip", "eposta_onemsiz", "eposta_vip", "eposta_hatirlat", "eposta_hatirlat_sesli", "eposta_mail_uyari", "eposta_claude_siralama", "mutabakat",
+               "proaktif_oneri", "toplanti_sonrasi_sesli", "basecamp_oku", "animsatici"]
+KALKAN_STATUS = ["proaktif", "proaktif_durum", "gun_plani", "animsatici", "mutabakat", "is_kopya"]
 T = tempfile.mkdtemp(prefix="suflor-defterk-"); C = os.path.join(T, "canli"); os.makedirs(C); rl = None
-bugun = datetime.date.today(); GUN = lambda n: (bugun + datetime.timedelta(days=n)).isoformat()
 try:
-    # --- 1. yapi.py kapısı ---------------------------------------------------------------------------------------------
-    AY = os.path.join(T, "ayar.json"); os.environ["SUFLOR_AYAR"] = AY
-    json.dump({"ad": "Ayşe Deneme"}, open(AY, "w")); bak("ayar dosyasında defter yok → kapalı", yapi.defter_acik() is False)
-    json.dump({"ad": "Ayşe Deneme", "defter": True}, open(AY, "w")); time.sleep(0.01); os.utime(AY, (time.time() + 2, time.time() + 2))
-    bak("ayar defter: true → açık", yapi.defter_acik() is True)
-    D1 = GUN(-1) + "-1000-Butce"
-    open(os.path.join(C, D1 + ".md"), "w", encoding="utf-8").write("# Canlı transkript — B\n\n| Saat | Konuşmacı | Metin | İşaret |\n|---|---|---|---|\n| 10:00:00 | Ayşe Deneme | merhaba | |\n")
-    yapi.graf_yaz(C, {"baslik": "Bütçe", "tarih": GUN(-1), "maddeler": [{"baslik": "G", "ogeler": [{"tur": "karar", "metin": "Bütçe 120 bin", "netlik": "ortuk"},
-                  {"tur": "is", "metin": "Tabloyu güncelle", "sahip": "Ayşe Deneme", "tarih": GUN(-2)}]}]}, D1 + ".md")
-    yapi.kisi_es_ekle(C, "Aise D", "Ayşe Deneme")
-    acik_v = yapi.bugun_veri(C, "Ayşe Deneme")
-    bak("defter açıkken kayıtlar okunur (hazırlık)", len(acik_v["kendi"]) == 1 and len(acik_v["teyit"]) == 1)
-    db = os.path.join(C, "karar-grafi.sqlite"); boy = os.path.getsize(db)
-    json.dump({"ad": "Ayşe Deneme"}, open(AY, "w")); os.utime(AY, (time.time() + 4, time.time() + 4))
-    bak("ayar silinince kapalı", yapi.defter_acik() is False)
-    bv = yapi.bugun_veri(C, "Ayşe Deneme"); kl = yapi.kayit_listesi(C, "Ayşe Deneme")
-    bak("okuyan: bugun_veri boş, kayit_listesi boş, sozler boş, graf_kisi boş", bv["kendi"] == [] and bv["teyit"] == [] and bv["son_karar"] is None and kl["kayitlar"] == []
-        and yapi.sozler(C) == [] and yapi.graf_kisi(C, "Ayşe Deneme") == [] and yapi.onay_listesi(C) == [])
-    kt = yapi.kapanis_turu(C, ["Ayşe Deneme"], "Ayşe Deneme")
-    bak("kapanış turu boş → blok yok (boş '0 karar' cümlesi yok)", yapi.kapanis_blogu(kt) == "")
-    g = yapi.guncellik(C, ["Ayşe Deneme"], "Ayşe Deneme", "Bütçe", "Gündem:\n- Bütçe durumu\n- Tedarikçi")
-    gb = yapi.guncellik_blogu(g)
-    bak("güncellik: davet gündemi kalır, kayıt adayı yok; blokta karar/iş satırı yok", [x["baslik"] for x in g["gundem"]] == ["Bütçe durumu", "Tedarikçi"] and not g["kararlar"]
-        and "Tabloyu güncelle" not in gb and "120 bin" not in gb)
-    def red(f):
-        try: f(); return False
-        except yapi.DefterKapali: return True
-    bak("yazan: soz_ekle, graf_yaz, kayit_durum → DefterKapali", red(lambda: yapi.soz_ekle(C, "Ayşe", "Yeni iş metni")) and red(lambda: yapi.graf_yaz(C, {"maddeler": []}, D1 + ".md"))
-        and yapi.kayit_durum(C, "s2", "yapildi") in (None, (None, None)))
-    bak("eylem_esle / sozler_tasi / belge_onerileri zararsız boş", yapi.eylem_esle(C, [{"tur": "eposta", "id": "e1", "baslik": "x"}], "Ayşe") == 0 and yapi.sozler_tasi(C) == 0
-        and yapi.belge_onerileri(C)["oneriler"] == [])
-    bak("kişi eş adları defterden bağımsız (liste, ekle)", ("Aise D", "Ayşe Deneme") in yapi.kisi_es_liste(C) and yapi.kisi_es_ekle(C, "Aişe", "Ayşe Deneme"))
-    bak("veritabanı silinmedi, taşınmadı", os.path.exists(db) and os.path.getsize(db) >= boy)
-    # --- 2. aktarıcı ------------------------------------------------------------------------------------------------------
-    PORT = bos_port(8799); U = f"http://127.0.0.1:{PORT}"
+    # --- 1. aktarıcı kaynağı ve rota tablosu ------------------------------------------------------------------------------
+    rs = oku("relay.py")
+    bak("relay.py: kalkan uçlar kaynakta geçmez", not [u for u in KALKAN_UC if f'"{u}"' in rs])
+    bak("relay.py: rota() kayıt kapısı bağımsız değişkeni almaz, kayıt üçlü (f, pano, tam)", "def rota(yontem, *yollar, pano=False, tam=False):" in rs and "t[y] = (f, pano, tam)" in rs and DF + "_acik" not in rs)
+    bak("relay.py: kalkan bölümler yüklenmez (animsatici, mutabakat, dusunme, eposta-takip, is-kopya, ortak-klasor, toplanti-sonrasi, degerlendir, basecamp-oku, ortak_bulut)",
+        not [b for b in ("animsatici", "mutabakat", "dusunme", "eposta-takip", "is-kopya", "ortak-klasor", "toplanti-sonrasi", "degerlendir", "basecamp-oku", "ortak_bulut") if f'bolum("{b}")' in rs or f"{b}.py" in rs])
+    bak("kalkan dosyalar yok", not [f for f in ("aktarici/animsatici.py", "aktarici/mutabakat.py", "aktarici/dusunme.py", "aktarici/eposta-takip.py", "aktarici/is-kopya.py", "aktarici/ortak-klasor.py", "aktarici/toplanti-sonrasi.py",
+                                                  "aktarici/degerlendir.py", "aktarici/basecamp-oku.py", "ortak_bulut.py", "basecamp-baglan.py") if os.path.exists(os.path.join(KOD, f))])
+    gr = rs[rs.index("GIZLI_RED = {"):]; gr = gr[:gr.index("}")]
+    bak("GIZLI_RED'de kalkan uçlar yok; tepki kaynakları yalnız tazi ve kesisim", not [u for u in KALKAN_UC if f'"{u}"' in gr] and 'TEPKI_KAYNAK, TEPKI_DEGER = ("tazi", "kesisim")' in rs)
+    ay_blok = rs[rs.index("AYAR_PANO = {"):rs.index("def kisilik_listesi")]
+    bak("AYAR_PANO: kalkan ayar anahtarı yok", not [k for k in KALKAN_AYAR if f'"{k}":' in ay_blok])
+    # --- 2. yalıtılmış aktarıcı: eski ayar dosyasıyla açılır, kalkan uçlar yok, /status alanları yok ---------------------------
+    PORT = bos_port(8794); U = f"http://127.0.0.1:{PORT}"; AY = os.path.join(T, "ayar.json")
     json.dump({"durum": "ok", "olaylar": []}, open(os.path.join(T, "takvim.json"), "w"))
     json.dump({"alan": "Deneme", "ad": "Ayşe Deneme", "uygulama": T, "proje": T, "ortak": ORTAK_YOL, "port": PORT, "gelistirici": True, "konusma": False, "yerel_ses": False,
-               "eposta_oku": True, "eposta_takip": True, "animsatici": True, "mutabakat": True}, open(AY, "w"))
-    rl = subprocess.Popen([sys.executable, "relay.py", "--dir", C, "--port", str(PORT)], cwd=KOD, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_TEST_BASLAT="1", SUFLOR_AYAR=AY,
-                          SUFLOR_TEST_ET_DONGU_YOK="1"), stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT)
+               "eposta_oku": True, DF: True, "eposta_takip": True, "dis_" + DF: [{"ad": "Eski", "yol": "/yok"}], "animsatici": True, "mutabakat": True, "proaktif_oneri": True,
+               "eposta_vip": ["x" + AT + "ornek.test"], "toplanti_sonrasi_sesli": True, "basecamp_oku": True}, open(AY, "w"))
+    rl = subprocess.Popen([sys.executable, "relay.py", "--dir", C, "--port", str(PORT)], cwd=KOD, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_TEST_BASLAT="1", SUFLOR_AYAR=AY),
+                          stdout=open(os.path.join(T, "relay.log"), "w"), stderr=subprocess.STDOUT)
     for _ in range(60):
         if os.path.exists(os.path.join(C, "kart-anahtari.txt")): break
         time.sleep(0.25)
@@ -65,62 +49,54 @@ try:
     def al(yol, govde=None):
         r = urllib.request.Request(U + yol, data=json.dumps(govde).encode() if govde is not None else None, headers={"X-Suflor-Anahtar": key, "Content-Type": "application/json",
                                    "Origin": U, "Referer": U + "/"}, method="POST" if govde is not None else "GET")
-        try: return json.load(urllib.request.urlopen(r, timeout=15))
+        try:
+            b = urllib.request.urlopen(r, timeout=15).read()
+            try: return json.loads(b)
+            except ValueError: return {"_html": True}
         except urllib.error.HTTPError as e: return {"_kod": e.code}
     st = al("/status")
-    bak("/status defter false; mutabakat ve anımsatıcı ayarı açık olsa da kapalı", st.get("defter") is False and st.get("mutabakat") is None
-        and not ((st.get("animsatici") or {}).get("acik")))
-    k = al("/kayitlar"); b = al("/bugun-veri")
-    bak("okuyan uçlar boş: /kayitlar, /bugun-veri, /belge-oneri, /kapanis-turu", k.get("kayitlar") == [] and b.get("kendi") == [] and b.get("teyit") == []
-        and (al("/belge-oneri").get("oneriler") or []) == [] and not al("/kapanis-turu").get("blok"))
-    for yol, gv in (("/karar-onay", {"idler": ["k1"]}), ("/is-durum", {"id": "s2", "durum": "yapildi"}), ("/kayit-eylem", {"id": "s2", "eylem": "ertele", "vade": GUN(3)}),
-                    ("/kayit-not", {"id": "s2", "metin": "not"}), ("/disa-aktar", {"bicim": "csv"}), ("/belge-oneri", {"islem": "reddet", "id": "o1"}), ("/mutabakat", {"islem": "calistir"}),
-                    ("/is-kopya", {"islem": "ayri"}), ("/ortak", {"islem": "esitle"}), ("/eposta-onemli", {"islem": "yoksay", "id": "1"}), ("/proaktif", {"islem": "gordu"})):
-        r = al(yol, gv); bak(f"yazan uç kapalı: {yol}", r == {"ok": False, "err": "kapalı"})
-    e = al("/eposta-onemli")
-    bak("e-posta takibi: ayarda eposta_takip ve eposta_oku açık olsa da çalışmaz", e.get("izin") is False and e.get("kapali") is True)
-    ay = st.get("ayarlar") or {}
-    dg = ay.get("deger") or {}
-    bak("ayar defter AYAR_PANO'da (varsayılan kapalı), 'varsayılana dön' değiştirmez; eposta_takip varsayılan kapalı",
-        '"defter": ("bool", False, None)' in oku("relay.py") and '"eposta_takip": ("bool", False, None)' in oku("relay.py") and "defter" not in (ay.get("varsayilan") or {"defter": 1}))
-    with open(os.path.join(C, "karar-grafi.sqlite"), "rb") as f: bak("aktarıcı açıldıktan sonra da veritabanı yerinde", len(f.read(16)) == 16)
-    # tc: yazan alt komutlar bir şey yazmaz, graf silmez
-    E = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=AY)
-    r = subprocess.run([sys.executable, "-B", "toplanti-claude.py", "--dir", C, "--relay", U, "graf", "--hepsini-sil"], cwd=KOD, capture_output=True, text=True, timeout=60, env=E)
-    bak("tc graf --hepsini-sil: defter kapalı, silmez", "defter kapalı" in r.stdout and os.path.exists(os.path.join(C, "karar-grafi.sqlite")))
-    r = subprocess.run([sys.executable, "-B", "toplanti-claude.py", "--dir", C, "--relay", U, "soz", "ekle", "Rapor gönderecek", "--kim", "Can Örnek"], cwd=KOD, capture_output=True, text=True, timeout=60, env=E)
-    bak("tc soz ekle: defter kapalı, yazmaz", "defter kapalı" in r.stdout and r.returncode == 0)
-    r = subprocess.run([sys.executable, "-B", "toplanti-claude.py", "--dir", C, "--relay", U, "kapanis"], cwd=KOD, capture_output=True, text=True, timeout=60, env=E)
-    bak("tc kapanis: kapalı denir", "defter kapalı" in r.stdout)
-    # --- 3. hazırlıkta yazışma bulma (posta.py; e-posta takibi kapalı) -------------------------------------------------------
-    src = oku("aktarici/brifing-ses.py"); agac = ast.parse(src); ns = {"time": time, "datetime": datetime, "AYAR": {"eposta_oku": True}}
-    parca = [n for n in agac.body if (isinstance(n, ast.FunctionDef) and n.name == "_guncellik_epostalar") or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "GUNCELLIK_POSTA_GUN" for t in getattr(n.targets[0], "elts", [])))]
-    exec(compile(ast.Module(body=parca, type_ignores=[]), "brifing-ses.py", "exec"), ns)
-    simdi = datetime.datetime.now().astimezone()
-    ns.update(et_view=lambda: {"ok": True, "izin": False, "kapali": True}, posta_acik=lambda: ns["AYAR"]["eposta_oku"] is True,
-              POSTA={"durum": "ok", "iletiler": [{"t": (simdi - datetime.timedelta(days=1)).isoformat(), "ad": "Can Örnek", "adres": "can" + AT + "ornek.test", "konu": "Bütçe tablosu"},
-                                                 {"t": (simdi - datetime.timedelta(days=40)).isoformat(), "ad": "Eski", "adres": "e" + AT + "ornek.test", "konu": "Eski konu"}]})
-    ep = ns["_guncellik_epostalar"]()
-    bak("hazırlık: takip kapalıyken posta.py iletilerinden son 14 günün konuları (eski ileti yok)", [x["konu"] for x in ep] == ["Bütçe tablosu"] and ep[0]["ad"] == "Can Örnek")
-    g2 = yapi.guncellik(C, ["Can Örnek"], "Ayşe Deneme", "Bütçe", "Gündem:\n- Bütçe tablosu", epostalar=ep)
-    bak("hazırlık: yazışma gündem maddesine bağlanır (defter kapalıyken de)", any(a.get("tur") == "eposta" for m in g2["gundem"] for a in m["adaylar"]))
-    ns["AYAR"]["eposta_oku"] = False; bak("eposta_oku kapalıyken yazışma yok", ns["_guncellik_epostalar"]() == [])
-    # --- 4. pano ve asistan (kaynak) ---------------------------------------------------------------------------------------
-    js = pano_js()
-    bak("pano: kenar çubuğunda Kararlar ve işler / Ekip yalnız s.defter ile", "+(s.defter?o('kayit'" in js and "L('Ekip')):'')" in js)
-    bak("pano: git() ve bnCiz defter kapalıyken bu sayfalara gitmez (kısayol, komut, derin bağlantı)", "if((g==='kayit'||g==='ekip')&&last&&!last.defter)g='bugun'" in js and "if(!s.defter&&(bnGor==='kayit'||bnGor==='ekip'))" in js)
-    bak("pano: komut penceresinde defter komutları süzülür", js.count("{df:1,") == 5 and "(!c.df||dfAcik())" in js)
-    bak("pano: Bugün e-posta bölümü ve sayacı kapalı; son toplantılar Toplantılar'a bağlı", "function epBlok(){if(!dfAcik())return''" in js and "epV&&dfAcik()?" in js and "data-bn=tpac" in js and "a==='tpac'" in js)
-    bak("pano: Ayarlar'da defter satırları gizli", "AY_DEFTER=new Set(['dis_defter','eposta_onem_duzeyi'" in js and "(dfAcik()||!AY_DEFTER.has(k))" in js)
-    bk, nt, tl = oku("aktarici/bas-konus.py"), oku("aktarici/notlar.py"), oku("aktarici/talimat.py")
-    bak("asistan: Konuş kayıt araçları (kayit_listele/kayit_tarihce) defter kapalıyken yok; istemde 'projede takip edilir'", "def konus_vt_araclar()" in bk and "konus_vt_araclar() if vt" in bk
-        and "kararlar, işler ve görevler ilgili projede takip edilir" in bk)
-    bak("asistan: kayıt komutları tek kapıda reddedilir, kural metni projeye yönlendirir; sesli iş ekleme kapalı", "if komut in DEFTER_KOMUTLARI and not defter_acik()" in nt and "KAYIT_KAPALI_KURAL" in nt
-        and '_is_ayir(m) if "_is_ayir" in globals() and defter_acik()' in tl)
-    bak("arka plan: anımsatıcı, iş kopyası, düşünme, mutabakat, ortak klasör, toplantı sonrası hatırlatma, e-posta takibi defterle kapanır",
-        all("defter_acik()" in oku(f"aktarici/{m}.py") for m in ("animsatici", "is-kopya", "dusunme", "mutabakat", "ortak-klasor", "toplanti-sonrasi", "eposta-takip")))
-    bak("arsiv-mcp: defter araçları kapalıyken listelenmez", "if not yapi.defter_acik(): ARACLAR = [a for a in ARACLAR if a[0] not in DEFTER_ARACLARI]" in oku("arsiv-mcp.py"))
+    bak("eski ayar dosyasıyla (kalkan kayıt ayarları, eposta_takip …) aktarıcı hatasız açılır, /status gelir", "ad" in st and "Traceback" not in open(os.path.join(T, "relay.log"), errors="replace").read())
+    bak("/status: kalkan alanlar yok (proaktif, proaktif_durum, gun_plani, animsatici, mutabakat, is_kopya)", not [k for k in KALKAN_STATUS if k in st])
+    gv = (st.get("ayarlar") or {}); dg, vr = gv.get("deger") or {}, gv.get("varsayilan") or {}
+    bak("ayarlar görünümü: kalkan ayarlar ne değerde ne varsayılanda; eski dosyadaki değer görünmez", bool(dg) and not [k for k in KALKAN_AYAR if k in dg or k in vr])
+    bak("kalkan uçlar kapalı: GET ve POST 404 ya da JSON değil (pano kabuğuna düşmez, veri dönmez)", all(
+        (lambda r: r.get("_kod") in (404, 400, 403, 405) or r.get("_html") or r.get("ok") is False)(al(u)) and (lambda r: r.get("_kod") in (404, 400, 403, 405) or r.get("_html") or r.get("ok") is False)(al(u, {}))
+        for u in KALKAN_UC))
+    bak("kalkan uçlar kayıt, belge, e-posta verisi dönmez", all(not any(k in al(u) for k in ("kayitlar", "oneriler", "blok", "kendi", "teyit", "adaylar")) for u in KALKAN_UC))
+    b = al("/bugun-veri")
+    bak("/bugun-veri yalnız ok, ad, bekleyen_talimat", set(b) == {"ok", "ad", "bekleyen_talimat"})
+    ek = al("/status")
+    bak("kalkan ayarlar status'tan sonra da görünmez; veritabanı dosyası oluşmaz", not [k for k in KALKAN_AYAR if k in ((ek.get("ayarlar") or {}).get("deger") or {})] and not os.path.exists(os.path.join(C, "karar-grafi.sqlite")))
+    # --- 3. pano ---------------------------------------------------------------------------------------------------------
+    js, pk = pano_js(), pano_kaynak()
+    bak("pano: menüde Kararlar ve işler / Ekip yok", "L('Kararlar ve işler')" not in js and "L('Ekip')" not in js and "o('kayit'" not in js and "o('ekip'" not in js)
+    bak("pano: kalkan kayıt bölümü izi yok (dfAcik, AY_" + DF.upper() + ", epBlok)", not [x for x in ("dfAcik", "AY_" + DF.upper(), "epBlok", "s." + DF + "?", "last." + DF) if x in js])
+    bak("pano: kalkan uç adları betikte geçmez", not [u for u in KALKAN_UC if re.search(re.escape("'" + u + "'") + "|" + re.escape('"' + u + '"') + "|" + re.escape("`" + u), pk)])
+    # --- 4. asistan araç listeleri ----------------------------------------------------------------------------------------
+    bk, tcl, am = oku("aktarici/bas-konus.py"), oku("toplanti-claude.py"), oku("arsiv-mcp.py")
+    vt_mcp = re.search(r'VT_MCP_ARACLAR = "([^"]*)"', bk).group(1)
+    bak("Konuş: VT_MCP_ARACLAR'da kayit_listele/kayit_tarihce yok (kalan: vt_sema, vt_sor, kisi_bul, kisi_ozet)", not re.search(r"kayit_(listele|tarihce)", vt_mcp) and vt_mcp.count("mcp__suflorvt__") == 4)
+    vt_ar = tcl[tcl.index("VT_ARACLAR = ["):tcl.index("VT_ARACLAR = [") + 6000]; vt_ar = vt_ar[:vt_ar.index("\n]\n")] if "\n]\n" in vt_ar else vt_ar
+    bak("toplanti-claude.py: VT_ARACLAR'da kayit_listele/kayit_tarihce yok", not re.search(r'"name": "kayit_(listele|tarihce)"', tcl) and "def kayit_listele" not in tcl and "def kayit_tarihce" not in tcl)
+    ar_ad = re.findall(r'^\s+\("([a-z_]+)",', am[am.index("ARACLAR = ["):], re.M)
+    bak("arsiv-mcp.py: yalnız 4 toplantı aracı; karar/iş/açık soru aracı yok", ar_ad == ["toplanti_ara", "toplanti_listesi", "toplanti_ozeti", "toplanti_dokumu"] and not re.search(r"t_(karar|is|sorular|kararlar|isler)", am))
+    nt = oku("aktarici/notlar.py")
+    import ast
+    kd = next(n.value for n in ast.parse(nt).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "KAYIT_KOMUTLAR")
+    bak("notlar.py: kayıt komutları yalnız ozet_duzelt, eposta_taslak, toplanti_baslat, toplanti_bitir (karar/iş komutu yok)",
+        sorted(k.value for k in kd.keys) == ["eposta_taslak", "ozet_duzelt", "toplanti_baslat", "toplanti_bitir"])
+    # --- 5. karar grafı adı yalnız göç kodunda ----------------------------------------------------------------------------
+    sayac = {}
+    for kok, dizinler, dosyalar in os.walk(KOD):
+        dizinler[:] = [d for d in dizinler if d not in (".git", "test", "testler", "__pycache__", "node_modules") and not d.startswith(".claude")]
+        for f in dosyalar:
+            if not f.endswith((".py", ".js", ".html", ".swift", ".command", ".json", ".sh", ".css")): continue
+            try: s = open(os.path.join(kok, f), encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError): continue
+            if "karar-grafi.sqlite" in s: sayac[os.path.relpath(os.path.join(kok, f), KOD)] = s.count("karar-grafi.sqlite")
+    bak(f"kod: 'karar-grafi.sqlite' yalnız yapi.py göç işlevinde ({sayac})", list(sayac) == ["yapi.py"] and "karar-grafi.sqlite" in oku("yapi.py").split("def _kisi_es_gocu")[1].split("\ndef ")[0])
+    bak("yapi.py: graf ve kayıt işlevleri yok (graf_yaz, _db, kayit_listesi, bugun_veri, soz_ekle, kapı işlevi)", not re.search(r"^def (graf_yaz|_db|kayit_listesi|bugun_veri|soz_ekle|" + DF + r"_acik)\b|^class " + DF.capitalize() + "Kapali", oku("yapi.py"), re.M))
 finally:
-    if rl: rl.terminate()
+    if rl: rl.terminate(); rl.wait(5)
     shutil.rmtree(T, ignore_errors=True)
 print("\n" + ("hepsi geçti" if not hata else f"KALDI: {hata}")); sys.exit(1 if hata else 0)

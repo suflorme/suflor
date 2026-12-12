@@ -131,9 +131,9 @@ ok("yardımcı · DENEME'de hiçbir şey yapmaz", g["aktarici_yeniden_baslat"]("
 g["DENEME"] = False; g["plist_yolu"] = lambda: os.path.join(_u, "yok.plist")
 ok("yardımcı · ajan (plist) kurulu değilse hiçbir şey yapmaz", g["aktarici_yeniden_baslat"]("ayar") == "yok" and not CK and not os.path.exists(BEK))
 g["plist_yolu"] = lambda: _pl
-# ayar kaydedenler yardımcıyı kullanır: toplantıda takvim/e-posta/anımsatıcı kaydı başarılı, kickstart yok, bekleyen işaret var
+# ayar kaydedenler yardımcıyı kullanır: toplantıda takvim/e-posta kaydı başarılı, kickstart yok, bekleyen işaret var
 g["ayar_degistir"] = lambda fn: (fn({}), True)[1]; g["mesgul"] = lambda: "web toplantısı sürüyor"
-for ad, cagri in (("takvim_ayarla", lambda: g["takvim_ayarla"](["ben" + chr(64) + "example.com"], [])), ("eposta_ayarla", lambda: g["eposta_ayarla"]("gmail", "")), ("animsatici_ayarla", lambda: g["animsatici_ayarla"](True, "L"))):
+for ad, cagri in (("takvim_ayarla", lambda: g["takvim_ayarla"](["ben" + chr(64) + "example.com"], [])), ("eposta_ayarla", lambda: g["eposta_ayarla"]("gmail", ""))):
     CK.clear()
     if os.path.exists(BEK): os.remove(BEK)
     r = cagri()

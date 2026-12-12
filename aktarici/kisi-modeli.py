@@ -6,34 +6,22 @@
 #     Asistan kişiliği (ad, üslup) profil değildir; kişilik dosyalarında kalır. "## Yalnız <Ad>" bölümleri pakete girmez (yalnız o kişilik, Konuş mesajında).
 #  2) Öğrenilenler — <uygulama>/ogrenilen.jsonl (yalnız eklenir): {id, metin, kaynak, tarih, durum: otomatik|onayli|gecersiz}. Eski bilgi silinmez, geçersiz işaretlenir
 #     (durum değişimi yeni satır). Gizli kipte yazılmaz.
-#  3) Olaylar — takvim (TAKVIM_TAM), açık işler (yapi.bugun_veri), Konuş geçmişi, notlar defteri, gün devri, son toplantılar, günün planı (dusunme.py, canli/gun-plani.json): var olan kaynaklardan okunur.
+#  3) Olaylar — takvim (TAKVIM_TAM), Konuş geçmişi, notlar, gün devri, son toplantılar: var olan kaynaklardan okunur. (v0.262.0: açık işler ve günün planı dilimleri kalktı; Suflor ayrı kayıt tutmaz.)
 # baglam_paketi(amac, dilimler=None, en_cok_kr=None, soru=None) → metin; her yapay zekâ çağrısı "kullanıcı ve gün bağlamı"nı buradan alır. Gizlilik süzgeci TEK yerde
 # (_gizli_suz): gizli kip açıkken yalnız kimlik/profil/öğrenilenler (toplantı kaynaklı olmayanlar) girer; gizli toplantıdan gelen satır hiçbir dilimde yer almaz.
 # Dilim başına dosya değişim zamanına göre önbellek; Konuş'un ilk ses gecikmesi için dosya stat'ı dışında iş yapılmaz.
 KM_OGREN_DOSYA, KM_DURUMLAR = "ogrenilen.jsonl", ("otomatik", "onayli", "gecersiz")
-KM_ONCELIK = ("kimlik", "profil", "ogrenilen", "bugun", "gun_plani", "kesisim", "isler", "dis_kaynak", "kisi_isleri", "notlar", "son_konusma", "gun_devri", "toplantilar")
+KM_ONCELIK = ("kimlik", "profil", "ogrenilen", "bugun", "kesisim", "dis_kaynak", "notlar", "son_konusma", "gun_devri", "toplantilar")
 KM_GIZLI_SERBEST = ("kimlik", "profil", "ogrenilen")  # gizli kipte pakete girebilen dilimler (toplantı/olay kaynaklı değil)
 # dilim başına en çok karakter (amaç ezebilir)
-KM_CAP = {"kimlik": 520, "profil": 3000, "ogrenilen": 900, "bugun": 1300, "gun_plani": 900, "kesisim": 800, "isler": 900, "dis_kaynak": 1400, "kisi_isleri": 700, "notlar": 700, "son_konusma": 900, "gun_devri": 1500, "toplantilar": 600}
+KM_CAP = {"kimlik": 520, "profil": 3000, "ogrenilen": 900, "bugun": 1300, "kesisim": 800, "dis_kaynak": 1400, "notlar": 700, "son_konusma": 900, "gun_devri": 1500, "toplantilar": 600}
 # amaç → (varsayılan dilimler, toplam karakter bütçesi, {dilim: cap})
-KM_AMAC = {"konus": (("profil", "ogrenilen", "bugun", "gun_plani", "kesisim", "isler", "notlar", "son_konusma", "gun_devri"), 7000, {"notlar": 500, "gun_plani": 500, "kesisim": 800}),  # Konuş: soru başına yalnız notlar (500) ve sabit istemde öğrenilenler (900) kullanılır
-           "toplanti": (("kimlik", "profil", "ogrenilen", "bugun", "gun_plani", "isler", "notlar", "gun_devri"), 7000, {"gun_plani": 500}),
-           # brifing (brifing-ses.py): bugun + isler eklendi (10 Kasım; toplantıya özgü açık iş/katılımcı blokları ayrıca brifing-ses.py _brifing_bloklar'ta, ≤2000). Toplam 3400.
-           "brifing": (("profil", "ogrenilen", "bugun", "isler", "notlar"), 3400, {"profil": 1200, "ogrenilen": 500, "bugun": 600, "isler": 600, "notlar": 500}),
-           # sesli düzeltme (talimat.py _duzelt_model): teyit cümlesini asistan kimliğiyle ve yeni saat dolu mu bilerek kurar → kimlik (≤520) + bugun (≤800: bugünün/yarının takvimi, vadesi gelen işler). Toplam 2700 (önceki 1300).
-           "talimat": (("kimlik", "profil", "ogrenilen", "bugun"), 2700, {"profil": 700, "ogrenilen": 500, "bugun": 800}),
-           # e-posta cevap/takip taslağı (eposta-takip.py et_taslak): kullanıcının kendi sesiyle yazılır → asistan kimliği yok. soru = gönderenin adı: kisi_isleri o kişiyle açık işleri,
-           # notlar o kişiyle ilgili notları seçer; bugun takvimi (saat önermek için). Toplam 3600.
-           "eposta": (("profil", "ogrenilen", "bugun", "kisi_isleri", "notlar"), 3600, {"profil": 1200, "ogrenilen": 500, "bugun": 800, "kisi_isleri": 700, "notlar": 400}),
-           "kayit": (("profil", "ogrenilen"), 1500, {"profil": 900, "ogrenilen": 500}),
-           # değerlendirici (degerlendir.py): "şimdi söylemeye değer mi" kararı bugünün takvimine ve gün planına bağlıdır → bugun (≤800) + gun_plani (≤500). Toplam 4200 (önceki 3000 + ~1200);
-           # dilim sınırları toplamı 4300 eder: pay taşarsa en sonda gelen notlar kısalır. degerlendir_metin = kullanıcıya söylenen cümleyi yeniden yazan türler (DG_SEMA metin: True):
-           # asistanın adı/hitabı da gelir (kimlik ≤520; toplam 4700). degerlendir_dar = bugun/plan/kimlik gerekmeyen türler (iş kopyası, belge önerisi): eski küme.
-           "degerlendir": (("profil", "ogrenilen", "bugun", "gun_plani", "isler", "notlar"), 4200, {"profil": 1200, "ogrenilen": 600, "bugun": 800, "gun_plani": 500, "isler": 700, "notlar": 500}),
-           "degerlendir_metin": (("kimlik", "profil", "ogrenilen", "bugun", "gun_plani", "isler", "notlar"), 4700, {"profil": 1200, "ogrenilen": 600, "bugun": 800, "gun_plani": 500, "isler": 700, "notlar": 500}),
-           "degerlendir_dar": (("profil", "ogrenilen", "isler", "notlar"), 3000, {"profil": 1200, "ogrenilen": 600, "isler": 700, "notlar": 500}),
-           # günlük düşünme turu (dusunme.py): öğrenilenler ve açık işler kimlikli olarak turun kendi bölümünde gelir, burada yok; notlar süzülmeden (soru yok) hepsi
-           "dusunme": (("kimlik", "profil", "bugun", "notlar", "son_konusma", "gun_devri"), 8500, {"bugun": 1800, "notlar": 900})}
+KM_AMAC = {"konus": (("profil", "ogrenilen", "bugun", "kesisim", "notlar", "son_konusma", "gun_devri"), 7000, {"notlar": 500, "kesisim": 800}),  # Konuş: soru başına yalnız notlar (500) ve sabit istemde öğrenilenler (900) kullanılır
+           "toplanti": (("kimlik", "profil", "ogrenilen", "bugun", "notlar", "gun_devri"), 7000, {}),
+           # brifing (brifing-ses.py): toplantıya özgü gündem/yazışma ve katılımcı blokları ayrıca brifing-ses.py _brifing_bloklar'ta. Toplam 3400.
+           "brifing": (("profil", "ogrenilen", "bugun", "notlar"), 3400, {"profil": 1200, "ogrenilen": 500, "bugun": 600, "notlar": 500}),
+           # sesli düzeltme (talimat.py _duzelt_model): teyit cümlesini asistan kimliğiyle ve yeni saat dolu mu bilerek kurar → kimlik (≤520) + bugun (≤800: bugünün/yarının takvimi). Toplam 2700.
+           "talimat": (("kimlik", "profil", "ogrenilen", "bugun"), 2700, {"profil": 700, "ogrenilen": 500, "bugun": 800})}
 KM_NOT_GUN = 3  # notlar defterinden bu kadar günlük not pakete girer
 _KM_ONB = {}  # (dilim, dil) → (damga, metin)
 _KM_AY = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
@@ -113,10 +101,10 @@ def ogrenilenler(en_cok=20):  # geçersizler hariç; onaylılar önce, her grupt
     ks = [k for k in _ogren_satirlar().values() if k["durum"] != "gecersiz"]
     ks.sort(key=lambda k: str(k.get("tarih") or ""), reverse=True); ks.sort(key=lambda k: 0 if k["durum"] == "onayli" else 1)
     return ks[:max(0, int(en_cok))]
-# --- Tek okuyucular (10 Kasım, bağlam denetimi "kopya bağlam okuyucuları"): takvim, boş zaman, açık işler, gün devri, toplantı dışı Konuş geçmişi ---------------------------------
-# Aynı bilgiyi okuyan her yer buradan alır: süzgeç (izlenmeyen takvim, geride kalan iş, gizli satır) tek yerde, biçim çağıranda. Eski adlar ince sarmalayıcı: bas-konus.py
+# --- Tek okuyucular (10 Kasım, bağlam denetimi "kopya bağlam okuyucuları"): takvim, boş zaman, gün devri, toplantı dışı Konuş geçmişi ---------------------------------
+# Aynı bilgiyi okuyan her yer buradan alır: süzgeç (izlenmeyen takvim, gizli satır) tek yerde, biçim çağıranda. Eski adlar ince sarmalayıcı: bas-konus.py
 # _takvim_olaylari/bos_zamanlar, toplanti-hatirlat.py _that_aday_liste, eylem-menu.py _kem_takvim, toplanti-oturum.py gun_devir_oku. Blok tek başına yüklenebilir (testler dilimle
-# alır); çalışırken AYAR, BASE, TAKVIM_TAM, _zaman, calisma_saatleri (bas-konus.py) ister; _suflor_is_listesi (relay.py) ve _yapi_mod varsa onları kullanır.
+# alır); çalışırken AYAR, BASE, TAKVIM_TAM, _zaman, calisma_saatleri (bas-konus.py) ister; _yapi_mod varsa onu kullanır.
 def takvim_izlenir(e): return f'{e.get("takvim")} · {e.get("hesap")}' not in (AYAR.get("takvim_haric") or [])  # ayar takvim_haric: izlenmeyen takvimler
 def takvim_ham(kaynak=None):  # TAKVIM_TAM (ya da verilen liste, ör. TAKVIM_GEC["olaylar"]) içindeki olaylar: süzgeçsiz, okuma sırasıyla
     try: ls = list(TAKVIM_TAM.values()) if kaynak is None else list(kaynak)
@@ -148,20 +136,6 @@ def bos_araliklar(simdi, gun, en_az_dk):  # → [(tarih, [(b, e), …])]: çalı
         if (e - t).total_seconds() >= en_az_dk * 60: ar.append((t, e))
         if ar: out.append((d.date(), ar))
     return out
-def bugun_isler():  # → yapi.bugun_veri sözlüğü, panodaki Bugün'le aynı yoldan (relay.py _suflor_is_listesi → baglayici.SuflorIsListesi, satırda kaynak; yoksa yapi doğrudan);
-    sl = _suflor_is_listesi() if "_suflor_is_listesi" in globals() else None  # kayıt grafı yoksa None. Gizli/deneme toplantı kaydı yapi.bugun_veri'de düşer. Hata çağırana yükselir
-    if sl is not None: return sl.bugun_veri()
-    y = _yapi_mod() if "_yapi_mod" in globals() else None
-    return y.bugun_veri(BASE, str(AYAR.get("ad") or "")) if y and hasattr(y, "bugun_veri") else None
-def isler_grupla(v):  # bugun_veri → {"kendi": açık ve geride olmayan, "geride", "gecikti", "bugun" (gecikmemiş, bugün vadeli), "sonra" (kalan kendi işler), "baskalari", "teyit"}; sıra korunur
-    v = v or {}; hepsi = v.get("kendi") or []
-    kendi = [x for x in hepsi if not x.get("geride")]
-    gec = [x for x in kendi if x.get("gecikti")]; bug = [x for x in kendi if not x.get("gecikti") and x.get("kalan_gun") == 0]
-    return {"kendi": kendi, "geride": [x for x in hepsi if x.get("geride")], "gecikti": gec, "bugun": bug, "sonra": [x for x in kendi if x not in gec and x not in bug],
-            "baskalari": list(v.get("baskalari") or []), "teyit": list(v.get("teyit") or [])}
-def is_vade(x):  # iş satırının vade etiketi: "gecikti 2 g" | "bugün" | "3 g kaldı" | "" (tarihsiz)
-    g = x.get("kalan_gun")
-    return (_t("gecikti", "overdue") + f" {-g}" + _t(" g", "d")) if x.get("gecikti") and g is not None else (_t("bugün", "today") if g == 0 else (f"{g}" + _t(" g kaldı", "d left")) if g is not None else "")
 def _km_jsonl(ad, son=400):
     try:
         with open(os.path.join(BASE, ad), encoding="utf-8") as f: sat = f.readlines()[-son:]
@@ -184,56 +158,20 @@ def gun_devirleri(t=None, saat=None):  # canli/gun-devir.json (toplanti-oturum.p
 def toplanti_disi_konusmalar(son=400):  # canli/konus-gecmis.jsonl'ın son satırları → toplantı dışı sorular eskiden yeniye; gizli işaretli (eski) satır hiçbir bağlama girmez
     return [x for x in _km_jsonl("konus-gecmis.jsonl", son) if not x.get("toplanti") and not x.get("gizli")]
 # --- Olaylar: var olan kaynaklardan okuyucular ----------------------------------------------------------------------------------------------
-def _km_yapi():
-    try: return _yapi_mod() if "_yapi_mod" in globals() else None
-    except Exception: return None
 def _km_notlar():  # notlar defteri: son KM_NOT_GUN gün, yeni önce → [(at, metin)]
     try: ls = _notlar_oku() if "_notlar_oku" in globals() else []
     except Exception: ls = []
     sin = (datetime.datetime.now() - datetime.timedelta(days=KM_NOT_GUN)).isoformat(timespec="seconds")
     return sorted(((str(o.get("at") or ""), " ".join(str(o.get("metin") or "").split())) for o in ls if str(o.get("at") or "")[:19] >= sin), reverse=True)
-def is_yas(x):  # G5 (12 Kasım): iş satırının yaşı ve son değişikliği — model tarihi görmeden bayatlığı bilemez: "12 g önce kaydedildi, son değişiklik 1 Kas" | ""
-    p = []
-    if x.get("yas") is not None: p.append(_t(f"{x['yas']} g önce kaydedildi", f"recorded {x['yas']}d ago"))
-    sd = str(x.get("son_degisiklik") or "")[:10]
-    if sd and sd != str(x.get("tarih") or "")[:10]: p.append(_t("son değişiklik ", "last change ") + sd)
-    return ", ".join(p)
-def is_etiket(x):  # vade + yaş + (tek durum kapısına göre) teyit uyarısı → parantez içi metin ("" olabilir)
-    p = [z for z in (is_vade(x), is_yas(x)) if z]
-    if x.get("teyit_et"): p.append(_t("durumu belirsiz, teyit et", "status unclear, confirm"))
-    return "; ".join(p)
-def _km_isler(simdi):  # yapi.bugun_veri (yapi.py'ye dokunmadan) → (bugün/geciken satırları, diğer açık işler, teyit sayısı, başkasında bekleyen sayısı, durumu belirsiz kayıt sayısı)
-    try: v = bugun_isler()
-    except Exception as e: print(f"KİŞİ MODELİ: işler okunamadı ({e.__class__.__name__})"); return [], [], 0, 0, 0
-    if v is None: return [], [], 0, 0, 0
-    g = isler_grupla(v)
-    def kisa(x): d = is_etiket(x); return f"- {_km_kisa(x.get('metin'), 80)}" + (f" ({d})" if d else "")
-    bug = [x for x in g["kendi"] if x not in g["sonra"]]  # gecikmiş ya da bugün vadeli, kayıt sırasıyla
-    bayat = sum(1 for a in ("geride", "baskalari", "teyit") for x in g[a] if isinstance(x, dict) and x.get("teyit_et"))
-    return [kisa(x) for x in bug], [kisa(x) for x in g["sonra"]], len(g["teyit"]), len(g["baskalari"]), bayat
-def _km_kisi_isleri(ad, simdi):  # ad (gönderen/katılımcı) ile ilgili açık işler: sahibi ya da metni o kişiyi anan, kullanıcının kendi ve başkalarında bekleyen açık işleri → satırlar (gizli toplantı bugun_veri'de zaten yok)
-    ham = re.findall(r"\w+", str(ad or "").lower()); toks = [t for t in ham if len(t) >= 3][:2]
-    if not toks: return []
-    try: v = bugun_isler()
-    except Exception as e: print(f"KİŞİ MODELİ: kişi işleri okunamadı ({e.__class__.__name__})"); return []
-    if v is None: return []
-    g = isler_grupla(v)
-    def anar(x):  # sahibi (kayıtta "Ali" ya da "Ali K" gibi kısaltılmış olabilir: her sözcüğü gönderen adının bir sözcüğünün başı) ya da metni gönderenin (ilk iki) adını anan iş
-        kk = re.findall(r"\w+", str(x.get("kim") or "").lower()); mw = re.findall(r"\w+", str(x.get("metin") or "").lower())
-        return bool(kk) and all(any(h.startswith(w) for h in ham) for w in kk) and len(kk[0]) >= 3 or all(any(w.startswith(t) for w in mw) for t in toks)
-    out = []
-    for x, kendi in [(x, True) for x in g["kendi"]] + [(x, False) for x in g["baskalari"]]:
-        if not anar(x): continue
-        d = is_etiket(x)
-        out.append(f"- [{_t('sende', 'yours') if kendi else _km_kisa(x.get('kim'), 30)}] {_km_kisa(x.get('metin'), 90)}" + (f" ({d})" if d else ""))
-        if len(out) >= 6: break
-    return out
 def _km_takvim(simdi):  # bugün + yarın (TAKVIM_TAM; ayar takvim_haric) → satırlar
     bas = simdi.replace(hour=0, minute=0, second=0, microsecond=0); out = []
     for b, s_, e in takvim_olaylar(bas, bas + datetime.timedelta(days=2))[:12]:
         gun = _t("bugün", "today") if b.date() <= simdi.date() else _t("yarın", "tomorrow")
         out.append(f"- {gun} " + (_t("tüm gün", "all day") if e.get("tum_gun") else f"{b:%H:%M}–{s_:%H:%M}") + f" · {_km_kisa(e.get('baslik'), 90)}" + (_t(" · daveti reddettin", " · you declined") if e.get("reddettin") else ""))
     return out
+def _km_yapi():
+    try: return _yapi_mod() if "_yapi_mod" in globals() else None
+    except Exception: return None
 def _km_toplantilar():  # son toplantılar (gizli ve deneme hariç) → satırlar
     try: son = [x for x in SON if x.get("baslik") or x.get("dosya")]
     except NameError: return []
@@ -285,33 +223,9 @@ def _km_ogren_metni(cap):
 def _km_bugun_metni(simdi, cap):
     en = ARAYUZ_DILI == "en"
     z = simdi.strftime("%A %-d %B %Y, %H:%M") if en else f"{simdi.day} {_KM_AY[simdi.month - 1]} {simdi.year} {_KM_GUN[simdi.weekday()]}, {simdi:%H:%M}"
-    tk = _km_takvim(simdi); bug = _km_isler(simdi)[0]
+    tk = _km_takvim(simdi)
     m = _t(f"Şimdi: {z}\n", f"Now: {z}\n") + (_t("Takvim (bugün ve yarın):\n", "Calendar (today and tomorrow):\n") + "\n".join(tk) + "\n" if tk else "")
-    if bug: m += _t("Bugün beklenen ya da geciken işlerin:\n", "Your tasks due today or overdue:\n") + "\n".join(bug[:5])
     return _km_sar(_t("Bugün", "Today"), m, "", cap)
-def _km_isler_metni(simdi, cap):
-    bug, dig, teyit, bek, bayat = _km_isler(simdi)
-    p = []
-    if dig: p.append(_t("Diğer açık işlerin:\n", "Your other open tasks:\n") + "\n".join(dig[:6]))
-    if teyit: p.append(_t(f"Teyidini bekleyen karar: {teyit}", f"Decisions awaiting your confirmation: {teyit}"))
-    if bek: p.append(_t(f"Başkalarında bekleyen açık iş kaydı: {bek} kişi", f"Open items waiting on others: {bek} people"))
-    if bayat: p.append(_t(f"Durumu belirsiz (uzun süredir dokunulmamış ya da sonra yeniden kaydedilmiş) kayıt: {bayat} — bunları açık iş diye sunma, sorulursa «teyit et» de",
-                          f"Records with unclear status (untouched for long or re-recorded later): {bayat} — do not present them as open tasks; if asked, say «confirm»"))
-    return _km_sar(_t("Açık işler", "Open tasks"), "\n".join(p), "", cap)
-def _km_plan_metni(simdi, cap):  # günlük düşünme turunun bugünkü planı (dusunme.py gun_plani_oku; yoksa "" — paket dilimi boş). Sıra: özet, odak, dikkat, sabit (kısa pakette sondan kesilir)
-    f = globals().get("gun_plani_oku")
-    p = f(simdi.date().isoformat()) if f else None
-    if not p: return ""
-    sat = [_t("Özet: ", "Summary: ") + _km_kisa(p.get("ozet"), 420)]
-    od = [(f"{x['saat']} " if x.get("saat") else "") + _km_kisa(x.get("metin"), 90) for x in p.get("odak") or [] if isinstance(x, dict)]
-    if od: sat.append(_t("Odak: ", "Focus: ") + "; ".join(od))
-    dk = [_km_kisa(x.get("metin"), 100) for x in p.get("dikkat") or [] if isinstance(x, dict)]
-    if dk: sat.append(_t("Dikkat: ", "Watch: ") + "; ".join(dk))
-    sb = [f"{x.get('saat')} {_km_kisa(x.get('baslik'), 50)}" for x in p.get("sabit") or [] if isinstance(x, dict)]
-    if sb: sat.append(_t("Sabit: ", "Fixed: ") + "; ".join(sb))
-    return _km_sar(_t("Günün planı", "Today's plan"), "\n".join(sat), _t(" (Suflor'un bu sabah kullanıcı için hazırladığı plan; kullanıcının onayladığı karar değildir)", " (the plan Suflor prepared for the user this morning; not a decision the user confirmed)"), cap)
-def _km_kisi_isleri_metni(ad, simdi, cap):
-    return _km_sar(_t("Bu kişiyle açık işler", "Open items with this person"), "\n".join(_km_kisi_isleri(ad, simdi)), _t(" (karar grafından; [sende] = senin işin, köşeli ad = o kişinin üstlendiği)", " (from the decision graph; [yours] = your task, bracketed name = taken by that person)"), cap)
 def _km_notlar_metni(soru, ilgili_yalniz, cap):
     ns = _km_notlar(); sozc = set(re.findall(r"\w{4,}", str(soru or "").lower()))
     def skor(n): return len(set(re.findall(r"\w{4,}", n[1].lower())) & sozc)
@@ -424,22 +338,21 @@ def _km_damga(dilim, simdi, soru=None):  # önbellek damgası: kaynak dosya değ
     if dilim == "profil": return (_km_mt(profil_yol()), profil_yol(), str(AYAR.get("ad") or ""))
     if dilim == "ogrenilen": return (_km_mt(_ogren_yol()),)
     if dilim == "kimlik": return (tuple(sorted((str(k), str(v.get("mt"))) for k, v in globals().get("_KIS_D", {}).items())), tuple(str(AYAR.get(a)) for a in ("kisilik", "kisilik_toplanti_disi", "kisilik_dis")))
-    if dilim in ("kisi_isleri", "dis_kaynak"): return (int(simdi.timestamp() // 60), str(soru or "")[:120])
+    if dilim == "dis_kaynak": return (int(simdi.timestamp() // 60), str(soru or "")[:120])
     if dilim == "notlar": return (_km_mt(os.path.join(BASE, "notlar.jsonl")), int(simdi.timestamp() // 600))
     if dilim == "son_konusma": return (_km_mt(os.path.join(BASE, "konus-gecmis.jsonl")),)
     if dilim == "gun_devri": return (_km_mt(os.path.join(BASE, "gun-devir.json")), simdi.date().isoformat())
     if dilim == "kesisim": return (_km_mt(os.path.join(BASE, "kesisim.json")), _km_mt(os.path.join(BASE, "kesisim-coz.jsonl")), _km_mt(os.path.join(BASE, "kesisim-coz-durum.json")), _km_mt(os.path.join(BASE, "kesisim-soruldu.json")), int(simdi.timestamp() // 3600), bool(_km_gizli()), bool(globals().get("gelistirici_mi") and gelistirici_mi()))
-    if dilim == "gun_plani": return (_km_mt(os.path.join(BASE, "gun-plani.json")), simdi.date().isoformat())
     if dilim == "toplantilar":
         try: return (len(SON), str((SON[-1] if SON else {}).get("at")))
         except NameError: return (0,)
-    return (int(simdi.timestamp() // 60), len(globals().get("TAKVIM_TAM", {}) or {}))  # bugun, isler
+    return (int(simdi.timestamp() // 60), len(globals().get("TAKVIM_TAM", {}) or {}))  # bugun
 def _km_dilim(dilim, simdi, soru, ilgili_yalniz, cap):
     anahtar = (dilim, ARAYUZ_DILI, cap); damga = (_km_damga(dilim, simdi, soru), str(soru or "")[:80] if dilim == "notlar" else None, ilgili_yalniz if dilim == "notlar" else None)
     b = _KM_ONB.get(anahtar)
     if b and b[0] == damga: return b[1]
     m = {"kimlik": lambda: _km_kimlik(cap), "profil": lambda: _km_profil_metni(cap), "ogrenilen": lambda: _km_ogren_metni(cap), "bugun": lambda: _km_bugun_metni(simdi, cap),
-         "isler": lambda: _km_isler_metni(simdi, cap), "kisi_isleri": lambda: _km_kisi_isleri_metni(soru, simdi, cap), "dis_kaynak": lambda: _km_dis_kaynak_metni(soru, cap), "gun_plani": lambda: _km_plan_metni(simdi, cap), "kesisim": lambda: _km_kesisim_metni(simdi, cap), "notlar": lambda: _km_notlar_metni(soru, ilgili_yalniz, cap),
+         "dis_kaynak": lambda: _km_dis_kaynak_metni(soru, cap), "kesisim": lambda: _km_kesisim_metni(simdi, cap), "notlar": lambda: _km_notlar_metni(soru, ilgili_yalniz, cap),
          "son_konusma": lambda: _km_sar(_t("Son konuşmalar", "Recent conversations"), "\n".join(_km_son_konusma()), _t(" (kullanıcının toplantı dışında asistana sorduğu son şeyler)", " (the user's latest questions to the assistant outside meetings)"), cap),
          "gun_devri": lambda: _km_sar(_t("Bugünkü toplantılardan devir", "Handover from today's meetings"), "\n\n".join(_km_gun_devri()), "", cap),
          "toplantilar": lambda: _km_sar(_t("Son toplantılar", "Recent meetings"), "\n".join(_km_toplantilar()), "", cap)}[dilim]()
@@ -447,15 +360,15 @@ def _km_dilim(dilim, simdi, soru, ilgili_yalniz, cap):
 def _gizli_suz(dilimler):  # TEK gizlilik süzgeci: gizli kipte yalnız toplantı kaynaklı olmayan dilimler; içerik düzeyindeki süzgeçler (gizli toplantı satırı) dilim kurucularında
     return [d for d in dilimler if d in KM_GIZLI_SERBEST] if _km_gizli() else list(dilimler)
 def baglam_paketi(amac, *, dilimler=None, en_cok_kr=None, soru=None, simdi=None):
-    """→ bağlam metni ("" olabilir). amac: konus|toplanti|brifing|talimat|kayit|degerlendir. dilimler verilirse varsayılan küme yerine o (sıra KM_ONCELIK'e göre).
-    en_cok_kr toplam bütçeyi ezer. soru: not seçiminde ilgili olanı öne alır (brifing/talimat/kayit/degerlendir'de yalnız ilgili notlar)."""
+    """→ bağlam metni ("" olabilir). amac: konus|toplanti|brifing|talimat. dilimler verilirse varsayılan küme yerine o (sıra KM_ONCELIK'e göre).
+    en_cok_kr toplam bütçeyi ezer. soru: not seçiminde ilgili olanı öne alır (brifing ve talimatta yalnız ilgili notlar)."""
     var = KM_AMAC.get(amac) or KM_AMAC["konus"]; ds = _gizli_suz([d for d in KM_ONCELIK if d in (dilimler if dilimler is not None else var[0])])
     butce = int(en_cok_kr if en_cok_kr is not None else var[1]); simdi = simdi or datetime.datetime.now().astimezone(); out = []
     for d in ds:
         kalan = butce - sum(len(x) for x in out)
         if kalan <= 120: break
         cap = min(int(var[2].get(d, KM_CAP[d])), kalan)
-        try: m = _km_dilim(d, simdi, soru, amac not in ("konus", "toplanti", "dusunme"), cap)
+        try: m = _km_dilim(d, simdi, soru, amac not in ("konus", "toplanti"), cap)
         except Exception as e: print(f"KİŞİ MODELİ: {d} dilimi kurulamadı ({e.__class__.__name__}: {e})"); continue
         if m: out.append(m)
     return "".join(out)

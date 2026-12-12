@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-# Sesli onay Aşama 1b (6 Kasım): "evet ama …" düzeltmesi ve sesle iş ekleme — kota harcamadan (Claude yerine SUFLOR_TEST_DUZELT sahte model cevabı), Whisper'sız.
+# Sesli onay Aşama 1b (6 Kasım): "evet ama …" düzeltmesi — kota harcamadan (Claude yerine SUFLOR_TEST_DUZELT sahte model cevabı), Whisper'sız.
 #  1) sesli_duzeltme ayrıştırma tablosu (düzeltme / yalın evet-hayır-sonra değişmedi)
 #  2) süreç içi düzenek (brifing-ses.py sesli_cevap + talimat.py): "evet ama saat 3'te olsun" → onaylanmaz, kuralla ya da (sahte) modelle düzeltilir, teyit sorulur, "evet" düzeltilmiş işi onaylar;
 #     "hayır, yeni istek" de düzeltme; yalın evet/hayır eskisi gibi; model cevap vermezse eski öneri aynen bekler
-#  3) iş ayrıştırma tablosu + yalıtılmış aktarıcı: sesle iş → onay (toplantıda kart / dışında sesli soru) → karar grafında iş (sahip, vade); gizli/deneme toplantıda ortak klasöre gitmez
+#  3) sesle iş ekleme kalktı: talimat.py'de iş ayrıştırma kalmadığı denetlenir
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/sesli-onay.py
 import ast, contextlib, datetime, glob, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, urllib.request
-os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8786)
 T = tempfile.mkdtemp(prefix="sesli-onay-"); canli = os.path.join(T, "canli"); os.makedirs(canli); HATA = []
@@ -22,7 +21,7 @@ EY = []; SOYLENEN = []; KONUS = []; KARAR = []; GUN = datetime.date.today()
 def _yama(x, **k): x.update(k)
 def ekle(p): x = dict(p, id="e1790000000%04dab" % len(EY), at=datetime.datetime.now().isoformat(timespec="seconds"), durum="bekliyor", file=None); EY.append(x); return x
 def karar(p, kaynak): x = next(x for x in EY if x["id"] == p["id"]); x["durum"] = p["durum"]; KARAR.append((p["id"], p["durum"], kaynak))
-ns = {"defter_acik": lambda: True, "re": re, "os": os, "json": json, "time": time, "datetime": datetime, "subprocess": subprocess, "threading": threading, "urllib": urllib, "AYAR": {"ad": "Deniz T"}, "ARAYUZ_DILI": "tr", "_t": lambda a, b: a,
+ns = {"re": re, "os": os, "json": json, "time": time, "datetime": datetime, "subprocess": subprocess, "threading": threading, "urllib": urllib, "AYAR": {"ad": "Deniz T"}, "ARAYUZ_DILI": "tr", "_t": lambda a, b: a,
       "BASE": tempfile.mkdtemp(), "LOCK": threading.RLock(), "EYLEMLER": EY, "_eylem_yama": _yama, "write": lambda x: None, "toplanti_var": lambda: False, "GERI_AL_SN": 0, "CARDS": [],
       "EYLEM_TUR": {"yapilacak": "Yapılacak", "takvim": "Takvim", "is": "İş", "oturum": "Oturuma talimat"}, "eylem_sonuc": lambda p: None, "soru_baslat": lambda ids: None,
       "seslendir": lambda m, *a, **k: SOYLENEN.append(m), "add_card": lambda c: None, "eylem_ekle": ekle, "eylem_gorunen": lambda: EY, "eylem_karar": karar,
@@ -91,76 +90,9 @@ ok("düzeltme sürerken 'evet' → onay yok, 'bir saniye'", x["durum"] == "bekli
 # 2i) ayar kapatır
 n2["AYAR"]["sesli_duzeltme"] = False; n2["SORU"]["deneme"] = 0; x = yeni("oturum", "Raporu ilet", {"hedef": "proje", "metin": "Raporu ilet"}); KARAR.clear(); sor(x, "Evet ama saat üçte olsun.")
 ok("ayar sesli_duzeltme: false → eski davranış (uzun cevap: yeniden sorar, onaylamaz)", x["durum"] == "bekliyor" and not KARAR and "emin olayım" in SOYLENEN[-1]); n2["AYAR"].pop("sesli_duzeltme")
-# 3) iş ayrıştırma
-nt = {"defter_acik": lambda: True, "re": re, "os": os, "json": json, "time": time, "datetime": datetime, "AYAR": {"ad": "Deniz T"}, "_t": lambda a, b: a, "kisilik_hitap_bul": lambda m: (None, re.sub(r"^Atlas,\s*", "", m)), "toplanti_var": lambda: False}
-exec(ts[ts.index("TALIMAT_FIIL ="):ts.index("def _talimat_kayit")] + ts[ts.index("_SC_AY = ("):ts.index("_GOREV = {")] + ts[ts.index("IS_ATA_RX ="):ts.index("def _is_kaydet")], nt)
-for g, b in [("Bana bir iş ekle: Cuma'ya kadar teklif hazırla.", ("is", "Cuma'ya kadar teklif hazırla")), ("Atlas, yeni iş aç: tedarikçi sözleşmesini gözden geçir", ("is", "tedarikçi sözleşmesini gözden geçir")),
-             ("Ali'ye iş ata: bütçe tablosunu güncelle.", ("is", "bütçe tablosunu güncelle")), ("Ayşe'ye bir iş ver, müşteri sunumunu hazırlasın.", ("is", "müşteri sunumunu hazırlasın")),
-             ("Yapılacaklarıma ekle: vergi beyannamesini kontrol et", ("yapilacak", "vergi beyannamesini kontrol et")), ("Bu iş çok zor.", None), ("İş ekle", None), ("Proje oturumuna ilet: iş ekle bunu", ("oturum", "bunu"))]:
-    c = nt["talimat_coz"](g); c = (c[0], c[2]) if c else None
-    if g.startswith("Proje oturumuna"): c = (c[0], None) if c else None; b = (b[0], None)
-    ok(f"iş ayrıştırma: {g!r} → {c}", c == b)
-for g, kim, tarih in [("Bana bir iş ekle: Cuma'ya kadar teklif hazırla.", "Deniz T", "cuma"), ("Ali'ye iş ata: bütçe tablosunu güncelle.", "Ali", None), ("Ayşe'ye bir iş ver, yarın müşteri sunumunu hazırlasın.", "Ayşe", "yarın"),
-                      ("Denize iş ata: faturayı kontrol et", "Deniz", None), ("Yeni iş aç: tedarikçiyi ara 12 Kasım'a kadar", "Deniz T", "12")]:
-    e = nt["_is_ek"](g); t_ = e["tarih"]
-    sonra = {"cuma": lambda t: t and datetime.date.fromisoformat(t).weekday() == 4, "yarın": lambda t: t == (datetime.date.today() + datetime.timedelta(days=1)).isoformat(), "12": lambda t: t and t.endswith("-11-12"), None: lambda t: t is None}[tarih]
-    ok(f"iş sahibi/vade: {g!r} → {e['kim']}, {t_}", e["kim"] == kim and sonra(t_))
-# 4) yalıtılmış aktarıcı: toplantıda sesle iş → onay kartı → karar grafı; toplantı dışında sesli soru → panodan onay; 
-EP = "ben" + chr(64) + "ornek.test"
-ay = os.path.join(T, "ayar.json")
-json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": T, "eposta_kimlik": EP, "ortak_gecmis": True}, open(ay, "w"))
-for f in ("relay.py", "manifest.json", "whisper-isci.py", "baglam.py", "tur-isci.py", "toplanti-claude.py", "baglayici.py", "yapi.py", "ortak_bulut.py"): shutil.copy(os.path.join(KOD, f), T)
-for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(T, d))
-log = os.path.join(T, "relay.log"); env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=ay, SUFLOR_TEST_BASLAT="1", SUFLOR_TEST_HIZLI="1", SUFLOR_TEST_METIN="1")
-r = subprocess.Popen([sys.executable, "relay.py", "--dir", canli, "--port", str(PORT)], cwd=T, env=env, stdout=open(log, "w"), stderr=subprocess.STDOUT)
-L = lambda: open(log, encoding="utf-8", errors="replace").read()
+# 3) iş ekleme ("bana iş ekle", "Ali'ye iş ata") kalktı: söz iş kaydına dönüşmez
 try:
-    for _ in range(60):
-        if os.path.exists(os.path.join(canli, "kart-anahtari.txt")): break
-        time.sleep(0.2)
-    time.sleep(1); K = open(os.path.join(canli, "kart-anahtari.txt")).read().strip()
-    def uc(yol, v=None, pano=False):
-        h = {"X-Suflor-Anahtar": K, **({"Origin": f"http://127.0.0.1:{PORT}"} if pano else {})}
-        return json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}{yol}", data=json.dumps(v).encode() if v is not None else None, headers=h), timeout=15).read())
-    isler = lambda: (lambda c: c.execute("SELECT id, sahip, metin, son_tarih, toplanti, tur FROM kayit WHERE tur IN ('is','soz')").fetchall())(sqlite3.connect(os.path.join(canli, "karar-grafi.sqlite"))) if os.path.exists(os.path.join(canli, "karar-grafi.sqlite")) else []
-    n = [0]
-    def satir(kanal, metin, kim="Deniz T"):
-        n[0] += 1; uc("/ingest", {"meeting": {"title": "Sesli onay deneme"}, "source": "whisper", "entries": [{"id": f"t/{n[0]}", "speaker": kim, "time": time.strftime("%H:%M:%S"), "text": metin, "kanal": kanal}]})
-    NABIZ = threading.Event()
-    def nabiz():
-        while not NABIZ.is_set(): uc("/ping", {"meeting": {"title": "Sesli onay deneme"}, "call": True, "panel": True}); time.sleep(2)
-    threading.Thread(target=nabiz, daemon=True).start(); time.sleep(0.5)
-    satir("ben", "Claude: Ali'ye iş ata: Cuma'ya kadar tedarikçi teklifini hazırla."); time.sleep(1)
-    kart = next((c for c in uc("/cards").get("cards") or [] if c.get("onay") and "tedarikçi teklifini" in c.get("text", "") and c.get("status") == "acik"), None)
-    ok(f"toplantıda sesle iş → onay kartı (sesle okunmaz): {(kart or {}).get('text')!r}", bool(kart) and "iş kaydı" in kart["text"] and "SES (deneme)" not in L())
-    ey = next((x for x in (uc("/cards").get("eylem") or {}).get("liste") or [] if x["tur"] == "is"), None)
-    ok("eylem kuyruğunda yerel 'is' işi (sahip Ali, vade ayrıntıda), toplantı oturumu görmez", bool(ey) and ey["kim"] == "Ali" and ey["yerel"] and "Ali" in (ey["ayrinti"] or "") and ey["durum"] == "bekliyor"
-       and "tedarikçi teklifini" not in subprocess.run([sys.executable, "-B", os.path.join(T, "toplanti-claude.py"), "--dir", canli, "--relay", f"http://127.0.0.1:{PORT}", "eylem", "liste"], capture_output=True, text=True, env=env, timeout=30).stdout)
-    ok("onaylanmadan karar grafına yazılmadı", not isler())
-    TOP = json.load(open(os.path.join(canli, "toplanti.json")))["aktif"]["dosya"]  # bu toplantı deneme sayılsın (son-toplantilar.jsonl: deneme: true) — işi ortak klasöre gitmemeli
-    open(os.path.join(canli, "son-toplantilar.jsonl"), "w").write(json.dumps({"dosya": TOP, "deneme": True}) + "\n")
-    uc("/card-ack", {"id": kart["id"], "status": "onaylandi"}, pano=True); time.sleep(1.5)
-    ls = isler()
-    ok(f"onayla → iş karar grafında: {[(i[1], i[2][:30], i[3], bool(i[4])) for i in ls]}", len(ls) == 1 and ls[0][1] == "Ali" and "tedarikçi teklifini" in ls[0][2] and ls[0][3] and datetime.date.fromisoformat(ls[0][3]).weekday() == 4)
-    ok("iş açık toplantı dosyasına bağlandı", bool(ls) and ls[0][4] == TOP)
-    satir("ben", "Claude: bana iş ekle: ben toplantıda kendime iş yazıyorum."); time.sleep(1)
-    k2 = next((c for c in uc("/cards").get("cards") or [] if c.get("onay") and "kendime iş" in c.get("text", "") and c.get("status") == "acik"), None); uc("/card-ack", {"id": k2["id"], "status": "reddedildi"}, pano=True); time.sleep(1)
-    ok("reddedilen iş yazılmadı", len(isler()) == 1)
-    NABIZ.set(); t0 = time.time()
-    while time.time() - t0 < 40 and (json.load(open(os.path.join(canli, "toplanti.json"))).get("aktif") or {}).get("durum") == "suruyor": time.sleep(0.5)  # toplantı biter (SUFLOR_TEST_HIZLI: 6 sn nabızsız)
-    time.sleep(1)
-    # toplantı dışında: Konuş'a söylenen → sesli soru → panodan onay → iş (toplantıya bağlı değil)
-    uc("/bas-konus", {"metin": "Bana bir iş ekle: yarın bütçe sunumunu kontrol et."}, pano=True); time.sleep(1.2)
-    x = next((x for x in (uc("/cards").get("eylem") or {}).get("liste") or [] if x["tur"] == "is" and "bütçe sunumunu" in x["baslik"]), None)
-    ok(f"toplantı dışında: sesli 'İş olarak kaydedeyim mi?' sorusu, Claude'a gitmedi", bool(x) and "bütçe sunumunu kontrol et. İş olarak kaydedeyim mi?" in L() and "açık süreç açıldı" not in L())
-    uc("/eylem-karar", {"id": x["id"], "durum": "onaylandi"}, pano=True); time.sleep(1.0)
-    t0 = time.time()
-    while time.time() - t0 < 20 and len(isler()) < 2: time.sleep(0.5)  # sesli karar değil (pano): Geri al beklenmez
-    ls = isler(); yeni_ = [i for i in ls if "bütçe sunumunu" in i[2]]
-    ok(f"onay → iş kaydedildi: sahip kendisi, vade yarın, toplantıya bağlı değil", len(yeni_) == 1 and yeni_[0][1] == "Deniz T" and yeni_[0][3] == (GUN + datetime.timedelta(days=1)).isoformat() and not yeni_[0][4])
-    ok("aktarıcıda hata yok", "Traceback" not in L())
-finally:
-    r.terminate(); r.wait(5)
-    if HATA or sys.exc_info()[0]: print("günlük:", log)
-    else: shutil.rmtree(T, ignore_errors=True)
+    exec(ts[ts.index("TALIMAT_FIIL ="):ts.index("def _talimat_kayit")], {"re": re})
+except Exception as e: ok(f"talimat.py başlık bölümü yüklenir: {e}", False)
+ok("talimat.py: IS_ATA_RX ve _is_kaydet kalmadı", "IS_ATA_RX" not in ts and "_is_kaydet" not in ts and "_is_ek" not in ts)
 print("sesli-onay:", "✓ hepsi geçti" if not HATA else f"✗ {len(HATA)} sorun: {HATA}"); sys.exit(1 if HATA else 0)

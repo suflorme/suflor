@@ -6,7 +6,8 @@ README'de kısaca anlatılanların ayrıntısı: kurulumdan sonra, kullanım, ay
 - [Kurulumdan sonra](#kurulumdan-sonra)
 - [Kullanım](#kullanım)
 - [Asistan sohbet paneli ve sesle pano](#asistan-sohbet-paneli-ve-sesle-pano)
-- [E-postalar ve Anımsatıcılar](#e-postalar-ve-anımsatıcılar)
+- [E-posta taslakları](#e-posta-taslakları)
+- [Hazırlık ve zekâ karnesi](#hazırlık-ve-zekâ-karnesi)
 - [İsteğe bağlı ayarlar](#isteğe-bağlı-ayarlar)
 - [Yapay zekâ seçimi](#yapay-zekâ-seçimi)
 - [Sesler](#sesler)
@@ -68,7 +69,7 @@ oturumları orada açılır. Boş ya da yeni bir klasör seçersen bu dosyalar k
    Taslağın açılacağı yeri (Gmail, Outlook web ya da Mac'in posta uygulaması) ve gönderen adresini sihirbazın takvim ekranında seçersin;
    sonradan ayar.json'da `"eposta"` ve `"eposta_adres"`. Seçmezsen takvimine bakılarak seçilir.
    Toplantı sonundaki takip e-postası taslağının üslubu ayar.json'da `"eposta_uslup"` (kısa serbest metin; yoksa sade, samimi ama profesyonel).
-   Asistanın hazırladığı e-posta taslakları ([aşağıda](#e-postalar-ve-anımsatıcılar)) de aynı yerde açılır. Mac Mail okuma açıksa (`"eposta_oku": true`) ve taslak tek kişiye gidiyorsa, o kişiye gönderdiğin son iletilerin üslubu örnek alınır (yalnız üslup, içerik değil).
+   Asistanın hazırladığı e-posta taslakları ([aşağıda](#e-posta-taslakları)) de aynı yerde açılır. Mac Mail okuma açıksa (`"eposta_oku": true`) ve taslak tek kişiye gidiyorsa, o kişiye gönderdiğin son iletilerin üslubu örnek alınır (yalnız üslup, içerik değil).
 
 **Saatler:** panoda Bugün başlığındaki "Bugün | Bu hafta | Saatler" seçicisinden (Mac penceresinde kenar çubuğundan) açılır. Eklediğin şehirlerin saati, sana göre farkı ve mesai durumu (gündüz, akşam, gece) görünür; alttaki kaydırıcıyla iki gün içinde bir saat seçince hepsi birlikte değişir, takvimdeki sıradaki toplantı kaydırıcıda halkayla işaretlidir. Arama kutusunun yanındaki seçiciyle liste saate göre (erken → geç ya da tersi), ada göre ya da eklediğin sırayla dizilir (ayar `saatler_sira`). Hesap tarayıcının içinde yapılır, ağa bir şey gitmez; liste ayar.json'da `saatler`.
 
@@ -97,30 +98,17 @@ Toplantı sürerken 60 saniye hiçbir kanaldan (altyazı, sen, karşı taraf) sa
 pano içeriğini üstüne kaydırmaz; dar ekranda panonun üstüne katman olarak biner. Panelin sol kenarından sürükleyerek genişliği ayarlarsın, çift tıklayınca varsayılan genişliğe döner.
 Sohbet kutusundaki 🔊 düğmesi açıkken asistanın cevabı yazılı olduğu gibi sesli de okunur; kapatınca yalnız yazılı gelir.
 
-**Sesle pano:** "kararları göster", "işleri aç", "takvimi göster" gibi bir istekte pano açılır ve ilgili bölüme kayar. Mikrofona basılı tutarken ya da eller serbest sohbette üstte "Dinliyorum… n sn" göstergesi çıkar.
+**Sesle pano:** "toplantıları göster", "takvimi aç" gibi bir istekte pano açılır ve ilgili bölüme kayar. Mikrofona basılı tutarken ya da eller serbest sohbette üstte "Dinliyorum… n sn" göstergesi çıkar.
 **Sesle gündem ve toplantı:** "gündeme ekle: bütçe" ilgili toplantının gündemine madde ekler. "Toplantıyı başlat" ve "toplantıyı bitir" toplantıyı açar ya da kapatır; bitirme toplantıyı kapattığı için asistan önce sorar ve yalnız sesli "evet"i bekler.
 
-## E-postalar ve Anımsatıcılar
-**E-posta takibi (ayar `eposta_takip`, varsayılan açık; Mac Mail okuma `eposta_oku` da açık olmalı):** panoda **E-postalar** bölümü üç grupta gelir: **Senden cevap bekleyenler**, **Dönüş beklediklerin**
-(sen yazdın, karşıdan cevap yok) ve **yalnız bilgi** olanlar (bilgiye eklendiğin, toplu ve otomatik iletiler; yalnız sayısı görünür). Önemli saymadan önce yapay zekâ zinciri baştan sona okur:
-başkası cevaplamışsa ya da iş kapanmışsa ileti listeden düşer. Değerlendirilemeyen iletinin yanında "Değerlendirilmedi" yazar. Düşük öncelikli iletiler katlı bir satırda toplanır
-("Düşük öncelikli (n)"); tıklayınca açılır. Her satırın "⋯" menüsünde **Cevapladım, listeden kaldır**, **Bu kişi önemli** ve **Bu gönderen önemsiz** vardır; seçimin ileride benzer iletilere uygulanır. Cevabın Gmail'de ayrı bir zincire düşse de (aynı konu, aynı kişi, 14 gün içinde) cevaplanmış sayılır; aynı kişiye sonradan başka konuda yazdıysan satırda not olarak görünür. Bildirimden hemen önce zincir yeniden denetlenir: bu arada cevapladıysan bildirim gelmez.
-Ayarlar (⚙ Ayarlar → Takvim ve e-posta): `eposta_onem_duzeyi` (`siki`: yalnız önemli kişiler ve en acil istekler · `dengeli`, varsayılan: tanıdığın kişilerden gelen somut istekler · `genis`: tanımadıkların da girer),
-`eposta_onem_gun` (kaç günlük ileti, 14), `eposta_vip` (her zaman önemli sayılan kişiler; "Bu kişi önemli" buraya ekler), `eposta_onemsiz` (önemsiz gönderenler; "Bu gönderen önemsiz" buraya ekler).
-
-**Asistanın e-posta ve mesaj taslağı:** asistana "Ayşe'ye cevap hazırla" ya da bir iş ya da karar sahibine "hatırlat" dersen asistan taslak yazar ve panoda onayına sunar. Onaylamadan taslak açılmaz,
+## E-posta taslakları
+**Asistanın e-posta taslağı:** asistana "Ayşe'ye cevap hazırla" dersen asistan taslak yazar ve panoda onayına sunar. Onaylamadan taslak açılmaz,
 hiçbir ileti kendiliğinden gönderilmez; **Gönder'e her zaman sen basarsın.** Taslak ayar `eposta_taslak_yeri` ile `mac` (Mac'in Mail uygulaması, varsayılan: Mail okuma açıksa) ya da `web` (seçtiğin web posta hizmeti) olarak açılır.
-Kayıtta adı geçen kişiye (iş sahibi, karar sahibi) e-posta ya da Teams mesajı taslağı da hazırlanabilir; hiçbiri kendiliğinden gitmez.
 
-**Mac Anımsatıcılar eşitlemesi (ayar `animsatici`, varsayılan kapalı):** açarsan Kararlar ve işler'deki kendi işlerin Mac'in Anımsatıcılar uygulamasında `animsatici_liste` adlı listeye
-(varsayılan "Suflor.me"; yoksa açılır) anımsatıcı olarak eklenir: başlık iş metni, son tarih varsa bitiş tarihi, notta toplantı adı. Anımsatıcılar'da işi tamamlarsan birkaç dakika içinde Suflor'da da "yapıldı" olur,
-Suflor'da bitirirsen anımsatıcı tamamlanır; yeniden açma da iki yöne işler. Anımsatıcıyı silersen iş silinmez, yalnız bir daha eklenmez. Yalnız senin işlerin gider; başkasına atanan işler, karar ve döküm gitmez.
-**Gizli toplantının işleri hiç gönderilmez**; gizli kip açıkken eşitleme durur. Anımsatıcılar bulut hesabına (iCloud, Exchange) eşitliyorsa orada da görünür; bunu bilerek aç.
-Açmak için ⚙ Ayarlar'dan; macOS ilk seferde Anımsatıcılar izni sorar.
+## Hazırlık ve zekâ karnesi
+**Toplantı hazırlığı ve gündem:** davette gündem varsa hazırlık o gündemin maddelerine göre kurulur: her maddenin altında kaynaklı hazırlık, soru, karar seçenekleri ve risk. Suflor gündeme yeni madde eklemez; gündemde olmayan ama açık ve önemli bir konu varsa ayrı ve gerekçeli **Ek öneri** olarak gösterir. Bitmiş, bayatlamış (uzun süredir dokunulmamış) ve toplantının konusuyla ilgisi olmayan kayıtlar hazırlığa girmez; durumu belirsiz kayıt "teyit et" diye işaretlenir.
 
-**Toplantı hazırlığı ve gündem:** davette gündem varsa hazırlık o gündemin maddelerine göre kurulur: her maddenin altında kaynaklı hazırlık, soru, karar seçenekleri ve risk. Suflor gündeme yeni madde eklemez; gündemde olmayan ama açık ve önemli bir konu varsa ayrı ve gerekçeli **Ek öneri** olarak gösterir. Bitmiş, bayatlamış (uzun süredir dokunulmamış) ve toplantının konusuyla ilgisi olmayan kayıtlar hazırlığa ve Bugün'deki gündem taslağına girmez; durumu belirsiz kayıt "teyit et" diye işaretlenir.
-
-**Zekâ karnesi:** Suflor her işlevini (Konuş, gün planı, e-posta, toplantı kartları, hazırlık, kararlar ve işler) başarı, öngörü ve analiz boyutlarında 0–100 puanlar; veri azsa "yetersiz veri" der. Haftada bir Günün özeti altında "<asistan> bu hafta ne kadar akıllıydı?" sorusu çıkar (her işlev için 1–5, istersen Şimdi değil). Beta kurulumunda yalnız puanlar geliştiriciye gider, metin gitmez.
+**Zekâ karnesi:** Suflor her işlevini (Konuş, toplantı kartları, hazırlık, döküm, Tazı, kesişim) başarı, öngörü ve analiz boyutlarında 0–100 puanlar; veri azsa "yetersiz veri" der. Haftada bir Günün özeti altında "<asistan> bu hafta ne kadar akıllıydı?" sorusu çıkar (her işlev için 1–5, istersen Şimdi değil). Beta kurulumunda yalnız puanlar geliştiriciye gider, metin gitmez.
 
 ## İsteğe bağlı ayarlar
 **Sesle hatırlatma:** onayladığın saatli hatırlatma Mac Takvim'in varsayılan takvimine 15 dakikalık, başında uyaran bir etkinlik olarak eklenir
@@ -175,8 +163,6 @@ kapalı. Kapatmak için `"konus_web": false`. Suflor Brifing yardımcısının w
 **`"tstt_python"`, `"tstt_model"`:** gölge kipin Python'u ve model klasörü (varsayılan: ortak klasördeki `tstt-venv/bin/python` ve `tstt-model`).
 **`"ses_arsivi_egitim_gb": 50`:** havuzun boyut sınırı; aşılacaksa klasör taşınmaz, eskisi gibi silinir (günlüğe bir kez yazılır). Havuzdaki eski veri kendiliğinden silinmez, yalnız elle temizlenir.
 
-**Basecamp'i bağla (isteğe bağlı, yalnız okuma):** toplantının ilgili Basecamp projesindeki yorum ve işler Claude'a bağlam olur. (1) Basecamp hesabınla https://launchpad.37signals.com/integrations adresinde yeni bir uygulama kaydet; yönlendirme adresi (redirect URI) `http://127.0.0.1:8770/basecamp/geri`. (2) `basecamp-baglan.command` dosyasına çift tıkla; Client ID ve Client Secret'ı sorar (yazarken görünmez), tarayıcıda izin verirsin. (3) Sonunda "Tamam: Basecamp hesabı …, N proje okunuyor." satırını görürsün. Belirteçler Anahtar Zinciri'ne yazılır, `ayar.json`'a yalnız hesap numarası girer; erişim belirteci yaklaşık iki haftada bir kendiliğinden yenilenir. Günlükte "BASECAMP: bağlantı yenilenemedi" görürsen betiği yeniden çalıştır. Yalnızca bağlantıyı denemek için `basecamp-baglan.command --deneme`. Kurulum sihirbazı açıkken 8770 kapısı doluysa önce onu kapat. Beta'da okuma varsayılan kapalıdır (`"basecamp_oku": true` ile açılır).
-
 ## Sesler
 Doğal yerel Türkçe ses: Pocket TTS (kör dinlemede Mac sesinden belirgin iyi; işlemcide çalışır, ilk ses ~0,03 sn, ~1,3 GB bellek).
 **Sihirbazdan:** asistan adımında "Kadın sesi" ya da "Erkek sesi" seçilince arka planda kurulur (seçmek indirme onayıdır; varsayılan Mac sesi):
@@ -221,12 +207,10 @@ Ayarlar (`ayar.json`): `kisisel_tarihler` (açık), `kisisel_tarih_ufuk` (kaç g
 
 ## Claude'dan arşive erişim
 `arsiv-mcp.py`, toplantı arşivini Claude Desktop ya da Claude Code'a araç olarak açan yerel bir MCP sunucusudur (Model Context Protocol). Yalnız bu Mac'te,
-standart girdi/çıktı (stdio) üzerinden çalışır; ağ portu açmaz, ek paket istemez (Python 3.9). Suflor.me açık olmalı: listeleme, arama ve döküm aktarıcının yerel
-uçlarından, kararlar ve işler kararlar grafından gelir. Gizli toplantılar hiçbir araçta görünmez.
+standart girdi/çıktı (stdio) üzerinden çalışır; ağ portu açmaz, ek paket istemez (Python 3.9). Suflor.me açık olmalı: listeleme, arama, özet ve döküm aktarıcının yerel
+uçlarından gelir. Gizli toplantılar hiçbir araçta görünmez.
 
-Araçlar: `toplanti_ara`, `toplanti_listesi`, `toplanti_ozeti`, `toplanti_dokumu` (sayfalı), `kararlar`, `isler` (kişiye, duruma göre), `acik_sorular`; yazma:
-`is_durumu` (yapıldı / yapılmadı), `karar_onayla`, `karar_duzelt`. Yazma araçları ilk çağrıda yalnız ne yapacaklarını söyler (`onay_gerekli`); kullanıcı onaylarsa
-`onayla: true` ile uygulanır.
+Araçlar (hepsi yalnız okur): `toplanti_ara`, `toplanti_listesi`, `toplanti_ozeti`, `toplanti_dokumu` (sayfalı).
 
 Claude Code: `claude mcp add suflor-arsiv -- python3 -B <SUFLOR-KLASÖRÜ>/arsiv-mcp.py`
 
@@ -236,41 +220,6 @@ Claude Desktop (`claude_desktop_config.json`):
 ```
 Ayar dosyasından (`~/Library/Application Support/Suflor/ayar.json`) port ve veri klasörü okunur; farklıysa `--dir <canlı klasör>` ve `--relay http://127.0.0.1:<port>` eklenir.
 Test: `PYTHONDONTWRITEBYTECODE=1 python3 test/arsiv-mcp.py`.
-
-## Başka bir karar kaydı
-Firmada başka bir karar ya da toplantı defteri kullanılıyorsa Suflor.me onu okur, ona yazmaz. ⚙ Ayarlar → Dış karar kaydı (ayar `dis_defter`) iki tür alır:
-- **Dosya:** o defterden dışa aktarılmış CSV ya da JSON dosyasının yolu (başlık satırı: tarih, toplantı, tür, metin/karar/iş, sahip, vade, durum; İngilizce adlar da
-  tanınır). Kararlar ve işler Bugün'de ve toplantı hazırlığında (`tc hazirlik`) kaynak etiketiyle, yalnız okunur olarak görünür; Suflor'un kendi kayıtlarına karışmaz.
-  Kapalı kayıtlar (done, kapandı, iptal …) listelenmez.
-- **Bağlayıcı:** defterin MCP bağlayıcısı (sunucu adı, https adresi, okuma araçlarının deseni). Toplantı oturumu ve Konuş bu kaynağı yalnız okuma araçlarıyla
-  sorgular; sorguya kişi adı ve döküm alıntısı girmez (Dış bilgi kaynağı kuralı). Yazan ya da değiştiren araç kullanılmaz.
-
-Suflor'un kararlarını ve işlerini o deftere taşımak için Bugün'de "Kararları ve işleri dışa aktar" (CSV ya da JSON; alanlar: tarih, toplantı, tür, metin, sahip,
-vade, durum, kaynak saat). Dosya `<canlı klasör>/disa-aktar/` altına yazılır ve Finder'da gösterilir; yüklemeyi sen yaparsın. Gizli toplantıların kaydı girmez.
-Test: `PYTHONDONTWRITEBYTECODE=1 python3 test/dis-defter.py`.
-
-## Ekiple paylaşım (kararlar ve işler)
-İki-üç kişi aynı kararları ve işleri görsün diye Google'ın bulut veritabanı Firestore kullanılır (Drive klasörü eşitlemesi kaldırıldı). Ayar `"ortak_tasima": "firestore"` değilse özellik kapalıdır, hiçbir şey gönderilmez.
-- **Ne gider:** yalnız karar ve iş kayıtlarının değişiklikleri (oluşturma, durum, onay, atama, vade, metin düzeltme, gündem, yorum). Toplantı dökümü, kartlar, not, Claude'un hazırlık notu ve taslaklar gitmez.
-  **Gizli ve deneme toplantılarının kayıtları hiç yazılmaz** (yazma anında yeniden denetlenir). Ayar açılmadan önceki kayıtlar da gitmez; isteyen ayar dosyasına `"ortak_gecmis": true` yazar.
-- **Kimlik:** şirket e-postan (ayar `eposta_kimlik`, yoksa `eposta_adres` ya da takvim adresin). Kişisel posta adresiyle (Gmail, iCloud …) özellik açılmaz.
-- **Görünüm:** başkasının kararları ve işleri Kararlar ve işler'de görünür; sana atanan iş listede ve Bugün'de **"Sana atandı · <kişi>"** diye çıkar (son 7 günde atananlar Bugün'de vadesine bakılmadan görünür).
-  Kayıtta rolü olmayan birinin değişikliği (ör. başkasının kararının metnini düzeltmek) uygulanmaz, tarihçede "uygulanmadı" diye görünür.
-- Durum: `/ortak` (anahtarlı; yazılan, alınan, uygulanmayan değişiklikler).
-
-### Firestore ile paylaşım (kişiye göre okuma, saniyelik eşitleme)
-Olaylar ve süzgeç yukarıdakiyle aynı;
-fark: **bir kaydın olaylarını yalnız o kayıtta rolü olanlar (sahip, isteyen, onaylayan, bilgi) görür**, her kullanıcı yalnız kendi adına yazar, kimse silemez —
-bunu Firestore güvenlik kuralları sunucuda sağlar. Sonradan role eklenen kişi kaydın geçmişini de görür. Pano açıkken ya da toplantıda 5 sn'de, diğer zamanda 30 sn'de bir eşitlenir.
-- **Kurulum (ekipte bir kişi, bir kez):** Firebase'de proje + Google girişi açık + Google Cloud'da masaüstü OAuth istemcisi (sırrı Anahtar Zinciri'nde
-  `security add-generic-password -a suflor -s suflor-firestore-istemci-sirri -U -w`), sonra
-  `python3 -B ortak_bulut.py kur --proje <proje> --istemci <istemci kimliği> --alan <şirket alan adı> [--alan <ikinci alan adı>]`: veritabanını, dizini, kuralları kurar,
-  kuralları Google'ın sınama aracıyla dener, web API anahtarını alır, ayarı yazar ve seni giriş yaptırır. Yönetici izni saklanmaz; yeniden çalıştırmak güvenlidir (alan adı eklemek için de).
-- **Ekibe katılma:** kuran kişi `python3 -B ortak_bulut.py davet` ile tek satırlık kod üretir ve özel mesajla gönderir; katılan `python3 -B ortak_bulut.py katil <kod>` çalıştırıp
-  şirket hesabıyla bir kez girer. Yenileme belirteci ve anahtarlar yalnız Anahtar Zinciri'nde.
-- **Durum:** `python3 -B ortak_bulut.py durum` ya da `/ortak` (`tasima`, giriş, son eşitleme, gecikme ortanca/p90). İzinli alan adı dışındaki ya da kişisel posta hesabıyla bağlanılmaz.
-  Panoda Kararlar ve işler başlığının altında tek satır: iyiyse "Ekiple paylaşılıyor · son eşitleme · gecikme", sorun varsa ne yapılacağı (giriş gerekiyor, şirket e-postası gerekiyor, ağ yok, hesap uyuşmuyor).
-Test: `PYTHONDONTWRITEBYTECODE=1 python3 test/firestore.py` (sahte sunucu; ağa çıkmaz).
 
 ### Asistanın kayıt yazması ve projenin kendi kayıt aracı
 Asistan (Konuş ya da kutu) kayıtta değişiklik önerir, her yazmayı panoda tek tıkla onaylarsın. Masaüstü'ndeki dosyalara aktarıcı erişemediği için o kısmı

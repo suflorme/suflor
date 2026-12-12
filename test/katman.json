@@ -15,10 +15,6 @@
   "sure": 0.1,
   "katman": "A"
  },
- "test/basecamp-oku.py": {
-  "sure": 0.0,
-  "katman": "A"
- },
  "test/bellek.py": {
   "sure": 0.3,
   "katman": "A"
@@ -33,14 +29,6 @@
  },
  "test/brifing-oku.py": {
   "sure": 2.7,
-  "katman": "A"
- },
- "test/bugun-baglam.py": {
-  "sure": 0.0,
-  "katman": "A"
- },
- "test/bugun-veri.py": {
-  "sure": 0.1,
   "katman": "A"
  },
  "test/buyuk-harf.py": {
@@ -69,10 +57,6 @@
  },
  "test/dil-kilit.py": {
   "sure": 0.0,
-  "katman": "A"
- },
- "test/dis-defter.py": {
-  "sure": 0.1,
   "katman": "A"
  },
  "test/dizin-erisim.py": {
@@ -191,10 +175,6 @@
   "sure": 0.0,
   "katman": "A"
  },
- "test/mutabakat.py": {
-  "sure": 0.1,
-  "katman": "A"
- },
  "test/okuma-sessizlik.py": {
   "sure": 0.1,
   "katman": "A"
@@ -250,6 +230,10 @@
  },
  "test/ses-kuyruk.py": {
   "sure": 5.6,
+  "katman": "A"
+ },
+ "test/ses-saklama.py": {
+  "sure": 2.0,
   "katman": "A"
  },
  "test/sesli-terim.py": {
@@ -322,10 +306,6 @@
  },
  "test/yetim-surec.py": {
   "sure": 11.2,
-  "katman": "A"
- },
- "test/zeka-altin.py": {
-  "sure": 0.1,
   "katman": "A"
  },
  "test/zeka.py": {

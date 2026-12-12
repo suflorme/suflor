@@ -18,9 +18,6 @@ def iso(dt): return dt.isoformat(timespec="seconds")
 kd = os.path.join(T, "atlas.md"); open(kd, "w", encoding="utf-8").write("---\nad: Atlas\ngorunen_ad: Atlas\nhitap_bicimi: sen\nuslup_birebir: Kısa ve sıcak, espri hafif.\n---\nAdın Atlas.\n")
 class SahteYapi:
     gizli = set()
-    def bugun_veri(self, base, ad):
-        return {"kendi": [{"metin": "Teklifi gönder", "gecikti": True, "kalan_gun": -2}, {"metin": "Bütçeyi kapat", "kalan_gun": 0}, {"metin": "Raporu oku", "kalan_gun": 5}, {"metin": "Eski iş", "geride": True}],
-                "baskalari": [{"kim": "Deniz", "metin": "x"}], "teyit": [1, 2]}
     def gizli_mi(self, base, dosya): return dosya in self.gizli
 yapi = SahteYapi()
 AYAR = {"ad": "Deniz T", "alan": "Deneme", "uygulama": T, "kisilik": kd, "calisma_saatleri": "09:00-18:00"}
@@ -93,9 +90,8 @@ ns["TAKVIM_TAM"].update({"a": {"baslik": "Haftalık görüşme", "baslangic": is
                          "b": {"baslik": "Yarınki sunum", "baslangic": iso(bugun0 + datetime.timedelta(days=1, hours=10)), "bitis": iso(bugun0 + datetime.timedelta(days=1, hours=11))},
                          "c": {"baslik": "Uzak toplantı", "baslangic": iso(bugun0 + datetime.timedelta(days=5, hours=10)), "bitis": iso(bugun0 + datetime.timedelta(days=5, hours=11))}})
 pk = bp("toplanti", dilimler=["bugun"], simdi=simdi)
-ok("bugun: tarih/saat, bugün+yarın takvimi (uzak olay yok), bugün/geciken işler", "14:05" in pk and "Haftalık görüşme" in pk and "Yarınki sunum" in pk and "Uzak toplantı" not in pk and "Teklifi gönder" in pk and "gecikti 2" in pk and "Bütçeyi kapat" in pk and "Raporu oku" not in pk)
-pk = bp("toplanti", dilimler=["isler"], simdi=simdi)
-ok("isler: diğer açık işler, teyit bekleyen, başkasında bekleyen; geride kalan yok", "Raporu oku" in pk and "Teyidini bekleyen karar: 2" in pk and "Başkalarında bekleyen" in pk and "Eski iş" not in pk and "Teklifi gönder" not in pk)
+ok("bugun: tarih/saat, bugün+yarın takvimi (uzak olay yok); iş kaydı satırı yok", "14:05" in pk and "Haftalık görüşme" in pk and "Yarınki sunum" in pk and "Uzak toplantı" not in pk and "gecikti" not in pk and "[Açık işler" not in pk)
+ok("isler dilimi kalktı: istense de içerik dönmez", bp("toplanti", dilimler=["isler"], simdi=simdi) == "" and "isler" not in ns["KM_ONCELIK"] and "kisi_isleri" not in ns["KM_ONCELIK"] and "gun_plani" not in ns["KM_ONCELIK"])
 nd = os.path.join(canli, "notlar.jsonl")
 def nota(i, metin, gun_once): open(nd, "a", encoding="utf-8").write(json.dumps({"id": i, "at": iso(datetime.datetime.now() - datetime.timedelta(days=gun_once, minutes=1)), "metin": metin}) + "\n")
 nota("n1", "Tedarikçi fiyat listesini cuma bekle", 0); nota("n2", "Annemi pazar günü ara", 1); nota("n3", "Eski ve unutulmuş not", 9)
@@ -115,35 +111,26 @@ pk = bp("toplanti", dilimler=["kimlik"]); ok("kimlik: kişilik adı, sen hitabı
 ok("kişilik yokken kimlik 'Suflor'", "Adın Suflor" in (lambda: (AYAR.update(kisilik=""), ns["_KIS_D"].clear(), bp("toplanti", dilimler=["kimlik"]), AYAR.update(kisilik=kd), ns["_KIS_D"].clear())[2])())
 
 # --- 5) amaç varsayılanları ve bütçe --------------------------------------------------------------------------------------------------------
-for amac in ("konus", "toplanti", "brifing", "talimat", "kayit", "degerlendir", "degerlendir_metin", "degerlendir_dar", "eposta"):
+for amac in ("konus", "toplanti", "brifing", "talimat"):
     pk = bp(amac, simdi=simdi); ok(f"amaç {amac}: boş değil, bütçe içinde ({len(pk)} karakter)", pk and len(pk) <= ns["KM_AMAC"][amac][1])
-ok("amaç kümeleri: kayit yalnız profil+öğrenilen; toplantı kimlik+gün bağlamı", "[Notlar" not in bp("kayit", simdi=simdi) and "[Bugün" not in bp("kayit", simdi=simdi) and "[Asistan kimliği" in bp("toplanti", simdi=simdi) and "[Bugün" in bp("toplanti", simdi=simdi) and "[Asistan kimliği" not in bp("konus", simdi=simdi))
+ok("amaç kümeleri: kalkan amaçlar (kayit, degerlendir*, eposta) yok; toplantı kimlik+gün bağlamı", set(ns["KM_AMAC"]) == {"konus", "toplanti", "brifing", "talimat"} and "[Asistan kimliği" in bp("toplanti", simdi=simdi) and "[Bugün" in bp("toplanti", simdi=simdi) and "[Asistan kimliği" not in bp("konus", simdi=simdi))
 ok("en_cok_kr toplam bütçeyi ezer", len(bp("toplanti", en_cok_kr=900, simdi=simdi)) <= 900 and len(bp("toplanti", en_cok_kr=900, simdi=simdi)) > 0)
 ok("dilimler sırası KM_ONCELIK'e göre, bilinmeyen dilim yok sayılır", (lambda t: t.index("[Kullanıcı profili") < t.index("[Bugün"))(bp("konus", dilimler=["bugun", "profil", "yok"], simdi=simdi)))
 
-# --- 5b) bağlam denetimi (10 Kasım): değerlendirici/talimat/brifing/e-posta amaçlarına yeni dilimler ---------------------------------------------------
-ns["_KM_ONB"].clear(); ns["gun_plani_oku"] = lambda g: {"ozet": "Bugün teklif günü.", "odak": [{"saat": "15:00", "metin": "Teklifi kapat"}], "dikkat": [], "sabit": []}
-pd, pm, pdar = bp("degerlendir", simdi=simdi), bp("degerlendir_metin", simdi=simdi), bp("degerlendir_dar", simdi=simdi)
-ok("değerlendirici: bugün (takvim) + günün planı geldi, kimlik yok; bütçe 4200", "[Bugün" in pd and "Haftalık görüşme" in pd and "[Günün planı" in pd and "Teklifi kapat" in pd and "[Asistan kimliği" not in pd and ns["KM_AMAC"]["degerlendir"][1] == 4200 and len(pd) <= 4200)
-ok("değerlendirici (metin yazan türler): asistan kimliği de gelir; bütçe 4700", "[Asistan kimliği" in pm and "Adın Atlas" in pm and "[Bugün" in pm and "[Günün planı" in pm and len(pm) <= 4700)
-ok("değerlendirici dar küme (iş kopyası/belge önerisi): eski kümeyle bugün/plan/kimlik yok", "[Bugün" not in pdar and "[Günün planı" not in pdar and "[Asistan kimliği" not in pdar and "[Kullanıcı profili" in pdar and len(pdar) <= 3000)
+# --- 5b) bağlam denetimi (10 Kasım): talimat/brifing amaçlarına yeni dilimler ---------------------------------------------------------------------------------
+ns["_KM_ONB"].clear()
 pt = bp("talimat", simdi=simdi)
 ok("sesli düzeltme (talimat): kimlik + bugün (takvim dolu mu) geldi; bütçe 2700", "[Asistan kimliği" in pt and "[Bugün" in pt and "Haftalık görüşme" in pt and "Yarınki sunum" in pt and ns["KM_AMAC"]["talimat"][1] == 2700 and len(pt) <= 2700)
 pb = bp("brifing", simdi=simdi, soru="Haftalık görüşme")
-ok("brifing: bugün + açık işler dilimi geldi; bütçe 3400", "[Bugün" in pb and "[Açık işler" in pb and "Raporu oku" in pb and ns["KM_AMAC"]["brifing"][1] == 3400 and len(pb) <= 3400)
-pe = bp("eposta", simdi=simdi, soru="Deniz Atlas")
-ok("e-posta amacı: profil + bugün + gönderenle açık işler (başkasında bekleyen, adı anılan); asistan kimliği YOK (kullanıcının kendi sesi)", "[Kullanıcı profili" in pe and "[Bugün" in pe and "[Bu kişiyle açık işler" in pe and "- [Deniz] x" in pe and "[Asistan kimliği" not in pe and len(pe) <= 3600)
-ok("e-posta amacı: gönderen adı yoksa ya da işte geçmiyorsa kişi dilimi boş", "[Bu kişiyle" not in bp("eposta", simdi=simdi) and "[Bu kişiyle" not in bp("eposta", simdi=simdi, soru="Zeynep Yılmaz"))
-pe2 = bp("eposta", simdi=simdi, soru="Teklifi")
-ok("kişi işleri: kullanıcının kendi işi de adı anılıyorsa gelir ([sende]); geride kalan işler girmez", "[sende] Teklifi gönder" in pe2 and "Eski iş" not in pe2)
-ns["GIZLI"]["acik"] = True; pg = bp("eposta", simdi=simdi, soru="Deniz Atlas") + bp("degerlendir_metin", simdi=simdi) + bp("talimat", simdi=simdi) + bp("brifing", simdi=simdi)
-ok("gizli kip: yeni dilimlerde de (kişi işleri, bugün, plan) içerik yok; yalnız kimlik/profil/öğrenilen", not any(x in pg for x in ("[Bu kişiyle", "[Bugün", "[Günün planı", "[Açık işler", "Haftalık görüşme", "Raporu oku")) and "[Kullanıcı profili" in pg)
+ok("brifing: bugün dilimi geldi, açık işler dilimi yok; bütçe 3400", "[Bugün" in pb and "[Açık işler" not in pb and ns["KM_AMAC"]["brifing"][1] == 3400 and len(pb) <= 3400)
+ns["GIZLI"]["acik"] = True; pg = bp("talimat", simdi=simdi) + bp("brifing", simdi=simdi)
+ok("gizli kip: yeni dilimlerde de (bugün) içerik yok; yalnız kimlik/profil/öğrenilen", not any(x in pg for x in ("[Bugün", "[Açık işler", "Haftalık görüşme")) and "[Kullanıcı profili" in pg)
 ns["GIZLI"]["acik"] = False
 
 # --- 6) gizlilik süzgeci: tek yerde ---------------------------------------------------------------------------------------------------------
 ns["GIZLI"]["acik"] = True; pk = bp("toplanti", simdi=simdi)
-ok("gizli kip: yalnız kimlik/profil/öğrenilenler; bugün, işler, notlar, konuşma, devir, toplantılar yok", "[Asistan kimliği" in pk and "[Kullanıcı profili" in pk and "[Öğrenilenler" in pk and not any(x in pk for x in ("[Bugün", "[Açık işler", "[Notlar", "Haftalık görüşme", "Yarın ne var", "Eski planlama")))
-ok("gizli kipte açıkça istenen içerik dilimleri de dönmez", bp("konus", dilimler=["notlar", "son_konusma", "gun_devri", "toplantilar", "bugun", "isler"], simdi=simdi) == "")
+ok("gizli kip: yalnız kimlik/profil/öğrenilenler; bugün, notlar, konuşma, devir, toplantılar yok", "[Asistan kimliği" in pk and "[Kullanıcı profili" in pk and "[Öğrenilenler" in pk and not any(x in pk for x in ("[Bugün", "[Açık işler", "[Notlar", "Haftalık görüşme", "Yarın ne var", "Eski planlama")))
+ok("gizli kipte açıkça istenen içerik dilimleri de dönmez", bp("konus", dilimler=["notlar", "son_konusma", "gun_devri", "toplantilar", "bugun"], simdi=simdi) == "")
 ns["GIZLI"]["acik"] = False
 ok("gizli kip kapanınca içerik geri gelir", "[Bugün" in bp("toplanti", simdi=simdi))
 
@@ -165,31 +152,22 @@ tsrc = open(os.path.join(KOD, "aktarici", "toplanti-oturum.py"), encoding="utf-8
 tns = dict(ns); tns["_gd_deneme"] = lambda konu=None, *a, **k: bool(konu and "deneme" in konu.lower())
 exec(tsrc[tsrc.index("def topo_kisi_blogu"):tsrc.index("def toplanti_oturum_ac")], tns)
 b1 = tns["topo_kisi_blogu"]("Haftalık görüşme", True); b2 = tns["topo_kisi_blogu"]("Haftalık görüşme", False); b3 = tns["topo_kisi_blogu"]("Deneme toplantısı", True)
-ok("toplantı oturumu yeni: kimlik + profil + öğrenilenler + bugün/işler/devir", all(x in b1 for x in ("[Asistan kimliği", "[Kullanıcı profili", "[Öğrenilenler", "[Bugün", "[Açık işler", "[Bugünkü toplantılardan devir")) and b1.startswith("\n\n"))
+ok("toplantı oturumu yeni: kimlik + profil + öğrenilenler + bugün/devir (açık işler yok)", all(x in b1 for x in ("[Asistan kimliği", "[Kullanıcı profili", "[Öğrenilenler", "[Bugün", "[Bugünkü toplantılardan devir")) and "[Açık işler" not in b1 and b1.startswith("\n\n"))
 ok("kaldığı yerden açılış (--resume): yalnız kararlı kısım (kimlik/profil/öğrenilen), zamana bağlı gün bağlamı yok", "[Asistan kimliği" in b2 and "[Bugün" not in b2 and "[Notlar" not in b2)
 ok("deneme toplantısında gerçek iş/not/devir yok (kimlik ve profil var)", "[Asistan kimliği" in b3 and "[Açık işler" not in b3 and "[Notlar" not in b3 and "devir" not in b3)
 d2 = {"print": print}; exec(tsrc[tsrc.index("def topo_kisi_blogu"):tsrc.index("def toplanti_oturum_ac")], d2); ok("paket yokken (bölüm yüklü değil) boş döner", d2["topo_kisi_blogu"]("x", True) == "")
 
-# --- 9) eylem_model: amaç verilince istemin başına paket (talimat düzeltme, kayıt eylemi, e-posta değerlendirmesi ortak kapısı) -------------------------------
+# --- 9) eylem_model: amaç verilince istemin başına paket (talimat düzeltme ortak kapısı) -------------------------------
 esrc = open(os.path.join(KOD, "aktarici", "eylem-menu.py"), encoding="utf-8").read(); gelen = []
 class Beyin:
     def secim(self, a, i): return {"tur": "openai"}
     def yedek_var(self, a, s): return False
 ens = dict(ns); ens.update(BEYIN=Beyin(), claude_yolu=lambda: None, BRIFING_APP="/yok", beyin_tek=lambda i, sec, istem, **k: (gelen.append(istem) or ("tamam", {"x": 1})), EYLEM_ZAMAN_SN=5)
-exec(esrc[esrc.index("def eylem_model"):esrc.index("def _kem_id")], ens)
-ens["eylem_model"]("ISTEM-GOVDE"); ens["eylem_model"]("ISTEM-GOVDE", amac="kayit"); ens["eylem_model"]("ISTEM-GOVDE", amac="talimat", soru="x")
-ok("eylem_model: amaçsız çağrı istemi değiştirmez; kayit/talimat amacında başına profil+öğrenilenler paketi gelir, gövde sonda", gelen[0] == "ISTEM-GOVDE" and gelen[1].endswith("\nISTEM-GOVDE") and "[Kullanıcı profili" in gelen[1] and "[Bugün" not in gelen[1] and "[Öğrenilenler" in gelen[2])
-gelen.clear(); ens["eylem_model"]("ISTEM-GOVDE", amac="kayit", maske=lambda t: t.replace("ürün sorumlusu", "[MASKE]")); ok("eylem_model: çağıranın maskesi pakete uygulanır (e-posta için)", "[MASKE]" in gelen[0] and "ürün sorumlusu" not in gelen[0])
-ns["GIZLI"]["acik"] = True; gelen.clear(); ens["eylem_model"]("ISTEM-GOVDE", amac="kayit"); ns["GIZLI"]["acik"] = False
-ok("gizli kipte paket yine yalnız profil/öğrenilen (içerik yok)", "[Bugün" not in gelen[0] and "[Notlar" not in gelen[0])
+exec(esrc[esrc.index("def eylem_model"):esrc.index("TOPLANTI_PLATFORM = ")], ens)
+ens["eylem_model"]("ISTEM-GOVDE"); ens["eylem_model"]("ISTEM-GOVDE", amac="talimat"); ens["eylem_model"]("ISTEM-GOVDE", amac="brifing", soru="x")
+ok("eylem_model: amaçsız çağrı istemi değiştirmez; talimat/brifing amacında başına paket (profil, öğrenilenler) gelir, gövde sonda", gelen[0] == "ISTEM-GOVDE" and gelen[1].endswith("\nISTEM-GOVDE") and "[Kullanıcı profili" in gelen[1] and "[Öğrenilenler" in gelen[2])
+gelen.clear(); ens["eylem_model"]("ISTEM-GOVDE", amac="talimat", maske=lambda t: t.replace("ürün sorumlusu", "[MASKE]")); ok("eylem_model: çağıranın maskesi pakete uygulanır (e-posta için)", "[MASKE]" in gelen[0] and "ürün sorumlusu" not in gelen[0])
+ns["GIZLI"]["acik"] = True; gelen.clear(); ens["eylem_model"]("ISTEM-GOVDE", amac="talimat"); ns["GIZLI"]["acik"] = False
+ok("gizli kipte paket yine yalnız kimlik/profil/öğrenilen (içerik yok)", "[Bugün" not in gelen[0] and "[Notlar" not in gelen[0] and "[Kullanıcı profili" in gelen[0])
 
-# G2/G5 (12 Kasım): iş satırında yaş, son değişiklik ve tek durum kapısının teyit uyarısı; durumu belirsiz kayıt sayısı açık işler diliminde
-ok("G5 is_etiket: vade + yaş + son değişiklik; teyit_et → 'durumu belirsiz, teyit et'", ns["is_etiket"]({"gecikti": True, "kalan_gun": -3, "yas": 12, "tarih": "2026-11-01", "son_degisiklik": "2026-11-05"}) == "gecikti 3 g; 12 g önce kaydedildi, son değişiklik 2026-11-05"
-   and ns["is_etiket"]({"kalan_gun": None, "yas": 40, "tarih": "2026-10-01", "son_degisiklik": "2026-10-01", "teyit_et": True}) == "40 g önce kaydedildi; durumu belirsiz, teyit et" and ns["is_etiket"]({}) == "")
-_bv = SahteYapi.bugun_veri
-SahteYapi.bugun_veri = lambda self, b, a: {"kendi": [{"metin": "Teklifi gönder", "gecikti": True, "kalan_gun": -2, "yas": 4}, {"metin": "Eski", "geride": True, "teyit_et": True}],
-                                           "baskalari": [{"kim": "Deniz", "metin": "x", "teyit_et": True}], "teyit": []}
-_r = ns["_km_isler"](simdi); _m = ns["_km_isler_metni"](simdi, 2000)
-ok("G2 _km_isler: satırda yaş, durumu belirsiz sayısı (geride + başkasında) ayrı; bağlam dilimi 'açık iş diye sunma' der", _r[0] == ["- Teklifi gönder (gecikti 2 g; 4 g önce kaydedildi)"] and _r[4] == 2 and "Durumu belirsiz" in _m and "teyit et" in _m)
-SahteYapi.bugun_veri = _bv
 print(f"\n{sum(1 for h in hata if not h)} geçti, {sum(hata)} kaldı"); sys.exit(1 if any(hata) else 0)

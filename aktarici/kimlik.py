@@ -1,7 +1,7 @@
 # Kimlik (ortak karar katmanı A1, planlar/ortak-karar-mimarisi-20261105.md §2): kişi adı → şirket e-postası (küçük harf).
 # Bölüm dosyası: relay.py'nin ad alanında çalışır (bolum("kimlik")); import edilmez. Kullandığı ad alanı: re, os, json, time, AYAR, BASE; isteğe bağlı: TAKVIM_TAM, TAKVIM_GEC, kisi_bul.
 # Kaynak sırası: kullanıcı (ayar) → takvim katılımcıları (ad+e-posta) → Mac Kişiler (kisi_bul; yalnız okuma) → kayıt veritabanı kişi adresleri (kimlik_vt_yukle ile bellekte)
-#   → e-posta adresinin yerel kısmı (ad.soyad@). Belirsizlikte tahmin yok: birden çok aday → eposta None + adaylar. Sorma arayüzü yok: kimlik_eslenemeyen() listesi.
+#   → e-posta adresinin yerel kısmı (ad.soyad@). Belirsizlikte tahmin yok: birden çok aday → eposta None + adaylar. Sorma arayüzü yok.
 # Kalıcı kayıt canli/kimlik.json (0600): elle düzeltme (kalıcı), önbellek (14 gün), birleşik adlar, kimlik_birlesti olay günlüğü. Veri yalnız bu Mac'te; beta paketine girmez.
 KIMLIK_ONBELLEK_GUN = 14
 KIMLIK_ISIM_DEGIL = {"ekip", "herkes", "belirsiz", "bilinmiyor", "yok", "tbd", "takim", "ekibi", "hepsi", "kimse", "?", "-", "diger", "digerleri", "all", "everyone", "team", "unknown"}
@@ -188,33 +188,8 @@ def kimlik_birlestir(ad1, ad2):  # iki adı aynı kişi say (ad2 → ad1); e-pos
     d["olaylar"].append({"olay": "kimlik_birlesti", "ad1": str(ad1).strip()[:80], "ad2": str(ad2).strip()[:80], "tarih": _kim_simdi()}); _kim_yaz(d)
     return {"ok": True, "hedef": k1}
 
-# ---- kayıtlardaki eşlenemeyenler (yalnız okuma) --------------------------------------------------------------------------------
-def _kim_sahipler(gun, dizin=None):  # son gun günün karar grafı kayıtlarında sahip (yoksa kim) adları → {ad: kayıt sayısı}
-    import sqlite3, pathlib, datetime
-    yol = os.path.join(dizin or BASE, "karar-grafi.sqlite")
-    if not os.path.exists(yol): return {}
-    sinir = str((datetime.datetime.now() - datetime.timedelta(days=int(gun))).date()); out = {}
-    try:
-        c = sqlite3.connect(pathlib.Path(yol).resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
-        try:
-            for ad, n in c.execute("SELECT coalesce(nullif(trim(sahip),''), nullif(trim(kim),'')) a, count(*) FROM kayit WHERE tarih >= ? GROUP BY a", (sinir,)):
-                if ad: out[str(ad).strip()] = int(n)
-        finally: c.close()
-    except sqlite3.Error: return {}
-    return out
-def kimlik_olcum(gun=30, dizin=None, kisiler=True):  # → {"toplam_ad", "kisi_degil", "eslenen", "eslenemeyen": [{ad, kayit, adaylar, neden}], "kaynak": {kaynak: sayı}, "kayit_orani"}
-    sahip = _kim_sahipler(gun, dizin); ben, _ = kimlik_ben(); kaynak, es, kd, sayi_es, sayi_top = {}, [], 0, 0, 0
-    for ad, n in sorted(sahip.items(), key=lambda x: -x[1]):
-        r = kimlik_coz(ad, kisiler)
-        if r["kaynak"] == "kisi_degil": kd += n; continue
-        sayi_top += n
-        if r["eposta"]: kaynak[r["kaynak"]] = kaynak.get(r["kaynak"], 0) + 1; sayi_es += n
-        else: es.append({"ad": ad, "kayit": n, "adaylar": r["adaylar"], "neden": "belirsiz" if r["adaylar"] else "bulunamadi"})
-    return {"toplam_ad": len(sahip), "kisi_degil_kayit": kd, "eslenen_ad": sum(kaynak.values()), "eslenemeyen": es, "kaynak": kaynak, "kayit_orani": round(sayi_es / sayi_top, 3) if sayi_top else None, "ad_orani": round(sum(kaynak.values()) / (sum(kaynak.values()) + len(es)), 3) if (kaynak or es) else None}
-def kimlik_eslenemeyen(gun=30, dizin=None, kisiler=True): return kimlik_olcum(gun, dizin, kisiler)["eslenemeyen"]
-def kimlik_view(ad=None, gun=30):  # GET /kimlik[?ad=<ad>]: ad verilirse tek çözüm, yoksa eşlenemeyenler
-    if ad: return kimlik_coz(ad)
-    return {"eslenemeyen": kimlik_eslenemeyen(gun)}
+def kimlik_view(ad=None, gun=30):  # GET /kimlik?ad=<ad>: tek çözüm (v0.262.0: adsız eşlenemeyenler listesi kalktı)
+    return kimlik_coz(ad) if ad else {"eslenemeyen": []}
 
 # ---- toplantı katılımcıları (6 Kasım: 5 Kasım toplantısında asistan katılımcıları yanlış saydı) -----------------------------------
 # Kök neden: takvim olayında katılımcılar adres adres gelir (aynı kişi iki alan adıyla iki satır: ad+onmicrosoft adresi, ayrıca adsız ikinci adres; kisi_sayisi

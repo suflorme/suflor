@@ -1,73 +1,60 @@
 #!/usr/bin/env python3
-# Kişi eş adları (yapi.py kisi_es_*): hatalı ya da İngilizce yazılmış kişi adı → doğru ad. Okurken (kayit_listesi, bugun_veri, graf_kisi, sozler, disa_aktar),
-# yazarken (graf_yaz, soz_ekle), mevcut veriyi düzeltme (kuru/uygula/yedek), sözlük bağlantısı, komut satırı. Kurgu adlarla.
-#   PYTHONDONTWRITEBYTECODE=1 python3 test/kisi-es.py      (kaldı → çıkış 1)
-import datetime, glob, json, os, shutil, sqlite3, subprocess, sys, tempfile
-os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
+# Kişi eş adları (yapi.py kisi_es_*): hatalı ya da İngilizce yazılmış kişi adı → doğru ad. v0.262.0'dan beri eşleme canli/kisi-es.json dosyasında (0600).
+# Sınanan: ekle/sil/liste/oku/tablo, harf-boşluk-Türkçe karakter duyarsız anahtar, zincir, dosya izni, eski veritabanı tablosundan tek seferlik göç
+# (dosya yokken, salt okunur), bozuk dosya, komut satırı. Kurgu adlarla.   PYTHONDONTWRITEBYTECODE=1 python3 test/kisi-es.py      (kaldı → çıkış 1)
+import json, os, shutil, sqlite3, subprocess, sys, tempfile
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 import yapi
 hata = []
 def bak(ad, k, ek=""):
     print(("✓ " if k else "✗ ") + ad + ("" if k or not ek else "\n" + ek))
     if not k: hata.append(ad)
-T = tempfile.mkdtemp(prefix="suflor-kisies-"); C = os.path.join(T, "canli"); os.makedirs(C); bugun = datetime.date(2026, 11, 5)
+T = tempfile.mkdtemp(prefix="suflor-kisies-"); C = os.path.join(T, "canli"); os.makedirs(C)
+dosya = lambda d: os.path.join(d, "kisi-es.json")
 try:
-    def y(top, ogeler): yapi.graf_yaz(C, {"baslik": "T " + top, "tarih": "2026-11-03", "maddeler": [{"baslik": "G", "ogeler": ogeler}]}, top + ".md")
-    # eşleme yokken: aynı kişi üç adla
-    y("2026-11-03-1000-A", [{"tur": "is", "metin": "Birinci", "sahip": "Zed K", "tarih": "2026-11-09"}, {"tur": "is", "metin": "İkinci", "sahip": "Zeynep Kaya", "tarih": "2026-11-09"},
-                            {"tur": "karar", "metin": "Karar bir", "kim": "Johnny Orman", "netlik": "acik"}, {"tur": "is", "metin": "Üçüncü", "sahip": "Cahit Orman"},
-                            {"tur": "soru", "metin": "Soru bir", "kim": "ZED  k"}, {"tur": "is", "metin": "Benim", "sahip": "Ayşe D"}])
-    v0 = yapi.kayit_listesi(C, "Ayşe Deneme", bugun)
-    bak("eşleme yokken süzgeçte aynı kişi birden çok adla", {"Zed K", "Zeynep Kaya", "Johnny Orman", "Cahit Orman"} <= set(v0["kisiler"]))
+    # eşleme yokken boş
+    bak("dosya yokken: oku/tablo/liste boş, dosya oluşmaz", yapi.kisi_es_oku(C) == {} and yapi.kisi_es_tablo(C) == {} and yapi.kisi_es_liste(C) == [] and not os.path.exists(dosya(C)))
     bak("eş ad ekle; boş ve aynı ad eklenmez", yapi.kisi_es_ekle(C, "Zed K", "Zeynep Kaya") == ("Zed K", "Zeynep Kaya") and yapi.kisi_es_ekle(C, "Johnny Orman", "Cahit Orman")
-        and yapi.kisi_es_ekle(C, "", "X") is None and yapi.kisi_es_ekle(C, "zeynep kaya", "ZEYNEP KAYA") is None and yapi.kisi_es_ekle(C, "Ayşe D", "Ayşe") is not None)
-    v = yapi.kayit_listesi(C, "Ayşe Deneme", bugun)
-    bak("okurken: süzgeç listesinde tek ad", sorted(v["kisiler"]) == ["Ayşe", "Cahit Orman", "Zeynep Kaya"] and not {"Zed K", "Johnny Orman"} & set(v["kisiler"]))
-    d = {x["metin"]: x for x in v["kayitlar"]}
-    bak("okurken: sahip/kim alanları doğru ad (harf ve boşluk duyarsız)", d["Birinci"]["kim"] == "Zeynep Kaya" and d["Karar bir"]["kim"] == "Cahit Orman" and d["Soru bir"]["kim"] == "Zeynep Kaya")
-    bak("okurken: Senden beklenenler eşlemeyle (kullanıcı eş adı da kendi sayılır)", d["Benim"]["kendi"] is True)
-    b = yapi.bugun_veri(C, "Ayşe Deneme", bugun)
-    bak("bugun_veri: kendi işi eş adla bulunur, başkaları doğru adla", [x["metin"] for x in b["kendi"]] == ["Benim"] or "Benim" in [x["metin"] for x in b["kendi"]])
-    bak("bugun_veri: başkalarının işi doğru ad", all(x["kim"] != "Zed K" for x in b["kendi"] + b["baskalari"]))
-    gk = yapi.graf_kisi(C, "Zed K", 10)
-    bak("graf_kisi: eş adla sorulunca doğru adın tüm kayıtları, satırlarda doğru ad", {r[4] for r in gk} >= {"Birinci", "İkinci"} and all(r[2] in (None, "Zeynep Kaya") or r[3] in (None, "Zeynep Kaya") for r in gk))
-    bak("sozler(kim): eş adla da doğru adla da aynı sonuç", [x["metin"] for x in yapi.sozler(C, "Zed K")] == [x["metin"] for x in yapi.sozler(C, "Zeynep Kaya")] and len(yapi.sozler(C, "Zed K")) == 2)
-    csv_, _, n = yapi.disa_aktar(C, "csv")
-    bak("dışa aktarma: doğru ad", "Zed K" not in csv_ and "Johnny" not in csv_ and "Zeynep Kaya" in csv_ and n == 6)
-    # yazarken
-    y("2026-11-04-0900-B", [{"tur": "is", "metin": "Yeni iş", "sahip": "ZED K", "tarih": "2026-11-12"}, {"tur": "iddia", "metin": "İddia", "kim": "johnny orman"}])
-    c = sqlite3.connect(os.path.join(C, "karar-grafi.sqlite")); ham = dict(c.execute("SELECT metin, COALESCE(sahip, kim) FROM kayit WHERE metin IN ('Yeni iş', 'İddia')").fetchall())
-    bak("yazarken: graf_yaz kişi alanlarını eşlemeyle yazar", ham == {"Yeni iş": "Zeynep Kaya", "İddia": "Cahit Orman"})
-    s = yapi.soz_ekle(C, "Zed K", "Söz ver"); bak("yazarken: soz_ekle", s["kim"] == "Zeynep Kaya")
-    ey = yapi.eylem_esle(C, [{"id": "e1", "tur": "takvim", "baslik": "Toplantı kur"}], "Zed K", "x.md")
-    bak("yazarken: eylem_esle sahibi", ey == 1 and c.execute("SELECT sahip FROM kayit WHERE bag = 'eylem:e1'").fetchone()[0] == "Zeynep Kaya")
-    c.close()
-    # mevcut veriyi düzelt
-    c = sqlite3.connect(os.path.join(C, "karar-grafi.sqlite")); c.execute("UPDATE kayit SET sahip = 'Zed K' WHERE metin = 'Yeni iş'"); c.commit(); c.close()
-    ham_say = lambda: sqlite3.connect(os.path.join(C, "karar-grafi.sqlite")).execute("SELECT COUNT(*) FROM kayit WHERE kim IN ('Zed K', 'ZED  k', 'Johnny Orman') OR sahip IN ('Zed K', 'Ayşe D')").fetchone()[0]
-    before = ham_say(); k = yapi.kisi_es_uygula(C, kuru=True)
-    bak("kuru: sayar, yazmaz, yedek yok", k["degisen"] == before and before >= 5 and ham_say() == before and not glob.glob(os.path.join(C, "*.yedek-*")) and k["adlar"].get("Zed K", 0) >= 1)
-    u = yapi.kisi_es_uygula(C)
-    yd = glob.glob(os.path.join(C, "karar-grafi.sqlite.yedek-*"))
-    bak("uygula: kayıtlar düzelir, sayı kurudakiyle aynı, tarihli yedek alınır", u["degisen"] == k["degisen"] and ham_say() == 0 and len(yd) == 1 and u["yedek"] == yd[0]
-        and sqlite3.connect(yd[0]).execute("SELECT COUNT(*) FROM kayit WHERE sahip = 'Zed K'").fetchone()[0] >= 1)
-    bak("uygula ikinci kez: değişecek kayıt yok, yeni yedek yok", yapi.kisi_es_uygula(C)["degisen"] == 0 and len(glob.glob(os.path.join(C, "karar-grafi.sqlite.yedek-*"))) == 1)
-    # sözlük bağlantısı
-    bak("sözlük: yanlış biçim grafta kişi adı değilse eş ad eklenmez", yapi.kisi_es_sozluk_ekle(C, "Kubernetes", "Kuberneteş") is None)
-    y("2026-11-05-1000-C", [{"tur": "is", "metin": "Son", "sahip": "Sam Ket"}])
-    bak("sözlük: grafta kişi adı olan yanlış biçim eş ada girer", yapi.kisi_es_sozluk_ekle(C, "sam ket", "Samet Kaya") == ("sam ket", "Samet Kaya")
-        and yapi.kayit_listesi(C, "", bugun)["kayitlar"][0]["kim"] in ("Samet Kaya", "Cahit Orman", "Zeynep Kaya", "Ayşe"))
-    bak("zincir: doğru ad da eş adsa asıl adına", yapi.kisi_es_ekle(C, "Samet K", "sam ket") == ("Samet K", "Samet Kaya"))
-    bak("sil/liste", yapi.kisi_es_sil(C, "SAMET K") == 1 and ("Samet K", "Samet Kaya") not in yapi.kisi_es_liste(C))
+        and yapi.kisi_es_ekle(C, "", "X") is None and yapi.kisi_es_ekle(C, "X", "") is None and yapi.kisi_es_ekle(C, "zeynep kaya", "ZEYNEP KAYA") is None)
+    bak("dosya kisi-es.json, izin 0600", os.path.isfile(dosya(C)) and oct(os.stat(dosya(C)).st_mode & 0o777) == "0o600")
+    es = yapi.kisi_es_oku(C)
+    bak("oku: anahtar → doğru ad", sorted(es.values()) == ["Cahit Orman", "Zeynep Kaya"] and es[yapi.kisi_anahtar("Zed K")] == "Zeynep Kaya")
+    bak("anahtar harf, boşluk ve Türkçe karakter duyarsız", yapi.kisi_ad(es, "ZED   k") == "Zeynep Kaya" and yapi.kisi_ad(es, " johnny ORMAN ") == "Cahit Orman" and yapi.kisi_ad(es, "Başka Biri") == "Başka Biri"
+        and yapi.kisi_anahtar("Şükrü  İlhan") == yapi.kisi_anahtar("sukru ilhan"))
+    bak("kisi_ad: boş ad ve boş eşleme olduğu gibi döner", yapi.kisi_ad(es, "") == "" and yapi.kisi_ad({}, "Zed K") == "Zed K" and yapi.kisi_ad(None, "Zed K") == "Zed K")
+    bak("zincir: doğru ad da eş adsa asıl adına bağlanır", yapi.kisi_es_ekle(C, "Zeynep K", "zed k") == ("Zeynep K", "Zeynep Kaya") and yapi.kisi_es_oku(C)[yapi.kisi_anahtar("Zeynep K")] == "Zeynep Kaya")
+    bak("zincir: sonradan asıl adı değişince eskiler yeni adı gösterir", yapi.kisi_es_ekle(C, "Zeynep Kaya", "Zeynep Kaya Aras") and set(yapi.kisi_es_oku(C).values()) == {"Zeynep Kaya Aras", "Cahit Orman"})
+    tab = yapi.kisi_es_tablo(C)
+    bak("tablo: anahtar → {yanlis, dogru}, yanlış ad ilk yazıldığı gibi", tab[yapi.kisi_anahtar("Zed K")] == {"yanlis": "Zed K", "dogru": "Zeynep Kaya Aras"})
+    bak("liste: (yanlış, doğru) çiftleri doğru ada göre sıralı", yapi.kisi_es_liste(C)[0][1] == "Cahit Orman" and ("Zed K", "Zeynep Kaya Aras") in yapi.kisi_es_liste(C))
+    bak("sil: büyük/küçük harf duyarsız, olmayan 0, silinen listede yok", yapi.kisi_es_sil(C, "ZED K") == 1 and yapi.kisi_es_sil(C, "yok biri") == 0 and "Zed K" not in [a for a, _ in yapi.kisi_es_liste(C)])
+    bak("sil sonrası dosya 0600 kalır", oct(os.stat(dosya(C)).st_mode & 0o777) == "0o600")
+    # bozuk dosya
+    C2 = os.path.join(T, "bozuk"); os.makedirs(C2); open(dosya(C2), "w").write("{bozuk")
+    bak("bozuk dosya: çökmez, boş döner", yapi.kisi_es_oku(C2) == {} and yapi.kisi_es_liste(C2) == [])
+    open(dosya(C2), "w").write(json.dumps({"a": {"yanlis": "A", "dogru": ""}, "b": "metin", "c": {"yanlis": "C", "dogru": "Cem"}}))
+    bak("dosyada geçersiz girdiler süzülür (doğru adsız ya da sözlük olmayan)", yapi.kisi_es_oku(C2) == {"c": "Cem"})
+    # eski veritabanından tek seferlik göç (dosya yokken): şema _kisi_es_gocu'daki sorgudan (anahtar, yanlis, dogru)
+    C3 = os.path.join(T, "gocmen"); os.makedirs(C3); db = os.path.join(C3, "karar-grafi.sqlite")
+    c = sqlite3.connect(db); c.execute("CREATE TABLE kisi_es (anahtar TEXT PRIMARY KEY, yanlis TEXT, dogru TEXT)")
+    c.executemany("INSERT INTO kisi_es VALUES (?,?,?)", [(yapi.kisi_anahtar("Zed K"), "Zed K", "Zeynep Kaya"), (yapi.kisi_anahtar("Boş Ad"), "Boş Ad", ""), (yapi.kisi_anahtar("Sam Ket"), "Sam Ket", "Samet Kaya")]); c.commit(); c.close()
+    ham0 = open(db, "rb").read()
+    bak("göç: dosya yokken eski tablodan okunur (doğru adı boş olan satır alınmaz)", yapi.kisi_es_oku(C3) == {yapi.kisi_anahtar("Zed K"): "Zeynep Kaya", yapi.kisi_anahtar("Sam Ket"): "Samet Kaya"})
+    bak("göç: kisi-es.json yazıldı (0600), eski veritabanına dokunulmadı", os.path.isfile(dosya(C3)) and oct(os.stat(dosya(C3)).st_mode & 0o777) == "0o600" and open(db, "rb").read() == ham0)
+    c = sqlite3.connect(db); c.execute("DELETE FROM kisi_es"); c.commit(); c.close()
+    bak("göç tek seferlik: dosya varken tablo bir daha okunmaz", len(yapi.kisi_es_oku(C3)) == 2)
+    bak("göçten sonra ekle/sil dosyada çalışır", yapi.kisi_es_ekle(C3, "Ali V", "Ali Veli") and yapi.kisi_es_sil(C3, "Sam Ket") == 1 and sorted(yapi.kisi_es_oku(C3).values()) == ["Ali Veli", "Zeynep Kaya"])
+    C4 = os.path.join(T, "bostablo"); os.makedirs(C4); c = sqlite3.connect(os.path.join(C4, "karar-grafi.sqlite")); c.execute("CREATE TABLE baska (x)"); c.commit(); c.close()
+    bak("göç: veritabanında kisi_es tablosu yoksa boş döner, çökmez, dosya oluşmaz", yapi.kisi_es_oku(C4) == {} and not os.path.exists(dosya(C4)))
     # komut satırı (yalıtılmış canlı klasörü; gerçek ayar/aktarıcıya dokunmaz)
-    T2 = os.path.join(T, "k2"); os.makedirs(os.path.join(T2, "uyg")); shutil.copy(os.path.join(C, "karar-grafi.sqlite.yedek-" + yd[0].rsplit("yedek-", 1)[1]), os.path.join(T2, "karar-grafi.sqlite"))
+    T2 = os.path.join(T, "k2"); os.makedirs(os.path.join(T2, "uyg"))
     ay = os.path.join(T2, "ayar.json"); json.dump({"uygulama": os.path.join(T2, "uyg"), "proje": T2, "port": 8791}, open(ay, "w"))
     def tc(*a): return subprocess.run([sys.executable, "-B", os.path.join(KOD, "toplanti-claude.py"), "--dir", T2, *a], capture_output=True, text=True, timeout=60, env=dict(os.environ, SUFLOR_AYAR=ay, PYTHONDONTWRITEBYTECODE="1"))
     r = tc("kisi-es", "--ekle", "Zed K", "Zeynep Kaya"); bak("komut: --ekle", "eş ad eklendi" in r.stdout, r.stdout + r.stderr)
-    r = tc("kisi-es", "--kuru"); bak("komut: --kuru sayar", "kuru: " in r.stdout and "kayıtta kişi adı değişecek" in r.stdout and "Zed K" in r.stdout, r.stdout + r.stderr)
-    r = tc("kisi-es", "--uygula"); bak("komut: --uygula yedek yolu + sayı", "düzeltildi" in r.stdout and "yedek:" in r.stdout, r.stdout + r.stderr)
     r = tc("kisi-es"); bak("komut: liste", "Zed K → Zeynep Kaya" in r.stdout, r.stdout + r.stderr)
-    r = tc("sozluk", "--ekle", "Zed K", "Zeynep Kaya"); bak("komut: sozluk --ekle çökmez", r.returncode == 0 and "eklendi" in r.stdout, r.stdout + r.stderr)
+    r = tc("kisi-es", "--sil", "zed k"); bak("komut: --sil", "silindi: 1" in r.stdout and tc("kisi-es").stdout.strip() == "", r.stdout + r.stderr)
+    r = tc("kisi-es", "--kuru"); bak("komut: kalkan --kuru/--uygula seçenekleri tanınmaz", r.returncode != 0)
+    bak("yapi.py: kalkan işlevler yok (kisi_es_uygula, kisi_es_sozluk_ekle)", not hasattr(yapi, "kisi_es_uygula") and not hasattr(yapi, "kisi_es_sozluk_ekle"))
 finally:
     shutil.rmtree(T, ignore_errors=True)
 print(f"\n{'TAMAM' if not hata else 'KALDI: ' + str(len(hata))}")

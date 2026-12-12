@@ -17,13 +17,13 @@ blok = src[a:b].replace("try: _sa_t = threading.Timer(30", "try: None and thread
 def write(pairs):
     for p, t in pairs:
         with open(p, "a", encoding="utf-8") as f: f.write(t)
-AYAR = {"ses_arsivi": True}; AKTIF = [None]; GEL = [True]; GIZLI = [False]; TM = []
+AYAR = {"toplanti_sesi": True}; AKTIF = [None]; GEL = [True]; GIZLI = [False]; TM = []
 ns = dict(os=os, json=json, time=time, datetime=datetime, shutil=shutil, subprocess=subprocess, threading=threading, queue=queue, struct=struct, BASE=BASE, AYAR=AYAR, write=write,
           aktif_dosya=lambda: AKTIF[0], _kapi_mikrofon=lambda: "yerlesik", gelistirici_mi=lambda: GEL[0], gizli_acik=lambda: GIZLI[0], print=lambda *x: None)
 exec(compile(blok, "tam-blok", "exec"), ns)
 ns["_sa_tmutil"] = lambda y: TM.append(y)
 ns["TAM_BOSTA_SN"] = 2  # test: 2 sn sessizlikte kapanır
-KOK = os.path.join(BASE, "ses-arsivi")
+KOK = os.path.join(BASE, "toplantilar")  # 12 Aralık: tam kayıt toplantilar/<id>/ altında (ses arşivinden bağımsız)
 def pcm(sn, deger=1000): return struct.pack("<h", deger) * int(16000 * sn)
 def bekle(kosul, sn=15):
     t = time.time()
@@ -39,16 +39,15 @@ def oku(yol):
 # 1) ses_al çağrı yeri ve yeri
 kontrol("çağrı yeri ses_al'da, golge_besle'den önce", "    tam_besle(kanal, t_sn, pcm)" in src and src.index("    tam_besle(kanal, t_sn, pcm)") < src.index('    if "golge_besle" in globals(): golge_besle(kanal, t_sn, pcm)')
         and src.index("def ses_al(p):") < src.index("    tam_besle(kanal, t_sn, pcm)") < src.index("def whisper_akiyor"))
-kontrol("ayar anahtarları: ses_arsivi, ses_arsivi_tam, gelistirici_mi", all(k in blok for k in ('AYAR.get("ses_arsivi")', '"ses_arsivi_tam"', "gelistirici_mi()")))
+kontrol("ayar anahtarları: toplanti_sesi, gelistirici_mi", all(k in blok for k in ('AYAR.get("toplanti_sesi")', "gelistirici_mi()")))
 
 # 2) kapalı durumlar: kuyruğa bile girmez, klasör oluşmaz
 AKTIF[0] = "2026-11-06-1000-deneme.md"; t0 = time.time() - 30
 def hic_yok(ad):
     n = ns["_TAM"]["q"].qsize(); ns["tam_besle"]("ben", t0, pcm(1)); time.sleep(0.3)
     kontrol(ad, ns["_TAM"]["q"].qsize() == n and not os.path.exists(os.path.join(KOK, "2026-11-06-1000-deneme", "tam-ben.wav")))
-GEL[0] = False; ns["_TAM"]["gel"] = (0.0, False); hic_yok("geliştirici değil: kayıt yok")
-GEL[0] = True; ns["_TAM"]["gel"] = (0.0, False); AYAR["ses_arsivi"] = False; hic_yok("ses_arsivi kapalı: kayıt yok"); AYAR["ses_arsivi"] = True
-AYAR["ses_arsivi_tam"] = False; hic_yok("ses_arsivi_tam false: kayıt yok"); del AYAR["ses_arsivi_tam"]
+del AYAR["toplanti_sesi"]; GEL[0] = False; ns["_TAM"]["gel"] = (0.0, False); hic_yok("ayar yok, geliştirici değil (beta varsayılanı): kayıt yok")
+GEL[0] = True; ns["_TAM"]["gel"] = (0.0, False); AYAR["toplanti_sesi"] = False; hic_yok("toplanti_sesi kapalı: kayıt yok (geliştiricide de)"); AYAR["toplanti_sesi"] = True
 GIZLI[0] = True; hic_yok("gizli toplantı: kayıt yok"); GIZLI[0] = False
 AKTIF[0] = None; ns["tam_besle"]("ben", t0, pcm(1)); time.sleep(0.3)
 kontrol("toplantı dışı (toplanti-disi-*): kayıt yok", not os.path.isdir(KOK) or not any(d.startswith("toplanti-disi-") and os.listdir(os.path.join(KOK, d)) for d in os.listdir(KOK)))
@@ -67,7 +66,7 @@ kl = os.path.join(KOK, "2026-11-06-1000-deneme"); wb = os.path.join(kl, "tam-ben
 kontrol("klasör ve iki dosya açıldı", bekle(lambda: os.path.exists(wb) and os.path.exists(wk) and os.path.exists(os.path.join(kl, "tam.json"))))
 tj = json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8"))
 kontrol("tam.json: t0 (ilk ses), ornek_hizi 16000, kanallar", abs(tj["t0"] - T0) < 0.01 and tj["ornek_hizi"] == 16000 and tj["kanallar"] == ["ben", "karsi"])
-kontrol("tmutil kök klasöre bir kez", TM == [KOK])
+kontrol("ses arşivi klasörüne yazılmadı", not os.path.exists(os.path.join(BASE, "ses-arsivi")))
 # dosya açıkken başlık güncellemesi: elle tetikle (10 sn beklemeden) — Empty yolunda da çalışır; burada süreci beklemeden iç durumu yok, o yüzden TAM_BOSTA kapanışını bekle
 kontrol("kapanış: 2 sn sessizlikte tam.json'a sn/bitis yazıldı", bekle(lambda: "bitis" in json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8")), 15))
 tj = json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8"))

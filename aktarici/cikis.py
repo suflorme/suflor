@@ -1,7 +1,7 @@
 # Suflor.me aktarıcı bölümü: DIŞ ÇIKIŞ kapısı (19 Kasım 2026; mimari denetim 4 R1/R2/R5, bulgular B2–B4). Ayrı modül değildir — relay.py bunu kendi ad alanında
 # çalıştırır (bolum("cikis"), bolum("web-kapi")'den hemen sonra): AYAR, BASE, STATE, gizli_acik, kapi_gizli, aktif_dosya, katilimci_gorulen, katilimci_coz, dis_katilimcilar,
 # VT_BELLEK, KIMLIK_VT, dosya_yaz_esz, web_suzgec_kur / web_metin_suphe / web_getir_suphe (web-kapi.py) … çağrı anında aranır. import etme. Python 3.9 uyumlu.
-# Amaç: Claude DIŞINDAKİ her dış çıkış (Gemini, web, Basecamp, Anımsatıcılar, Firestore, Tazı, beta teşhisi, GitHub raporu …) ağa çıkmadan HEMEN ÖNCE tek yerden sorulur:
+# Amaç: Claude DIŞINDAKİ her dış çıkış (Gemini, web, Drive, Tazı, beta teşhisi, GitHub raporu …) ağa çıkmadan HEMEN ÖNCE tek yerden sorulur:
 #   cikis_izin(hedef, tur, veri=None) → (ok, neden). Claude çağrıları ayrı kapıda (kapi.py kapi_model; gizli kipte hepsi kapalı).
 # Gizli kip VARSAYILAN KAPALI (fail-closed): kapi_gizli / gizli_acik yoksa ya da hata verirse gizli sayılır. Bilinmeyen hedef → ret.
 #
@@ -12,9 +12,6 @@
 #   saglayici      | S146             | OpenAI uyumlu sağlayıcı (bağlantı denemesi)   | RET (gizli kipte hiçbir yapay zekâ yok)
 #   web_arama      | S208/S257        | arama sorgusu (yalnız ad + konu)              | RET (S208/S257: gizli kipte web yok) + metin kapısı (aşağıda)
 #   web_getir      | S208/S257        | adres (yol/sorgu dahil)                       | RET + adres ve yol metni kapısı
-#   basecamp       | S282 (S227)      | okuma isteği (belirteç yenileme dahil)        | RET (S227: gizli toplantı gitmez; okuma da beklesin)
-#   animsatici     | S258             | iş metni, tarih → Mac Anımsatıcılar (iCloud)  | RET (S258: gizli toplantı işi gitmez; tur bekler)
-#   firestore      | S222 + A3/A7     | karar/iş olayları (ortak katman)              | RET (eşitleme imleçle sonra kaldığı yerden sürer)
 #   drive, kaggle  | S153/S186/S222   | geliştirme verisi                              | RET
 #   bilgi_kaynagi  | S171             | okuma aracına sorgu parametresi               | RET
 #   tazi           | S321             | Tazı hizmeti (ağa yalnız ad + alan adı)       | RET (gizli toplantı içeriği Tazı'ya gitmez)
@@ -29,7 +26,7 @@
 import hashlib
 CIKIS_TABLO = {
     "gemini_tts": "S83/S87", "gemini_api": "S186", "saglayici": "S146", "web_arama": "S208/S257", "web_getir": "S208/S257",
-    "basecamp": "S282/S227", "animsatici": "S258", "firestore": "S222/A7", "drive": "S153/S222", "kaggle": "S153/S186",
+    "drive": "S153/S222", "kaggle": "S153/S186",
     "bilgi_kaynagi": "S171", "tazi": "S321", "toplanti_ses": "S91", "github_rapor": "S141", "beta": "S141",
 }
 CIKIS_BETA_TEKNIK = {"hata", "kurulum", "haftalik", "toplanti_sonu"}  # gizli kipte de giden beta paket türleri (teshis.py SABIT["tur"]; yalnız sayı/seçenek)

@@ -140,27 +140,23 @@ def _brifing_akis(istek, ist, istem, sure=300):  # FIFO kipi (bilgi kaynaklı br
         except OSError: pass
     if sonuc.get("mcp") is not None: print("BRİFİNG: bilgi kaynağı " + ", ".join(f"{a} {d}" for a, d in sonuc["mcp"]) if sonuc["mcp"] else "BRİFİNG: bilgi kaynağı yüklenmedi")
     return json.dumps(sonuc["r"], ensure_ascii=False) if sonuc.get("r") else None
-BRIFING_BLOK_KR = {"kapanis": 1200, "katilimci": 800, "guncellik": 3600}  # brifing isteminde yapılı bloklar (en çok karakter, satır sınırında kesilir)
-# --- Güncellik ve ilgi katmanı (yapi.guncellik): hazırlık, gündem taslağı (relay.py gundem_taslagi_view) ve Marvin aynı aday listesini buradan alır ----------------------------------------
-# Davet gündemi omurga; her aday kaydın durumu (acik · bitti · bayat · yerini_aldi) ve toplantıyla ilgisi kural tabanlı hesaplanır, modele süzülmüş liste gider. Gizli kipte çağrılmaz.
+BRIFING_BLOK_KR = {"katilimci": 800, "guncellik": 3600}  # brifing isteminde yapılı bloklar (en çok karakter, satır sınırında kesilir)
+# --- Güncellik ve ilgi katmanı (yapi.guncellik): hazırlık ve Marvin aynı aday listesini buradan alır ----------------------------------------
+# Davet gündemi omurga; adaylar son yazışmaların konuları (posta.py; gövde yok), toplantıyla ilgisi kural tabanlı hesaplanır, modele süzülmüş liste gider. Gizli kipte çağrılmaz.
 # Zekâ karnesi: her çağrının kararları <canli>/guncellik.jsonl'e (metin yok: id, tür, durum, ilgi, karar, neden kodu); aynı toplantı + iş için karar kümesi değişmedikçe yeniden yazılmaz.
 GUNCELLIK_SON = {}
 GUNCELLIK_POSTA_GUN, GUNCELLIK_POSTA_EN_COK = 14, 40
-def _guncellik_epostalar():  # e-posta takibinin açık zincirleri (yalnız konu + durum); takip kapalıysa posta.py'nin okuduğu son iletilerin konuları; ikisi de yoksa []
-    try: v = et_view() if "et_view" in globals() else {}
-    except Exception: v = {}
-    if not v.get("izin"):  # v0.261.0 (Söküm 1): e-posta takibi varsayılan kapalı; hazırlıkta yazışma bulma posta.py ile sürer (yalnız konu, kişi, zaman; gövde yok)
-        if "posta_acik" not in globals() or not posta_acik() or "POSTA" not in globals(): return []
-        sinir = time.time() - GUNCELLIK_POSTA_GUN * 86400; out = []
-        for x in reversed(list(POSTA.get("iletiler") or [])):
-            if not isinstance(x, dict) or not str(x.get("konu") or "").strip(): continue
-            try: t = datetime.datetime.fromisoformat(str(x.get("t")).replace("Z", "+00:00")).timestamp()
-            except (TypeError, ValueError): continue
-            if t < sinir: continue
-            out.append({"id": "p" + __import__("hashlib").sha1(f"{x.get('adres')}|{x.get('t')}|{x.get('konu')}".encode("utf-8")).hexdigest()[:12], "konu": x.get("konu"), "durum": "acik", "t": x.get("t"), "ad": x.get("ad") or x.get("adres") or ""})
-            if len(out) >= GUNCELLIK_POSTA_EN_COK: break
-        return out
-    return [{"id": x.get("id"), "konu": x.get("konu"), "durum": d, "t": x.get("tarih"), "ad": x.get("kim")} for k, d in (("bekleyen", "senden_bekleniyor"), ("donus", "donus_bekliyorsun")) for x in (v.get(k) or []) if isinstance(x, dict)]
+def _guncellik_epostalar():  # hazırlıkta yazışma bulma: posta.py'nin okuduğu son iletilerin konuları (yalnız konu, kişi, zaman; gövde yok); okuma kapalıysa []
+    if "posta_acik" not in globals() or not posta_acik() or "POSTA" not in globals(): return []
+    sinir = time.time() - GUNCELLIK_POSTA_GUN * 86400; out = []
+    for x in reversed(list(POSTA.get("iletiler") or [])):
+        if not isinstance(x, dict) or not str(x.get("konu") or "").strip(): continue
+        try: t = datetime.datetime.fromisoformat(str(x.get("t")).replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError): continue
+        if t < sinir: continue
+        out.append({"id": "p" + __import__("hashlib").sha1(f"{x.get('adres')}|{x.get('t')}|{x.get('konu')}".encode("utf-8")).hexdigest()[:12], "konu": x.get("konu"), "durum": "acik", "t": x.get("t"), "ad": x.get("ad") or x.get("adres") or ""})
+        if len(out) >= GUNCELLIK_POSTA_EN_COK: break
+    return out
 def guncellik_view(olay, is_="hazirlik"):  # → yapi.guncellik çıktısı ya da None (gizli kip, yapi.py yok, hata)
     if (kapi_gizli() if "kapi_gizli" in globals() else "gizli_acik" not in globals() or gizli_acik()) or not isinstance(olay, dict): return None
     y = _yapi_mod() if "_yapi_mod" in globals() else None
@@ -171,21 +167,15 @@ def guncellik_view(olay, is_="hazirlik"):  # → yapi.guncellik çıktısı ya d
         oz = json.dumps([v["davet"]] + [[k["id"], k["durum"], k["karar"], k.get("gundem_no")] for k in v["kararlar"]]); a_ = (is_, str(olay.get("id") or olay.get("baslik") or ""))
         if GUNCELLIK_SON.get(a_) != oz:
             satir = "".join(l + "\n" for l in y.guncellik_karne(v, is_, a_[1]))
-            with LOCK: GUNCELLIK_SON[a_] = oz; write([(os.path.join(BASE, "guncellik.jsonl"), satir)])  # çağıranlar (brifing işçisi, /gundem-taslagi) LOCK tutmaz
+            with LOCK: GUNCELLIK_SON[a_] = oz; write([(os.path.join(BASE, "guncellik.jsonl"), satir)])  # çağıran (brifing işçisi) LOCK tutmaz
     except Exception as e: print(f"GÜNCELLİK: karne yazılamadı ({e.__class__.__name__})")
     return v
-def _brifing_bloklar(olay, gv=None):  # → güncellik bloğu (yoksa kapanış turu bloğu) + katılımcı bloğu ("" olabilir). Gizli kipte hiçbiri; kapanış turu kapalıysa (ayar kapanis_turu) o blok yok. Hata brifingi durdurmaz.
+def _brifing_bloklar(olay, gv=None):  # → güncellik bloğu + katılımcı bloğu ("" olabilir). Gizli kipte hiçbiri. Hata brifingi durdurmaz.
     if (kapi_gizli() if "kapi_gizli" in globals() else "gizli_acik" not in globals() or gizli_acik()): return ""
     out = []; olay = olay if isinstance(olay, dict) else {}
-    if gv is not None and "_yapi_mod" in globals():  # güncellik katmanı: davet gündemi omurga + durum etiketli aday listesi (kapanış turunun kişiye göre listesinin yerine)
+    if gv is not None and "_yapi_mod" in globals():  # güncellik katmanı: davet gündemi omurga + ilgili yazışmalar
         try: out.append(_km_kes(_yapi_mod().guncellik_blogu(gv, "en" if ARAYUZ_DILI == "en" else "tr"), BRIFING_BLOK_KR["guncellik"]) + "\n")
-        except Exception as e: print(f"BRİFİNG: güncellik bloğu kurulamadı ({e.__class__.__name__})"); gv = None
-    if gv is None and "kapanis_view" in globals():
-        try:
-            v = kapanis_view(sec={"olay": olay}, konu=str(olay.get("baslik") or ""))
-            b = re.sub(r"\s*(?:Yeniden almak için|Refresh): `[^`]*`\.", "", str(v.get("blok") or ""))  # "komutu çalıştır" yönergesi brifingte yok (salt okunur çağrı)
-            if b: out.append(_km_kes(b, BRIFING_BLOK_KR["kapanis"]) + "\n")
-        except Exception as e: print(f"BRİFİNG: açık iş bloğu kurulamadı ({e.__class__.__name__})")
+        except Exception as e: print(f"BRİFİNG: güncellik bloğu kurulamadı ({e.__class__.__name__})")
     if "katilimci_view" in globals() and (olay.get("katilimcilar") or olay.get("kisiler")):
         try:
             v = katilimci_view(olay=olay, gorulen=[])
@@ -1023,8 +1013,7 @@ EYLEM_FIIL = {"kayit": (("Bunu kayda geçireyim mi?", "Kayda geçiriyorum.", "Pe
               "diger": (("Yapayım mı?", "Yapıyorum.", "Peki, yapmıyorum."), ("Shall I do it?", "Doing it.", "Okay, not doing it.")),
               "oturum": (("İleteyim mi?", "İletiyorum.", "Peki, iletmiyorum."), ("Shall I send it?", "Sending it.", "Okay, not sending it.")),
               "yapilacak": (("Takvimine hatırlatma olarak ekleyeyim mi?", "Takvimine ekliyorum.", "Peki, eklemiyorum."), ("Shall I add it to your calendar as a reminder?", "Adding it to your calendar.", "Okay, not adding it.")),
-              "sil": (("Takviminden kaldırayım mı?", "Kaldırıyorum.", "Peki, kalsın."), ("Shall I remove it from your calendar?", "Removing it.", "Okay, keeping it.")),
-              "is": (("İş olarak kaydedeyim mi?", "İş olarak kaydediyorum.", "Peki, kaydetmiyorum."), ("Shall I record it as a task?", "Recording it as a task.", "Okay, not recording it."))}  # Aşama 1b: sesle iş ekleme (talimat.py)
+              "sil": (("Takviminden kaldırayım mı?", "Kaldırıyorum.", "Peki, kalsın."), ("Shall I remove it from your calendar?", "Removing it.", "Okay, keeping it."))}
 # Asistanın kayıt önerisi (notlar.py kayit_etiketleri → izin_iste "kayit"): soru sesle sorulduysa kart da sesle okunur ve evet/hayır/hepsi yerelde çözülür.
 EYLEM_FIIL["kayit_izin"] = (("Kayda yazayım mı?", "Yazıyorum.", "Peki, yazmıyorum."), ("Shall I write it to the records?", "Writing it.", "Okay, not writing it."))
 KAYIT_SESLI = set()  # sesle sorulan kayıt kartlarının eylem kimlikleri (sonuç cümlesi yalnız bunlara)

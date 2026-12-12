@@ -65,17 +65,5 @@ ns["kimlik_duzelt"]("Deniz", ""); ok("elle kayıt silinince yine belirsiz", e("D
 # 6) ayar değişince/bozuk dosya
 open(os.path.join(T, "kimlik.json"), "w").write("{bozuk"); ns["_KIM_DURUM"].update(d=None)
 ok("bozuk kimlik.json çökertmez", e("Bora Kaya")["eposta"] == "bora.kaya" + AT + "firma.com")
-# 7) kayıtlardaki sahipler
-c = sqlite3.connect(os.path.join(T, "karar-grafi.sqlite")); c.execute("CREATE TABLE kayit (id INTEGER PRIMARY KEY, tarih TEXT, tur TEXT, kim TEXT, sahip TEXT)")
-bugun = str(datetime.date.today()); eski = str(datetime.date.today() - datetime.timedelta(days=90))
-for t, tur, kim, sahip in [(bugun, "is", "Bora Kaya", "Ayşe"), (bugun, "is", None, "Deniz"), (bugun, "karar", "Zeynep Yok", None), (bugun, "is", None, "Ekip"), (eski, "is", None, "Eski Kişi"), (bugun, "soz", None, "Bora Kaya")]:
-    c.execute("INSERT INTO kayit (tarih, tur, kim, sahip) VALUES (?,?,?,?)", (t, tur, kim, sahip))
-c.commit(); c.close()
-o = ns["kimlik_olcum"](30, kisiler=False)
-ok("ölçüm: son 30 gün, sahip yoksa kim; kişi olmayan ve eski kayıt hariç", o["toplam_ad"] == 5 and o["kisi_degil_kayit"] == 1 and o["eslenen_ad"] == 2)
-es = {x["ad"]: x for x in o["eslenemeyen"]}
-ok("eşlenemeyen: belirsiz (Deniz) ve bulunamadı (Zeynep Yok) ayrı nedenle", es["Deniz"]["neden"] == "belirsiz" and es["Zeynep Yok"]["neden"] == "bulunamadi" and "Eski Kişi" not in es)
-ok("kimlik_eslenemeyen listeyi verir", len(ns["kimlik_eslenemeyen"](30, kisiler=False)) == 2)
-ok("kayıtlar yalnız okunur (satır sayısı aynı)", sqlite3.connect(os.path.join(T, "karar-grafi.sqlite")).execute("SELECT count(*) FROM kayit").fetchone()[0] == 6)
 shutil.rmtree(T, ignore_errors=True)
 print("\nSONUÇ:", "TAMAM" if not HATA else f"{len(HATA)} hata: {HATA}"); sys.exit(1 if HATA else 0)

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-# Toplantı yapısı (yapi.py, v0.27.0): `yapi` → karar grafı (canli/karar-grafi.sqlite, 0600) + zihin haritası (tek HTML) · aynı toplantı ikinci kez
-# yazılınca çoğalmaz · `graf --kim` ilk adla bulur, başka kişiyi getirmez · hazırlıkta "karar grafı" bölümü · haritada "Resim olarak indir" PNG
-# üretir (headless Chrome) · ozet-hazir haritayı aktarıcıya verir, panodaki "Zihin haritası" açar (deneme kipi).
+# Toplantı yapısı (yapi.py, v0.27.0): `yapi` → toplantı görseli (zihin haritası ya da karar ve iş panosu, tek HTML); karar grafı kalktı (v0.262.0: grafa yazılmaz) ·
+# haritada "Resim olarak indir" PNG üretir (headless Chrome) · ozet-hazir haritayı aktarıcıya verir, panodaki "Zihin haritası" açar (deneme kipi).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/yapi.py      (kaldı → çıkış 1; ~20 sn)
 import json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
-os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8777)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from pano_kaynak import pano_kaynak  # pano.html + pano/js (adım 4)
@@ -26,27 +24,8 @@ Y = {"baslik": "Ayşe — bütçe", "tarih": "2026-10-11", "gorsel": "harita", "
 yj = os.path.join(T, "ozet.yapi.json"); json.dump(Y, open(yj, "w"), ensure_ascii=False)
 ozet = os.path.join(T, "ayse-toplanti-ozeti-20261011.md"); open(ozet, "w").write("# Özet\n\n## Toplantı çıktısı\n- **Kararlar (1):** Bütçe onaylandı\n- **Sahipli işler (2):** Ayşe — rapor — 15 Ekim; Ali — teklif — tarihsiz\n- **Açık kalanlar:** yok\n- **Öneri:** gündemi önceden gönder\n")
 o = tc("yapi", yj, "--ozet", ozet)
-db = os.path.join(canli, "karar-grafi.sqlite"); hy = ozet[:-3] + "-zihin-haritasi.html"
-n = lambda: sqlite3.connect(db).execute("SELECT COUNT(*) FROM kayit").fetchone()[0]
-# eski sözler defteri (sozler.json) bir kez grafa taşınır
-json.dump({"sozler": [{"id": "s1", "kim": "Bora Kaya", "metin": "Eski söz", "tarih": "2026-01-02", "durum": "acik", "toplanti": "Eski", "at": "2026-01-01T10:00:00"}]},
-          open(os.path.join(canli, "sozler.json"), "w"), ensure_ascii=False)
-bak(f"yapi: 5 kayıt, geçersiz tür atıldı ({o.stdout.strip().splitlines()[0] if o.stdout else o.stderr[-200:]})", os.path.exists(db) and n() == 5)
-bak("veritabanı 0600", os.path.exists(db) and not os.stat(db).st_mode & 0o077)
-tc("yapi", yj, "--ozet", ozet); bak("aynı toplantı ikinci kez: çoğalmadı", n() == 5)
-sl = tc("soz", "liste").stdout
-bak("sözler defteri graftan: yapının işi ve sözü + taşınan eski söz", "Teklifi revize et" in sl and "Faturaları gönderecek" in sl and "Eski söz" in sl and "GEÇTİ" in sl
-    and os.path.exists(os.path.join(canli, "sozler-tasindi.json")) and not os.path.exists(os.path.join(canli, "sozler.json")))
-sid = re.search(r"(s\d+) \[acik\] Bora Kaya: Eski söz", sl)
-k = tc("soz", "kapat", sid.group(1) if sid else "s0").stdout
-bak("soz kapat: grafta kapanır, açık listede yok, --hepsi'de var", "[tutuldu]" in k and "Eski söz" not in tc("soz", "liste").stdout and "Eski söz" in tc("soz", "liste", "--hepsi").stdout)
-tc("soz", "ekle", "Elle eklenen söz", "--kim", "Bora Kaya"); tc("yapi", yj, "--ozet", ozet)
-bak("yapi yeniden yazılınca elle eklenen söz kalır", "Elle eklenen söz" in tc("soz", "liste", "--kim", "Bora").stdout)
-g = tc("graf", "--kim", "ayşe").stdout
-bak("graf --kim ilk adla: Ayşe'nin karar ve iddiası, Bora'nınki yok", "Bütçe 120 bin" in g and "95 bin" in g and "revize" not in g)
-bak("graf --kim sahip: Bora'nın açık işi", "Teklifi revize et" in tc("graf", "--kim", "Bora").stdout)
-h = tc("hazirlik", "--kim", "Ayşe Yılmaz").stdout
-bak("hazırlıkta karar grafı bölümü", "karar grafı" in h and "95 bin" in h)
+hy = ozet[:-3] + "-zihin-haritasi.html"
+bak(f"yapi: görsel yazıldı, grafa yazılmadı ({o.stdout.strip().splitlines()[0] if o.stdout else o.stderr[-200:]})", os.path.exists(hy) and not os.path.exists(os.path.join(canli, "karar-grafi.sqlite")))
 H = open(hy, encoding="utf-8").read() if os.path.exists(hy) else ""
 bak("zihin haritası: tek dosya, dış kaynak yok, veri gömülü", H.startswith("<!doctype html>") and not re.search(r"(src|href)=[\"']https?://", H) and "Bütçe 120 bin" in H)
 # PNG: indirme bağlantısının href'i yakalanır
@@ -163,25 +142,22 @@ try:
     q = urllib.request.Request(f"http://127.0.0.1:{PORT}/son-ac", data=json.dumps({"id": son.get("id"), "tur": "harita"}).encode(),
                                headers={"X-Suflor-Anahtar": K, "Origin": f"http://127.0.0.1:{PORT}"})
     a = json.loads(urllib.request.urlopen(q, timeout=10).read()); time.sleep(0.3)
-    # bitir: yapı → graf + harita → ozet-hazir (sayılar yapıdan) → eylem kuyruğu
+    # bitir: yapı → harita → ozet-hazir (sayılar yapıdan) → eylem kuyruğu
     oz2 = os.path.join(T, "bora-toplanti-ozeti-20261012.md"); open(oz2, "w").write("# Özet\n\n## Toplantı çıktısı\n- **Kararlar (9):** metindeki sayı kullanılmamalı\n")
     tc("eylem", "ekle", "takip", "Bora — takip e-postası", "--ayrinti", "Kime: Bora Kaya (adres yok)", "--kim", "Bora Kaya")
     b = tc("bitir", oz2, "--yapi", yj, "--baslik", "Bora — teklif")
     bo = b.stdout + b.stderr
     # 12 Aralık (Aşama 4): toplantı sonu tek tur — bitir soru sormaz, eylem kuyruğunu onaya sunmaz; taslak yoksa uyarır
-    bak("bitir: graf, harita, sayılar yapıdan (1 karar, 2 iş, 1 açık); soru ve onay turu yok, taslak uyarısı", "karar grafı:" in bo and "zihin haritası" in bo and "eksik:" not in bo
+    bak("bitir: harita, sayılar yapıdan (1 karar, 2 iş, 1 açık); soru ve onay turu yok, taslak uyarısı", "karar grafı" not in bo and "zihin haritası" in bo and "eksik:" not in bo
         and "1 karar, 2 iş, 1 açık" in bo and "onaya sunuldu" not in bo and "rapor taslağı yok" in bo)
     bak("bitir: yapı dosyası aktarıcıya gitti (defter turu: ozetler/ kopyası)", os.path.exists(os.path.join(canli, "ozetler", os.path.basename(oz2)[:-3] + ".yapi.json")))
     bak("bitir: kullanıcıya soru yok (ANLAŞMA turu kalktı)", "ANLAŞMA:" not in bo and "kullanıcıya sor" not in bo)
-    bak("grafta karar 'teyit bekliyor' işaretiyle (hazırlıkta görünür)", "teyit bekliyor" in tc("graf", "--kim", "Ayşe").stdout)
     bak("bitir: öneri yapı dosyasından", "Gündemi bir gün önce gönder" in json.dumps(json.loads(urllib.request.urlopen(urllib.request.Request(
         f"http://127.0.0.1:{PORT}/status", headers={"X-Suflor-Anahtar": K}), timeout=10).read()).get("son_toplantilar"), ensure_ascii=False))
-    bak("eylem kuyruğunun takip işi grafta açık iş (sahibi kullanıcı)", re.search(r"\[acik\] [^:]+: Bora — takip e-postası", tc("soz", "liste").stdout) is not None)
     tc("eylem", "sun")  # bitir artık sunmuyor; panodan reddetme yolu ayrıca denenir
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/eylem-karar", data=json.dumps({"id": "hepsi", "durum": "reddedildi"}).encode(),
                            headers={"X-Suflor-Anahtar": K, "Origin": f"http://127.0.0.1:{PORT}"}), timeout=10)  # panodan Reddet: eylem komutu çalışmıyor
-    bak("panoda reddedilince (eylem komutu olmadan) grafta iptal", "Bora — takip e-postası" not in tc("soz", "liste").stdout
-        and re.search(r"\[iptal\] [^:]+: Bora — takip e-postası", tc("soz", "liste", "--hepsi").stdout) is not None)
+    bak("panoda reddedilince (eylem komutu olmadan) eylem kaydı reddedildi olur, graf dosyası oluşmaz", '"durum": "reddedildi"' in open(os.path.join(canli, "eylemler.jsonl"), encoding="utf-8").read() and not os.path.exists(os.path.join(canli, "karar-grafi.sqlite")))
     yk2 = os.path.join(T, "can-toplanti-ozeti-20261013.yapi.json"); json.dump(K2, open(yk2, "w"), ensure_ascii=False); oz3 = yk2[:-10] + ".md"
     open(oz3, "w").write("# Özet\n"); b3 = tc("bitir", oz3, "--baslik", "Can — karar")
     st3 = json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/status", headers={"X-Suflor-Anahtar": K}), timeout=10).read())

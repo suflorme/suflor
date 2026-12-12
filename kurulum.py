@@ -361,35 +361,6 @@ def eposta_ayarla(tur, adres):
     aktarici_yeniden_baslat("ayar")
     return {"ok": True, "eposta": t, "eposta_adres": ad}
 
-# ---------- Anımsatıcılar (S258, 9 Kasım): "İşlerin Mac Anımsatıcılar'ına da düşsün mü?" ----------
-# Takvim ekranında tek soru; yalnız geliştirici kurulumunda sorulur (beta: ⚙ Ayarlar'da animsatici, varsayılan kapalı). Evet → Anımsatıcılar izni (Suflor Takvim.app --anim-listeler izin
-# penceresini açar) + liste seçimi (varsayılan yeni "Suflor.me" listesi ya da var olan bir liste). Yazılan ayar: animsatici (bool), animsatici_liste. Eşitlemeyi aktarıcı yapar (aktarici/animsatici.py).
-ANIM_LISTE_VARSAYILAN = "Suflor.me"
-_ANIM = {"izin": None, "listeler": None}  # izin: ok | izin_yok | hata | None (sorulmadı); listeler: [{ad, hesap, yazilabilir}]
-def animsatici_durum():
-    a = ayar()
-    return {"goster": _gelistirici() or a.get("animsatici") is True, "acik": a.get("animsatici") is True, "liste": str(a.get("animsatici_liste") or ANIM_LISTE_VARSAYILAN),
-            "izin": _ANIM["izin"], "listeler": [x for x in (_ANIM["listeler"] or []) if x.get("yazilabilir")], "varsayilan": ANIM_LISTE_VARSAYILAN}
-def animsatici_izin():  # izin penceresini açar ve listeleri okur (bloklar; sihirbaz "Erişim ver"e basınca)
-    if DENEME: _ANIM["izin"] = "ok"; _ANIM["listeler"] = [{"ad": "Anımsatıcılar", "hesap": "iCloud", "yazilabilir": True}]; return
-    uyg = os.path.join(gen(ayar().get("uygulama") or "~/Library/Application Support/Suflor"), "Suflor Takvim.app"); cikti = os.path.join(tempfile.gettempdir(), f"suflor-anim-liste-{os.getuid()}.json")
-    try:
-        if os.path.isdir(uyg): subprocess.run(["open", "-g", "-W", "-a", uyg, "--args", "--anim-listeler", "--cikti", cikti], timeout=150, capture_output=True)
-        j = oku_json(cikti)
-    except Exception: j = {}
-    finally:
-        try: os.remove(cikti)
-        except OSError: pass
-    _ANIM["izin"] = j.get("durum") if j.get("durum") in ("ok", "izin_yok") else "hata"; _ANIM["listeler"] = j.get("listeler") if _ANIM["izin"] == "ok" else None
-def animsatici_ayarla(acik, liste):
-    ad = " ".join(str(liste or "").split())[:60] or ANIM_LISTE_VARSAYILAN
-    def fn(a):
-        if not a: return False
-        a["animsatici"] = bool(acik); a["animsatici_liste"] = ad
-    if not ayar_degistir(fn): return {"ok": False}
-    aktarici_yeniden_baslat("ayar")  # aktarıcı ayarı yeniden okusun (toplantı sürüyorsa toplantı bitince)
-    return {"ok": True, "animsatici": bool(acik), "liste": ad}
-
 # ---------- asistan (S133, 22 Ekim): kullanıcı yalnız asistanla muhatap; adını kullanıcı koyar ----------
 # Sihirbazın "Asistanına bir ad koy" ekranı: ad, hitap (siz/sen), tarz (ölçülü/rahat), ses (Mac; Pocket kuruluysa kadın/erkek), isteğe bağlı
 # toplantı dışı ikinci asistan. tamamla() kişilik dosyasını <destek>/kisilik/<ad>.md olarak yazar (biçim: aktarici/kisilik.py) ve ayara bağlar:
@@ -862,7 +833,6 @@ def ac(hedef):
         if os.path.isdir(uyg): subprocess.run(["open", "-W", "-a", uyg, "--args", "--cikti", os.path.join(os.path.dirname(uyg), "takvim.json")], timeout=150)
         try: urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{a.get('port')}/takvim-yenile", data=b"{}", method="POST"), timeout=3); time.sleep(4)
         except Exception: pass
-    elif hedef == "anim-izin": animsatici_izin()
     elif hedef == "ses-izni": subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture"])
     elif hedef == "internet-hesaplari": subprocess.Popen(["open", "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension"])
     elif hedef == "teams-dene": subprocess.Popen(["open", "-a", "Google Chrome", "https://teams.microsoft.com/v2/"])
@@ -968,7 +938,7 @@ class H(BaseHTTPRequestHandler):
         if yol == "/api/durum":
             a = ayar(); mdl = modeller_durum(); izi_indirme("model", mdl); izi_indirme("cpp", mdl.get("cpp") or {})
             asd = asistan_durum(); izi_indirme("pocket", asd.get("pocket_kur") or {})
-            return self._json({"mac": mac(), "claude": claude_durum(), "beyin": beyin_durum(), "modeller": mdl, "eklenti": eklenti(), "takvim": takvim(), "animsatici": animsatici_durum(), "yerel_ses": yerel_ses(), "asistan": asd,
+            return self._json({"mac": mac(), "claude": claude_durum(), "beyin": beyin_durum(), "modeller": mdl, "eklenti": eklenti(), "takvim": takvim(), "yerel_ses": yerel_ses(), "asistan": asd,
                                "mesgul": (mesgul() if not DENEME else os.environ.get("SUFLOR_TEST_MESGUL", "")), "kod": KOD, "mod": A.adim if A else None, "proje": a.get("proje") or "~/Suflor", "varsayilan_ad": a.get("ad") or sh("id", "-F") or getpass.getuser(), "deneme": DENEME})
         if yol == "/api/kayit": return self._json(oku_json(KAYIT))
         if yol == "/api/hazirlik": return self._json(hz_ozet())
@@ -998,7 +968,6 @@ class H(BaseHTTPRequestHandler):
         if yol == "/api/beyin/anahtar": return self._json(beyin_anahtar(p))
         if yol == "/api/takvim": return self._json(takvim_ayarla(p.get("adresler"), p.get("cikar")))
         if yol == "/api/eposta": return self._json(eposta_ayarla(p.get("eposta"), p.get("eposta_adres")))
-        if yol == "/api/animsatici": return self._json(animsatici_ayarla(p.get("acik"), p.get("liste")))
         if yol == "/api/profil": return self._json(profil_ayarla(p))
         if yol == "/api/pocket/baslat": return self._json(pocket_baslat())
         if yol == "/api/asistan/dinle": return self._json(asistan_dinle(p, str(p.get("dil") or "tr")))
@@ -1019,7 +988,7 @@ class H(BaseHTTPRequestHandler):
 # Support/Suflor (ayar: uygulama) altında durur, proje klasöründeki _canli oraya kısayoldur. Aktarıcının yanına kopyalanan her
 # şey KOPYA'da (tek liste; yeni bir dosya aktarıcıya gerekiyorsa yalnız buraya eklenir).
 LABEL = "local.suflor.aktarici"
-KOPYA = ["relay.py", "aktarici/", "kullanim.py", "zeka.py", "manifest.json", "whisper-isci.py", "tstt-golge-isci.py", "pocket-isci.py", "tur-isci.py", "vad-isci.py", "cevir-isci.py", "gomme-isci.py", "proje-karti.py", "toplanti-claude.py", "baglayici.py", "kesisim.py", "kesisim-coz.py", "yapi.py", "ortak_bulut.py", "teshis.py", "kurulum.py", "baglam.py", "pano/", "marka/*.svg", "marka/yazi/*.woff2"]
+KOPYA = ["relay.py", "aktarici/", "kullanim.py", "zeka.py", "manifest.json", "whisper-isci.py", "tstt-golge-isci.py", "pocket-isci.py", "tur-isci.py", "vad-isci.py", "cevir-isci.py", "gomme-isci.py", "proje-karti.py", "toplanti-claude.py", "baglayici.py", "kesisim.py", "kesisim-coz.py", "yapi.py", "teshis.py", "kurulum.py", "baglam.py", "pano/", "marka/*.svg", "marka/yazi/*.woff2"]
 KALKAN = ["ses-isci.py", "tazi.py"]  # eski kurulumdan kalan; uygulama klasöründen silinir (ses izi Whisper işçisinde; tazi.py: S321 Tazı ayrı hizmet)
 # v0.136.0 (26 Ekim kişisel hesap: ses-isci.py, pano/hazirlik.html, test/platform.py kalmıştı): önceki imzalı listede olup yenisinde olmayan ve
 # özeti değişmemiş dosya silinir; kullanıcının koyduğu ya da değiştirdiği dosya kalır. Aynı kural kur.sh'de (bash).
@@ -1636,7 +1605,7 @@ def kur():
             continue
         for f in (sorted(glob_(os.path.join(KOD, k))) if "*" in k else [os.path.join(KOD, k)]):
             h = os.path.join(app, os.path.relpath(f, KOD)); os.makedirs(os.path.dirname(h), exist_ok=True); kopyala(f, h)
-    altin_kopyala(app)
+    shutil.rmtree(os.path.join(app, "altin"), ignore_errors=True)  # v0.262.0: altın set kalktı; eski kopya silinir
     for k in KALKAN:
         if os.path.isfile(os.path.join(app, k)): os.remove(os.path.join(app, k))
     ecapa_donustur(Y["ortak"]); whisper_8bit(Y["ortak"]); tur_kur(Y["ortak"]); vad_kur(Y["ortak"])
@@ -2150,15 +2119,6 @@ def _gelistirici():  # relay.py gelistirici_mi() ile aynı ölçüt: ayar gelist
     if a.get("gelistirici") is True: return True
     k = os.path.expanduser(os.environ.get("SUFLOR_TEST_KOD") or str(a.get("kod") or "")) or KOD
     return os.path.isdir(os.path.join(k, ".git"))
-def altin_kopyala(app):  # zekâ altın seti (test/zeka-altin.py + testler/altin/*.json) → <uygulama>/altin/{zeka-altin.py,ornek/}: gece turu Masaüstü'ne erişemese de koşsun; YALNIZ geliştirici kurulumunda (testler/ git dışı, kişi adı içerebilir; beta'ya girmez)
-    hedef = os.path.join(app, "altin"); kaynak = os.path.join(KOD, "testler", "altin"); betik = os.path.join(KOD, "test", "zeka-altin.py")
-    shutil.rmtree(hedef, ignore_errors=True)
-    if not (_gelistirici() and os.path.isdir(kaynak) and os.path.isfile(betik)): return False
-    try:
-        os.makedirs(os.path.join(hedef, "ornek")); shutil.copy(betik, os.path.join(hedef, "zeka-altin.py"))
-        for f in glob_(os.path.join(kaynak, "*.json")): shutil.copy(f, os.path.join(hedef, "ornek", os.path.basename(f)))
-        os.chmod(hedef, 0o700); return True
-    except OSError as e: say(f"Not: altın set kopyalanamadı ({e.__class__.__name__})"); return False
 def _kod_okunamaz():  # kopya uygulama klasöründen (launchd altında) koşuyoruz: Swift kaynakları ve geliştirici kodu yok ya da Masaüstü okunamıyor
     if os.environ.get("SUFLOR_KOD_OKUNAMAZ"): return True
     k = ayar().get("kod")

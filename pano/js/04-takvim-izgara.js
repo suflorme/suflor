@@ -17,7 +17,7 @@ const hfHaftaOf=d=>Math.round((hfPzt(d)-hfPzt(hfBugunD()))/6048e5), hfAyOfs=d=>{
 function hfAc(ac){if(ac&&stAcik)stAc(false);hfAcik=!!ac;document.documentElement.classList.toggle('hafta-ac',hfAcik);document.getElementById('hfs').hidden=!hfAcik;document.getElementById('tkh7').classList.toggle('on',hfAcik);hfDetayKapat()
   clearInterval(hfZam);hfZam=null
   if(hfAcik){hfOdak=hfBugunD();hfYukle(true);hfZam=setInterval(()=>{if(hfAkt().bugun)hfCiz(false)},60000)}
-  else if(kcSec==='tv'&&!stAcik){kcSec={bugun:'tks',kayit:'kr'}[bnGor]||bnGor;if(last)kenarCiz(last,document.documentElement.classList.contains('toplantida'))}
+  else if(kcSec==='tv'&&!stAcik){kcSec=bnGor==='bugun'?'tks':bnGor;if(last)kenarCiz(last,document.documentElement.classList.contains('toplantida'))}
   tvCiz()}
 async function hfYukle(kaydir){if(hfAcik&&tvMod!==hfMod){tvMod=hfMod;tvCiz()}const s=document.getElementById('hfs'),ay=hfMod==='ay';if(!(ay?hfAyVeri:hfVeri))s.innerHTML=`<p class=hint>${L('takvim okunuyor…')}</p>`
   const lm=ay?hfAyLim:hfLim,of=Math.max(lm[0],Math.min(lm[1],ay?hfAyOfs(hfOdak):hfHaftaOf(hfOdak)))  // odak gün veri aralığında kalır; gün görünümü o günü içeren haftanın verisini süzer
@@ -200,7 +200,7 @@ function stCiz(){if(!stAcik)return;const loc=L('tr-TR'),t=stT==null?Date.now():s
   setH(mk,sr&&ms>=B&&ms<=B+ST_N*ST_ADIM?`<button type=button class=stmkb data-stmk="${ms}" style="left:${(ms-B)/(ST_N*ST_ADIM)*100}%" title="${esc((sr.baslik||L('Toplantı'))+' · '+new Date(bs(sr)).toLocaleTimeString(loc,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}))}" aria-label="${esc(sr.baslik||L('Toplantı'))}"></button>`:'')}
 function stAc(ac){stAcik=!!ac;if(stAcik&&hfAcik)hfAc(false);document.documentElement.classList.toggle('saatler-ac',stAcik);document.getElementById('sts').hidden=!stAcik;document.getElementById('tkst').classList.toggle('on',stAcik);clearInterval(stZam);stZam=null
   if(stAcik){stT=null;kcSec='tv';stCiz();stZam=setInterval(()=>{if(stT==null)stCiz()},60000);if(last)kenarCiz(last,document.documentElement.classList.contains('toplantida'))}  // kaydırma şimdi değilken dakikalık yenileme yok
-  else if(kcSec==='tv'&&!hfAcik){kcSec={bugun:'tks',kayit:'kr'}[bnGor]||bnGor;if(last)kenarCiz(last,document.documentElement.classList.contains('toplantida'))}
+  else if(kcSec==='tv'&&!hfAcik){kcSec=bnGor==='bugun'?'tks':bnGor;if(last)kenarCiz(last,document.documentElement.classList.contains('toplantida'))}
   tvCiz()}
 // sıralama (4 Kasım, kullanıcı): saate göre (UTC farkı; aynı farkta ada göre), ada göre ya da eklenme sırası — yalnız görünüm, liste sırası değişmez; seçim ayar `saatler_sira`
 function stSirala(l,sira,t){if(sira==='ekleme')return l;const ad=it=>stKatla(stAd(it)),of=it=>{try{return stParca(it.tz,t).ofs}catch(e){return 0}}

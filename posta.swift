@@ -138,7 +138,7 @@ let ozet = (m.contains("summary") && sm.contains("summary")) ? "(SELECT s.summar
 let yorum = ad.contains("comment") ? "a.comment" : "NULL"
 let onek = m.contains("subject_prefix") ? "m.subject_prefix" : "NULL"
 // S263 (9 Kasım): zincir kimliği — Mail'in kendi konuşma gruplaması (Envelope Index messages.conversation_id; Mail'in "Konuşmaya göre düzenle" görünümü bunu kullanır).
-// Sütun yoksa (eski/yeni şema) alan yazılmaz; aktarıcı konu kökü + katılımcı kesişimiyle yedek gruplama yapar (aktarici/eposta-takip.py et_zincirler).
+// Sütun yoksa (eski/yeni şema) alan yazılmaz.
 let zincirS = m.contains("conversation_id") ? "m.conversation_id" : "NULL"
 let sinir = Date().timeIntervalSince1970 - gun * 86400
 let sql = """

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <b>A personal voice assistant that runs on your Mac.</b> It plans your day, whispers to you in meetings, keeps track of your tasks and emails, and knows your project.
+  <b>A personal voice assistant that runs on your Mac.</b> It whispers to you in meetings, looks at your calendar, answers from your project's documents, and knows your project.
 </p>
 
 <p align="center">
@@ -33,20 +33,16 @@ you use it, the better it knows you, your project and your work.
 
 ## Through the day
 
-- **Morning:** *Today at a glance* shows what is on your plate: the day's focus, decisions waiting on you, what changed since yesterday.
-- **Any time:** hold Option + Shift + Space anywhere on your Mac and ask, or type in the chat panel. It searches the web, drafts emails and adds reminders to your calendar.
-- **Email, tasks, calendar:** it lists emails waiting for a reply, syncs your tasks to Mac Reminders and finds free time in your calendar.
+- **Morning:** *Today at a glance* shows what is on your plate: today's meetings, what is waiting on you, the next meeting and the last one.
+- **Any time:** hold Option + Shift + Space anywhere on your Mac and ask, or type in the chat panel. It searches the web, drafts emails and adds a spoken reminder to your calendar.
+- **Email and calendar:** you can ask the assistant about your emails, and it finds free time in your calendar.
 - **In meetings:** it listens, puts the relevant information on a card with its source and, if you like, joins the meeting by voice.
-- **After meetings:** a closing round collects decisions and tasks, and open ends are brought up again later.
-- **It learns over time:** overnight it reviews your records and writes down what it learned; you mark it *Right* or *Wrong*.
+- **After meetings:** it prepares a report draft with the summary, decisions and tasks; you send the report to the project you choose.
+- **It learns over time:** names and terms that are mis-transcribed become dictionary candidates; once you approve, they come out right in the next meeting.
 
 ## Today at a glance
 
-In the morning the panel shows what is yours for the day at a glance: the day's focus, items awaiting your decision, and what is marked **New** or **Changed** since yesterday.
-Every row has a one-click action beside it: *Approve*, *Done*, *Prepare the draft*. Overnight the assistant also looks through your records and writes down what it learned;
-under *What I learned yesterday* you say **Right** or **Wrong**, and that is used next time.
-
-<p align="center"><img src="gorsel/en/gun.png" alt="Today at a glance: today's focus, decisions needing attention (New, Changed), Prepare the draft and Approve buttons; What I learned yesterday with Right and Wrong" width="100%"></p>
+In the morning the panel shows what is yours for the day at a glance: today's meetings, what is waiting on you (for example quick actions from a meeting, unread voice instructions, dictionary suggestions), the next meeting and the output of the last one. **Listen** reads the day's summary aloud.
 
 ## Call your assistant by name
 
@@ -55,6 +51,7 @@ by voice: *"Defne, what date did we discuss for the beta last week?"* The answer
 
 - **One box:** the same box sits under every view. `+` on the left adds a document, you type in the middle, and you hold the microphone
   on the right to ask by voice. Double-tap the microphone for a hands-free conversation.
+- **Email questions:** with Mac Mail reading turned on, ask the assistant about your emails, for example what the last message from a colleague asked for; details in the [Guide](KILAVUZ.md#e-posta-taslakları).
 - **Work for another session:** say *"Defne, forward this to the project session"* and the message is shown on a confirmation card;
   it is sent only if you approve.
 - **Two assistants:** optionally add a second, more relaxed assistant for outside meetings. Turn it on in Settings and the two hear each
@@ -66,7 +63,7 @@ by voice: *"Defne, what date did we discuss for the beta last week?"* The answer
 
 ## Live data on a card, as the meeting unfolds
 
-<p align="center"><img src="gorsel/en/hero.png" alt="Personal assistant: the Day summary on the left (today's focus, decisions needing attention), the chat panel on the right, a meeting card in the middle: 12% was said in the meeting; the source shows 8% over the last 7 days." width="100%"></p>
+<p align="center"><img src="gorsel/en/hero.png" alt="Personal assistant: the Day summary on the left, the chat panel on the right, a meeting card in the middle: 12% was said in the meeting; the source shows 8% over the last 7 days." width="100%"></p>
 
 <p align="center"><sub>The Day summary, the chat panel on the right and a meeting card in one window; the data is fictional.</sub></p>
 
@@ -174,17 +171,15 @@ on the panel. Three small buttons next to each card: done, later, not needed.
 
 | Before | During | After |
 |---|---|---|
-| **Start** from the calendar. The agenda is set; the project summary, people and open tasks are ready. | Live transcript, cards, translation; if you want, the assistant speaks or runs the meeting. | Summary and meeting output: decisions, tasks with owners and dates, open questions. A mind map by agenda item. PDF or email draft. A closing round lets you settle tasks and decisions in minutes. |
+| **Start** from the calendar. The agenda is set; the project summary, people and open tasks are ready. | Live transcript, cards, translation; if you want, the assistant speaks or runs the meeting. | Summary and meeting output: decisions, tasks with owners and dates, open questions. A mind map by agenda item. PDF or email draft. A report draft is ready to send to your project. |
 
-## After the meeting: tasks and decisions
+## After the meeting: the report
 
-When the meeting ends, the assistant doesn't make you read out every decision and task; it opens a **closing round**: you go through each task with *Done*, *Postpone* or *Later*, and each decision with *Approve*.
-What you handled collects in the **Decisions and tasks** panel: tasks with an owner and a date, decisions still open, and tasks assigned to you, all in one place.
+When the meeting ends, the assistant makes a single pass and asks you nothing: it builds a **report draft** from the summary, the decisions and the tasks that have an owner, and a **Report ready** card appears on the panel and the mini panel.
+The project is guessed and you change it with one click on the card. **Send to project** writes the report (summary, transcript, screens) into the project folder you chose; audio never goes, and a private meeting is not sent.
+Finished meetings are on the **Meetings** page: list, speaking strip, audio, transcript and screens together.
 
-<p align="center"><img src="gorsel/en/kapanis.png" alt="Closing round: open tasks (overdue, tomorrow, in 2 days) and a decision awaiting approval; Done, Postpone, Cancel, Later and Approve, Decline buttons" width="100%"></p>
-
-- **Tasks suggested from documents:** if documents added to your project contain work for you or your team, it shows up in the panel as a suggestion; approve it and it becomes a task, reject it and it is forgotten.
-- **Open ends after a meeting:** a while after the meeting, if a task is still open or a question unanswered, the assistant gives a short reminder. It never runs in a private meeting.
+- **Quick actions:** your own one-step tasks (a follow-up email, setting up a meeting, sending a document) open as a draft with a single button on the card; nothing goes out on its own.
 - **Urgent meeting:** say *"Set up a twenty-minute meeting with Ali today"* and a ready-to-send invitation draft opens for Teams, Meet or Zoom. The invitation never goes out on its own.
 
 ## Calendar
@@ -194,28 +189,16 @@ The meetings in your Mac Calendar (Google, Exchange, iCloud) appear on the **Cal
 <p align="center"><img src="gorsel/en/takvim.png" alt="Calendar page, Week view: meetings colored by preparation status (ready, incomplete); the details box of the 17:00 meeting shows attendees, organiser, preparation status, Open preparation and Start buttons" width="100%"></p>
 
 - **Meetings.** Day, Week, Month and Clocks (working hours and outside) views. Click a meeting to see its attendees, platform (Teams, Meet, Zoom) and organiser; **Start** begins the meeting from its link, and for a past meeting with a Suflor record it opens the transcript.
-- **Preparation and agenda draft.** Each meeting shows its preparation status by color (Ready, Incomplete, Not prepared). **Open preparation** shows the briefing; open tasks and decisions about the attendees come as an agenda draft (see *Using it in a team*).
+- **Preparation.** Each meeting shows its preparation status by color (Ready, Incomplete, Not prepared). **Open preparation** shows the briefing.
 - **Finding a free time.** Ask the assistant "when am I free this week?" or "what are my free hours tomorrow?" and it reads the calendar and answers with the free slots inside your working hours (setting `calisma_saatleri`).
 
-## Using it in a team
+## Agenda and outside tools
 
-Suflor.me works fine for one person. In team meetings it does three things: it drafts the agenda, tracks the team's tasks, and, if you want, syncs records with teammates.
-
-**An agenda for the meeting.** For a meeting on your calendar, open tasks, decisions awaiting approval and unanswered questions left over from earlier meetings with the same attendees become an **agenda draft**. You can use it as the agenda in *Start* or copy it.
-
-<p align="center"><img src="gorsel/en/ekip-gundem-taslak.png" alt="Agenda draft: open items left over from earlier meetings with the attendees" width="50%"></p>
-
-During the meeting the **Agenda** tab in the side panel lists the items; the one being discussed is marked, finished ones are ticked, and the time left is shown.
+**The agenda during the meeting.** While the meeting runs, the **Agenda** tab in the side panel lists the items; the one being discussed is marked, finished ones are ticked, and the time left is shown.
 
 <p align="center"><img src="gorsel/en/ekip-gundem-sekme.png" alt="Agenda tab during a meeting: four items, the first one done, the second one under discussion" width="100%"></p>
 
-**The team's tasks.** On the *Decisions and tasks* page the *Team's* view shows who owns what and by when, who is late, and which decisions are waiting for approval. In the closing round tasks are assigned to their owners; tasks addressed to your team in documents you add to the project are suggested too.
-
-<p align="center"><img src="gorsel/en/ekip-isler.png" alt="Decisions and tasks, Team's view: tasks with owners and due dates, two overdue; sharing status above the list" width="100%"></p>
-
-**Team sync (optional).** Teammates who sign in with the same company Google account can sync their records. Everyone sees only the records that concern their own role. The line under the page title shows the last sync and its delay. Setup, invitations and joining go through `ortak_bulut.py` (`kur`, `davet`, `katil`); it is off by default. Meeting audio and transcripts are not synced.
-
-**Other tools.** When a live figure is needed, the information-sources connector fetches metrics read-only. A follow-up e-mail draft is prepared after the meeting and sending is left to you. On the roadmap: task sync with a project-management tool (Basecamp first).
+**Outside tools.** When a live figure is needed, the information-sources connector fetches metrics read-only. A follow-up e-mail draft is prepared after the meeting and sending is left to you.
 
 ## It remembers your project and its history
 
@@ -230,8 +213,6 @@ presentations (PowerPoint, Keynote), spreadsheets (Excel, Numbers, CSV) and imag
   there too. The knowledge sits in a standard database, not in a file tied to one AI. The database is never written to your project folder.
 - **Catches contradictions:** if a claim, number or responsibility in the conversation differs from an earlier document or meeting,
   it tells you, with the source.
-- **Decision graph:** decisions and claims accumulate on this Mac. If the same person gives a different number at the next meeting,
-  it's noticed.
 - **Meetings window:** all transcripts in one place; search across transcripts and summaries, and a result opens the matching line.
 - **A dictionary that learns:** names and terms that are mis-transcribed become dictionary candidates as you correct them or the assistant notices; once you approve, they come out right in the next meeting. You can undo any of them.
 - **Speaker names:** names from the meeting app's captions are matched to each person's voiceprint on this Mac. Even without captions

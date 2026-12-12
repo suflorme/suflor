@@ -53,23 +53,17 @@ bs = N["that_baslik"]
 ok("başlık: 'toplantısı' atılır, ilk harf küçülür, kısaltma korunur, uzun kısalır", bs("Bütçe Toplantısı") == "bütçe" and bs("OKR Review Meeting") == "OKR Review" and bs("Planlama") == "planlama" and bs("") == "" and bs("Toplantı") == ""
    and len(bs("Çok uzun bir toplantı başlığı ki yarım kalmasın diye kısaltılmalı ve fazla gitmemeli")) <= 40 and bs("Iğdır Ziyareti") == "ığdır Ziyareti" and bs("İş Planı") == "iş Planı", bs("Iğdır Ziyareti"))
 
-# ---------- kayıt grafı: sende/onlarda iş sayısı ----------
+# ---------- toplantı klasörü (v0.262.0: iş sayısı cümlesi kalktı) ----------
 D = os.path.join(T, "dz"); os.makedirs(D)
-TOP = ISO(-5) + "-0930-Planlama"
-open(os.path.join(D, TOP + ".md"), "w", encoding="utf-8").write("# Canlı transkript — x\n\n| Saat | Konuşmacı | Metin | İşaret |\n|---|---|---|---|\n| 09:30:00 | Ayşe Deneme | merhaba | |\n")
-os.makedirs(os.path.join(D, "gundemler"), exist_ok=True); json.dump({"title": TOP, "rol": "yurutucu"}, open(os.path.join(D, "gundemler", TOP + ".json"), "w", encoding="utf-8"))
-yapi.graf_yaz(D, {"baslik": "Bütçe Toplantısı", "tarih": ISO(-5), "maddeler": [{"baslik": "G", "ogeler": [
-    {"tur": "is", "metin": "Tabloyu güncelle", "sahip": "Ayşe Deneme", "tarih": ISO(2)}, {"tur": "is", "metin": "Sözleşmeyi oku", "sahip": "Ayşe Deneme", "tarih": ISO(3)},
-    {"tur": "is", "metin": "Raporu hazırla", "sahip": "Deniz T", "tarih": ISO(4)}]}]}, TOP + ".md")
 
 # ---------- 2) cümle kurgusu ----------
 sifirla()
 E1 = olay("e1", 10, 40)
 M = ns_kur([E1], BASE=D)
 c = M["that_cumle"](E1, SIMDI, sen=True)
-ok("cümle (sen): saat farkı + kişi + başlık + iş sayısı + hazırlık sorusu", c == "10 dakika sonra Ayşe'yle bütçe toplantın var. Sende 1, onda 2 açık iş var. Kısa bir hazırlık ister misin?", c)
+ok("cümle (sen): saat farkı + kişi + başlık + hazırlık sorusu", c == "10 dakika sonra Ayşe'yle bütçe toplantın var. Kısa bir hazırlık ister misin?", c)
 c2 = M["that_cumle"](E1, SIMDI, sen=False)
-ok("cümle (siz): toplantınız / sizde / ister misiniz", "toplantınız var" in c2 and "Sizde 1, onda 2" in c2 and c2.endswith("ister misiniz?"), c2)
+ok("cümle (siz): toplantınız / ister misiniz", "toplantınız var" in c2 and "açık iş" not in c2 and c2.endswith("ister misiniz?"), c2)
 ok("cümle: sorusuz (bildirim) sürüm hazırlık sorusu içermez", "ister misin" not in M["that_cumle"](E1, SIMDI, True, sorulu=False))
 E2 = olay("e2", 1, 30, kat=("Ayşe Deneme", "Can Örnek", "Deniz Kurgu"), baslik="Haftalık Sync")
 c3 = ns_kur([E2], BASE=T)["that_cumle"](E2, SIMDI, True)
@@ -242,7 +236,7 @@ ok("yalnız bildirim giden hatırlatmada sesli 'evet' yakalanmaz (pencere yok)",
 def bos_iste(p): return {"ok": False, "err": "Başka bir brifing hazırlanıyor"}
 n_ = hazirla(brifing_iste=bos_iste, TAKVIM_TAM=None) if False else hazirla(brifing_iste=bos_iste)
 n_["that_hazirlik"](sesli=True)
-ok("brifing başlatılamazsa yerel kısa özet okunur (davet amacı + gündem taslağı)", SESLER and "Davette şu var: Bütçe taslağı; Hedefler." in SESLER[-1] and "Açıkta kalanlar" in SESLER[-1], SESLER)
+ok("brifing başlatılamazsa yerel kısa özet okunur (davet amacı)", SESLER and "Davette şu var: Bütçe taslağı; Hedefler." in SESLER[-1] and "Açıkta kalanlar" not in SESLER[-1], SESLER)
 n_ = hazirla(brifing_iste=lambda p: {"ok": True}); n_["that_hazirlik"](sesli=True)
 ok("brifing hata verirse (durum yok/hata) yerel özet", True)  # aşağıda bekleme kısaltılarak
 n_ = hazirla(brifing_iste=lambda p: (n_["BRIFING"].__setitem__(p["olay"], {"durum": "hata"}), {"ok": True})[1]); n_["that_hazirlik"](sesli=True)

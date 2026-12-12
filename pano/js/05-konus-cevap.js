@@ -183,14 +183,9 @@ function renderKonus(s){const sec=document.getElementById('kns'),s0=kcSur,h=konu
   if(h&&sec.dataset.h!==h){sec.dataset.h=h;setH(kd,h)}if(h){const c1=kd.querySelector('.kcv');if(c1)kcKonum(kd,c1)}}
 {document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.altKey&&e.shiftKey&&!document.getElementById('kb').hidden){e.preventDefault();if(!e.repeat)konusBasla()}})
   document.addEventListener('keyup',e=>{if(kRec&&(e.code==='Space'||e.key==='Alt'||e.key==='Shift')){e.preventDefault();konusBitir()}})}
-// «Kayda not olarak ekle»: cevabın tamamı kayda yorum olarak yazılır (aktarıcı /kayit-not → asistanın yorum_ekle komutuyla aynı doğrulama; tıklama onaydır)
-async function kayitaNot(i){const e=KC[i];if(!e||!e.kayit||e.kayitYaz||e.kayitYazildi)return;e.kayitYaz=true;if(last)renderKonus(last)
-  let r={};try{r=await (await fetch('/kayit-not',{method:'POST',body:JSON.stringify({id:e.kayit,metin:String(e.cevap||'').replace(/\n\s*-{3,}\s*\n?/g,'\n\n')})})).json()}catch(x){r={}}
-  e.kayitYaz=false;if(r.ok)e.kayitYazildi=true;bnBildir(r.ok?L('Kayda not eklendi'):r.err&&/gizli|private/i.test(String(r.err))?L('Gizli kip açık: kayıt yazılmaz.'):L('Yapılamadı.'));if(last)renderKonus(last);if(r.ok){try{emYenile()}catch(x){}}}
 function susBagla(d){d.addEventListener('click',ev=>{if(ev.target.closest('button[data-sus]')){ev.stopPropagation();j('/bas-konus',{method:'POST',body:JSON.stringify({komut:'sus'})}).catch(()=>{});return}
   const kp=ev.target.closest('button[data-kop]');if(kp){ev.stopPropagation();kcKopya(kp,d);return}
   if(ev.target.closest('button[data-kgec]')){gecmisAc();return}
-  const ky=ev.target.closest('button[data-kyz]');if(ky){ev.stopPropagation();kayitaNot(+ky.dataset.kyz);return}
   if(d===document&&ev.target.closest('[data-shac]')){shAc(true,true);return}
   const b=ev.target.closest('[data-kos]');if(!b)return;if(d===document){shAc(true,true)}else{const m=d.getElementById('mk');if(m){m.classList.toggle('acik');const sn=m.querySelector('.kcq.son');if(sn&&m.classList.contains('acik'))m.scrollTop=sn.getBoundingClientRect().top-m.getBoundingClientRect().top+m.scrollTop}}})}
 susBagla(document)

@@ -90,9 +90,9 @@ ok("kapi_iste çağrıdan önce kapi_engel; kapi_ac kapi_engel; kapi_brifing ilk
 ok("kapi_gizli fail-closed: işlev yoksa ve hata verirse True", re.search(r"if not callable\(f\): return True", islev(KP, "kapi_gizli")) is not None and "except Exception: return True" in islev(KP, "kapi_gizli"))
 RS = oku("relay.py"); RA = ast.parse(RS)
 GR = next(ast.literal_eval(n.value) for n in RA.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "GIZLI_RED" for t in n.targets))
-GEREKEN = {"/prova", "/kayit-eylem", "/kayit-not", "/eposta-onemli", "/girdi", "/bas-konus", "/brifing", "/eylem", "/dusunme", "/mutabakat", "/is-kopya", "/belge-oneri",
+GEREKEN = {"/prova", "/girdi", "/bas-konus", "/brifing", "/eylem",
            "/yaklasan-tarihler", "/tazi", "/takvim-toplanti", "/arastirma", "/ask", "/note"}
-ok("GIZLI_RED prova, eylem menüsü, e-posta taslağı ve Claude'a/dışarı gidebilen uçları içeriyor", GEREKEN <= GR, sorted(GEREKEN - GR))
+ok("GIZLI_RED prova, eylem kuyruğu ve Claude'a/dışarı gidebilen uçları içeriyor", GEREKEN <= GR, sorted(GEREKEN - GR))
 ok("gizli_red iletisi aynen (pano tanıyor: ok False, gizli True)", '"gizli": True' in islev(RS, "gizli_red"))
 
 # --- 2) Birim (bölümler yalıtılmış ad alanında, sahte alt süreç) ------------------------------------------------------------------------------------------------------
@@ -114,7 +114,7 @@ ns, _ = ad_alani(patla); ok("gizli_acik hata verirse → kapi_gizli True (fail-c
 ns, _ = ad_alani(lambda: False); ok("gizli kapalı → kapi_model izin verir, sayaç gecti", ns["kapi_model"]("x") is None and ns["KAPI_MODEL"]["gecti"] == 1)
 ns, sp = ad_alani(lambda: True)
 ok("gizli kipte kapi_brifing Brifing.app'i açmaz (None), sayaç engel", ns["kapi_brifing"]({"claude": "/x", "args": ["-p", "x"], "cwd": T, "sure": 5}, "eylem", 5) is None and sp.n == 0 and ns["KAPI_MODEL"]["engel"] == 1)
-ok("gizli kipte kapi_engel her iş türünde (ön plan prova/eylem/eposta_taslak/brifing, konus-ac, giris) engel", all(ns["kapi_engel"](k) == "gizli kip" for k in ("prova", "eylem", "eposta_taslak", "brifing", "talimat", "konus-ac", "ceviri-ac", "toplanti-ac", "giris", "arastirma", "dusunme", "degerlendir:eposta")))
+ok("gizli kipte kapi_engel her iş türünde (ön plan prova/eylem/eposta_taslak/brifing, konus-ac, giris) engel", all(ns["kapi_engel"](k) == "gizli kip" for k in ("prova", "eylem", "eposta_taslak", "brifing", "talimat", "konus-ac", "ceviri-ac", "toplanti-ac", "giris", "arastirma")))
 BS = oku("aktarici/brifing-ses.py")
 def dilim(S, bas, son): return S[S.index(bas):S.index(son, S.index(bas))]
 BT = dilim(BS, "def beyin_tek", "# --- Sesli brifing"); BA = dilim(BS, "def _brifing_akis", "\ndef ")
@@ -161,13 +161,12 @@ try:
     s0 = status(); ok("aktarıcı gizli kipte açıldı (gizli.json)", bool(s0.get("gizli")) or "GİZLİ: açık" in open(os.path.join(E, "r.log"), encoding="utf-8").read(), s0.get("gizli"))
     genel = {"islem": "x", "text": "deneme sorusu", "metin": "deneme", "id": "x", "tur": "x", "kayit": "x", "konu": "Deneme"}
     ozel = [("/prova", {"islem": "oner", "konu": "Bütçe sunumu"}), ("/prova", {"islem": "baslat", "konu": "Bütçe", "kisiler": ["Ali"]}), ("/prova", {"islem": "cevap", "metin": "x"}),
-            ("/kayit-eylem", {"id": "x", "eylem": "taslak"}), ("/kayit-eylem", {"id": "x", "eylem": "ata", "kim": "Ali"}), ("/kayit-not", {"id": "x", "metin": "not"}),
-            ("/eposta-onemli", {"islem": "taslak", "id": "x"}), ("/girdi", {"kayit": "x", "text": "Bu iş ne durumda?"}), ("/girdi", {"text": "Bana bugünü özetle"}),
-            ("/bas-konus", {"text": "merhaba"}), ("/mutabakat", {"islem": "calistir"}), ("/dusunme", {"islem": "calistir"}), ("/tazi", {"islem": "iste", "ad": "Orbitek"}),
+            ("/girdi", {"text": "Bu iş ne durumda?"}), ("/girdi", {"text": "Bana bugünü özetle"}),
+            ("/bas-konus", {"text": "merhaba"}), ("/tazi", {"islem": "iste", "ad": "Orbitek"}),
             ("/brifing", {"olay": "x"}), ("/eylem", {"islem": "sun"}), ("/komut", {"tur": "talimat", "metin": "x"})]
     red = [(y, post(y, dict(genel))) for y in sorted(GR)] + [(y, post(y, b)) for y, b in ozel]
     yanlis = [(y, r) for y, r in red if not (r.get("ok") is False and r.get("gizli") is True)]
-    ok(f"gizli kipte {len(red)} istek (GIZLI_RED'in {len(GR)} ucu + prova/eylem/e-posta/Konuş/mutabakat/Tazı) gizli_red ile reddedildi", not yanlis, yanlis[:6])
+    ok(f"gizli kipte {len(red)} istek (GIZLI_RED'in {len(GR)} ucu + prova/eylem/Konuş/Tazı) gizli_red ile reddedildi", not yanlis, yanlis[:6])
     r = post("/toplanti-oturum", {"islem": "terminal"}); r2 = post("/toplanti-oturum", {"islem": "yaz", "metin": "x"})
     ok("toplantı oturumu: Terminal'e alma (claude --resume) ve yazma gizli kipte reddedilir", r.get("gizli") is True and r2.get("gizli") is True, (r, r2))
     time.sleep(1.0); s1 = status(); km = (s1.get("kapi") or {}).get("model") or {}

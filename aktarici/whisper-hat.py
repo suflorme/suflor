@@ -933,6 +933,10 @@ def parca_kaydet(is_, istek, j, sonuc):
         es = sorted(f for f in os.listdir(kl) if f.startswith(is_["kanal"] + "-") and f.endswith(".wav"))
         for f in es[:-PARCA_KAYIT_EN_COK]: os.remove(os.path.join(kl, f))
     except Exception as e: print(f"TEŞHİS: parça yazılamadı ({e.__class__.__name__})")
+# 12 Aralık: tam kayıt artık ayar toplanti_sesi'ne bağlı (ses arşivinden bağımsız; yoksa geliştiricide açık, beta'da kapalı) ve dosyalar canli/toplantilar/<toplantı>/ altına yazılır;
+# kapanışta iki kanal tek stereo toplanti.m4a'ya karışır (aktarici/toplantilar.py tam_karistir), başarılıysa kanal wav'ları silinir (stereo sol = ben, sağ = karşı; zarf.json karışımla
+# birlikte çıkar, yeniden karışım gerekmez). Saklama: toplanti_sesi_gun (60) ve toplanti_sesi_gb (15), günlük temizlik toplantilar.py ses_saklama_temizle. Eski ses-arsivi/ klasörleri göç etmez.
+# (Aşağıdaki eski açıklama: ses_arsivi koşulu ve klasör yeri için geçerli değil.)
 # Tam ses kaydı (6 Kasım): ses arşivi açıkken (ayar ses_arsivi) YALNIZ geliştiricinin kurulumunda (gelistirici_mi) ve ayar ses_arsivi_tam kapatılmamışken aktarıcıya giren HAM ses
 # (ben = mikrofon, karsi = karşı taraf/yerel ses yardımcısı; sessizlik ve Whisper'ın kesmediği yerler dahil) toplantı klasörüne tam-ben.wav / tam-karsi.wav olarak kesintisiz yazılır:
 # ses gelmeyen aralıklar sıfırla dolar, iki dosya duvar saatiyle hizalıdır (tam.json: t0 epoch, ornek_hizi, kanallar). Toplantı sonunda (klasör değişir ya da 60 sn ses gelmez)
@@ -940,8 +944,10 @@ def parca_kaydet(is_, istek, j, sonuc):
 # Gizli toplantıda kayıt yok; toplantı dışında (toplanti-disi-*) kayıt yok. ÇIKMAZ: ses arşivi kuralı aynen — teşhis/beta paketi, geri bildirim, arşiv araması, ağ bu dosyalara bakmaz; temizlik klasörle birlikte.
 TAM_SR = 16000; TAM_BOSTA_SN = 60; TAM_TOL = 1600  # 100 ms'den küçük kayma düzeltilmez (zaman damgası titreşimi)
 _TAM = {"q": queue.Queue(maxsize=4000), "th": None, "gel": (0.0, False), "uyari": False}
+def _tam_kok(): return os.path.join(BASE, "toplantilar")
 def _tam_acik():
-    if not AYAR.get("ses_arsivi") or AYAR.get("ses_arsivi_tam") is False: return False
+    a = AYAR.get("toplanti_sesi")
+    if a is not None: return bool(a)  # açıkça ayarlandıysa gelistirici ya da beta fark etmez
     now = time.time()
     if now - _TAM["gel"][0] > 60:
         try: g = bool(gelistirici_mi())
@@ -953,6 +959,7 @@ def tam_besle(kanal, t_sn, pcm):  # ses_al'dan: yalnız denetim + kuyruğa koyma
         if not pcm or kanal not in ("ben", "karsi") or not _tam_acik() or gizli_acik(): return
         kl = ses_arsivi_klasor()
         if os.path.basename(kl).startswith("toplanti-disi-"): return
+        kl = os.path.join(_tam_kok(), os.path.basename(kl))
         try: _TAM["q"].put_nowait((kl, kanal, float(t_sn), bytes(pcm)))
         except queue.Full:
             if not _TAM["uyari"]: _TAM["uyari"] = True; print("TAM SES: yazma kuyruğu doldu, parçalar atılıyor")
@@ -965,7 +972,6 @@ def _tam_baslik(s):
         c["f"].flush(); c["f"].seek(0); c["f"].write(_tam_baslik_bytes(c["n"])); c["f"].flush(); c["f"].seek(0, 2)
 def _tam_ac(kl, t):
     os.makedirs(kl, exist_ok=True)
-    if not _SA["tm"]: _SA["tm"] = True; threading.Thread(target=_sa_tmutil, args=(_sa_kok(),), daemon=True).start()  # tmutil bu Mac'te ~11 sn sürebiliyor: yazmayı bekletmesin
     var = lambda ad: os.path.exists(os.path.join(kl, ad))  # var olan dosyanın üzerine asla yazılmaz: yeniden açılan klasörde bölüm numaralanır (tam-2-ben.wav, tam-2.json …)
     n = 1
     while any(var(f"{o}-{k}.{u}") for o in [("tam" if n == 1 else f"tam-{n}")] for k in ("ben", "karsi") for u in ("wav", "m4a")) or var(("tam" if n == 1 else f"tam-{n}") + ".json"): n += 1
@@ -973,6 +979,7 @@ def _tam_ac(kl, t):
     s = {"kl": kl, "t0": t, "k": {}, "son": time.time(), "hdr": time.time(), "hata": False, "on": on}
     for ad in ("ben", "karsi"):
         f = open(os.path.join(kl, f"{on}-{ad}.wav"), "xb"); f.write(_tam_baslik_bytes(0)); s["k"][ad] = {"f": f, "n": 0}
+        threading.Thread(target=_sa_tmutil, args=(f.name,), daemon=True).start()  # kanal dosyası Time Machine'e girmesin (dosya bazında; klasörde rapor/döküm yedeğe girer; tmutil yavaş olabilir)
     with open(os.path.join(kl, on + ".json"), "x", encoding="utf-8") as f: json.dump({"t0": round(t, 3), "ornek_hizi": TAM_SR, "kanallar": ["ben", "karsi"]}, f)
     return s
 def _tam_sifir(c, n):  # n örnek sıfır
@@ -991,8 +998,18 @@ def _tam_kapat(s, donustur=True):
         for c in s["k"].values(): c["f"].close()
         j = os.path.join(s["kl"], s["on"] + ".json")
         with open(j, "w", encoding="utf-8") as f: json.dump({"t0": round(s["t0"], 3), "ornek_hizi": TAM_SR, "kanallar": ["ben", "karsi"], "sn": round(m / TAM_SR, 2), "bitis": round(s["t0"] + m / TAM_SR, 2)}, f)
-        if donustur and AYAR.get("ses_arsivi_tam_m4a") is not False: threading.Thread(target=_tam_m4a, args=(s["kl"], s["on"]), daemon=True, name="tam-m4a").start()
+        if donustur and s["on"] == "tam" and "tam_karistir" in globals(): threading.Thread(target=_tam_karistir_sil, args=(s["kl"],), daemon=True, name="tam-karistir").start()
+        elif donustur and AYAR.get("ses_arsivi_tam_m4a") is not False: threading.Thread(target=_tam_m4a, args=(s["kl"], s["on"]), daemon=True, name="tam-m4a").start()
     except Exception as e: print(f"TAM SES: kapatılamadı ({e.__class__.__name__})")
+def _tam_karistir_sil(kl):  # ilk bölüm: stereo toplanti.m4a üretilirse kanal wav'ları silinir (m4a yoksa/başarısızsa wav kalır; temizlik süresi gelince gider)
+    try:
+        h = tam_karistir(kl)
+        if h and os.path.isfile(h) and os.path.getsize(h) > 0:
+            threading.Thread(target=_sa_tmutil, args=(h,), daemon=True).start()
+            for k in ("ben", "karsi"):
+                try: os.remove(os.path.join(kl, f"tam-{k}.wav"))
+                except OSError: pass
+    except Exception as e: print(f"TAM SES: karıştırılamadı ({e.__class__.__name__}) — wav kaldı")
 def _tam_m4a(kl, on="tam"):  # yalnız bu bölümün dosyaları
     for ad in ("ben", "karsi"):
         w = os.path.join(kl, f"{on}-{ad}.wav"); m = os.path.join(kl, f"{on}-{ad}.m4a")

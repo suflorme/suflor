@@ -152,7 +152,7 @@ tl = oku("aktarici", "talimat.py")
 kontrol("talimat_yakala kt_sesli_hatirlat'ı çağırır ve 'yapilacak' + zaman ile onay yoluna verir", 'kt_sesli_hatirlat(metin)' in tl and 'talimat_kuyruk("yapilacak", None, kh[0], metin, kaynak, zaman=kh[1])' in tl)
 # --- Swift ve bağlantılar
 sw = oku("takvim.swift"); ku = oku("kurulum.py"); rl = oku("relay.py")
-_a = sw.index("func tarihlerOku"); _b = sw.index("\nfunc ", _a + 10)  # yalnız tarihlerOku gövdesi (sonraki işlevler Anımsatıcı eşitlemesi yazar)
+_a = sw.index("func tarihlerOku"); _b = sw.find("\nfunc ", _a + 10); _b = len(sw) if _b < 0 else _b  # yalnız tarihlerOku gövdesi (sonraki işlev yoksa dosya sonu)
 _g = sw[_a:_b]
 kontrol("takvim.swift: --tarihler, üç izin ayrı, yazma çağrısı yok (CNSaveRequest, save, remove, saveReminder)", '"--tarihler"' in sw and "requestFullAccessToReminders" in sw and "izinler" in sw and "CNSaveRequest" not in _g and "store.save" not in _g and "store.remove" not in _g and "saveReminder" not in _g)
 kontrol("TAKVIM_PLIST: NSRemindersFullAccessUsageDescription var", "NSRemindersFullAccessUsageDescription" in ku)

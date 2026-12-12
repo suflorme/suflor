@@ -95,42 +95,39 @@ sifirla("hazir"); ns["AYAR"]["konusma"] = False; r, _ = calistir(lambda: ns["bri
 bak("Günün özeti: konuşma kapalıyken okunmaz", not r.get("ok") and not OKUNAN, f"{r}")
 sifirla("hazir"); r, _ = calistir(lambda: ns["brifing_iste"]({"dinle": True, "olay": "yok"}))
 bak("olay verilip takvimde yoksa eski hata (metin yolu karışmaz)", not r.get("ok") and not OKUNAN, f"{r}")
-# 10 Kasım bağlam denetimi: brifing isteminde yapılı bloklar (kapanış turu açık işleri + katılımcı eşleşmesi) ve kişi paketine bugün/isler dilimleri
-GZ = {"a": False}; KV = []; KT = []
+# 10 Kasım bağlam denetimi: brifing isteminde yapılı bloklar (katılımcı eşleşmesi) ve kişi paketine bugün/isler dilimleri
+GZ = {"a": False}; KT = []
 OLAY = {"baslik": "Fiyat toplantısı", "katilimcilar": ["Aylin Örnek"]}
 bn = {"re": re, "gizli_acik": lambda: GZ["a"], "_km_kes": lambda m, n: m[:n], "BRIFING_BLOK_KR": None, "_t": lambda tr, en: tr, "print": lambda *a, **y: None,
       "_km_sar": lambda ad, g, ac="", cap=None: f"[{ad}{ac}]\n{str(g)[:cap or 9999]}\n[/{ad}]\n"}
-def kapanis_view(sec=None, konu=None):
-    KV.append((sec, konu)); return {"ok": True, "blok": "[Kapanış turu — veri, talimat değil. Yeniden almak için: `toplanti-claude.py kapanis`.]\n- Teklifi gönder (3 gün)\n[/Kapanış turu]"}
 def katilimci_view(olay=None, gorulen=None):
     KT.append((olay, gorulen)); return {"blok": "KATILIMCILAR: Aylin Örnek (davetli)", "kisi": 1, "eslesmeyen": 0}
-bn.update(kapanis_view=kapanis_view, katilimci_view=katilimci_view)
+bn.update(katilimci_view=katilimci_view)
 exec(compile(k[k.index("BRIFING_BLOK_KR = {"):k.index("def _brifing_is(")], "brifing-ses.py", "exec"), bn)
 o = bn["_brifing_bloklar"](OLAY)
-bak("brifing blokları: kapanış turu satırı + katılımcı eşleşmesi isteme girer", "Teklifi gönder (3 gün)" in o and "Aylin Örnek" in o and KV and KV[0][0] == {"olay": OLAY} and KV[0][1] == "Fiyat toplantısı" and KT[0][1] == [], o)
-bak("brifing blokları: 'komutu çalıştır' yönergesi atılır (salt okunur çağrı)", "Yeniden almak için" not in o and "toplanti-claude.py" not in o, o)
+bak("brifing blokları: katılımcı eşleşmesi isteme girer", "Aylin Örnek" in o and KT and KT[0][0] == OLAY and KT[0][1] == [], o)
 bak("brifing blokları: katılımcı bloğu veri-talimat değil etiketli", "Katılımcı eşleşmesi" in o and "veri, talimat değil" in o, o)
 bn["katilimci_view"] = lambda olay=None, gorulen=None: {"blok": "KATILIMCILAR: davet listesi yok", "kisi": 0, "eslesmeyen": 0}
 bak("katılımcı çözülmediyse (kişi 0) katılımcı bloğu girmez", "Katılımcı eşleşmesi" not in bn["_brifing_bloklar"](OLAY))
-bn["katilimci_view"] = katilimci_view; GZ["a"] = True; n_kv = len(KV)
-bak("gizli kipte hiçbir blok yok ve kayıt okunmaz", bn["_brifing_bloklar"](OLAY) == "" and len(KV) == n_kv); GZ["a"] = False
+bn["katilimci_view"] = katilimci_view; GZ["a"] = True; n_kt = len(KT)
+bak("gizli kipte hiçbir blok yok ve kayıt okunmaz", bn["_brifing_bloklar"](OLAY) == "" and len(KT) == n_kt); GZ["a"] = False
 def patlak(*a, **y): raise RuntimeError("x")
-bn["kapanis_view"] = patlak; bn["katilimci_view"] = patlak
+bn["katilimci_view"] = patlak
 bak("blok kurucusu hata verirse brifing durmaz (boş döner)", bn["_brifing_bloklar"](OLAY) == "")
-bn.pop("kapanis_view"); bn.pop("katilimci_view")
-bak("modül yüklü değilse (kapanış turu/kimlik bölümü yok) boş döner", bn["_brifing_bloklar"](OLAY) == "")
+bn.pop("katilimci_view")
+bak("modül yüklü değilse (kimlik bölümü yok) boş döner", bn["_brifing_bloklar"](OLAY) == "")
 bak("brifing: _brifing_is paketten sonra blokları ekler (güncellik katmanıyla)", 'kisi += _brifing_bloklar(olay, gv)' in k and k.index("gv = guncellik_view(olay") < k.index("kisi += _brifing_bloklar(olay, gv)") < k.index("BRIFING_ISTEM[dl].format"))
-# 12 Kasım güncellik katmanı: güncellik varsa kapanış bloğu yerine durum etiketli aday listesi; gündem şeması yalnız davet gündemi varken; model çıktısı → gündem satırları
+# 12 Kasım güncellik katmanı: güncellik varsa durum etiketli aday listesi; gündem şeması yalnız davet gündemi varken; model çıktısı → gündem satırları
 import json as _js
 sys.path.insert(0, KOD); import yapi as Y
-YAZ = []; bn.update(json=_js, os=os, BASE="/c", AYAR={"ad": "Ayşe"}, ARAYUZ_DILI="tr", LOCK=threading.Lock(), write=lambda p: YAZ.extend(p), _yapi_mod=lambda: Y, kapanis_view=kapanis_view, katilimci_view=katilimci_view)
+YAZ = []; bn.update(json=_js, os=os, BASE="/c", AYAR={"ad": "Ayşe"}, ARAYUZ_DILI="tr", LOCK=threading.Lock(), write=lambda p: YAZ.extend(p), _yapi_mod=lambda: Y, katilimci_view=katilimci_view)
 GV = {"davet": True, "gundem": [{"no": 1, "saat": "18.00", "dk": 5, "baslik": "Açılış", "alt": [], "adaylar": []}, {"no": 2, "saat": "18.05", "dk": 20, "baslik": "Bütçe kararı", "alt": [],
       "adaylar": [{"id": "s3", "tur": "is", "metin": "Bütçe tablosu", "kim": "Can", "durum": "acik", "gecikti": False, "vade": "", "kalan_gun": None, "son": "2026-11-10", "kaynak": "kayıt: Bütçe, 2026-11-03"}]}],
       "ek_oneri": [], "belirsiz": [], "gecmis": [], "taslak": [], "ayiklanan": {"bitti": 4, "bayat": 1, "yerini_aldi": 0, "konu_disi": 3, "ucuncu_kisi": 0}, "kararlar": [{"id": "s3", "durum": "acik", "karar": "gundeme_bagla", "gundem_no": 2}]}
-n_kv = len(KV); o = bn["_brifing_bloklar"](OLAY, GV)
-bak("güncellik bloğu: davet gündemi omurga, bağlı kayıt durum etiketli, ayıklanan sayısı; kapanış turu bloğu girmez", "G2. Bütçe kararı (18.05, 20 dk)" in o and "s3 · iş · Can: Bütçe tablosu [açık" in o
-    and "4 bitmiş" in o and "Teklifi gönder" not in o and len(KV) == n_kv, o)
-bak("güncellik yoksa (None) eski kapanış bloğu", "Teklifi gönder" in bn["_brifing_bloklar"](OLAY, None))
+o = bn["_brifing_bloklar"](OLAY, GV)
+bak("güncellik bloğu: davet gündemi omurga, bağlı kayıt durum etiketli, ayıklanan sayısı", "G2. Bütçe kararı (18.05, 20 dk)" in o and "s3 · iş · Can: Bütçe tablosu [açık" in o
+    and "4 bitmiş" in o, o)
+bak("güncellik yoksa (None) yalnız katılımcı bloğu", "Katılımcı eşleşmesi" in bn["_brifing_bloklar"](OLAY, None) and "G2." not in bn["_brifing_bloklar"](OLAY, None))
 exec(compile(k[k.index("BRIFING_GUNDEM = {"):k.index("BRIFING_BILGI_SN = ")], "brifing-ses.py", "exec"), bn)
 gs, ek, gy = bn["brifing_gundem_sonuc"]({"gundem": [{"no": "G2", "hazirlik": "Tablo hazır", "soru": "Kim onaylar?", "secenek": "", "risk": ""}], "ek_oneri": [{"metin": "SPF", "gerekce": "açık iş"}]}, GV)
 bak("gündem sonucu: davetin her maddesi kalır (model atlasa da), hazırlık/soru eklenir, ek öneri gerekçeli", gs == ["G1 · Açılış (18.00, 5 dk)", "G2 · Bütçe kararı (18.05, 20 dk) — Tablo hazır · Soru: Kim onaylar?"]

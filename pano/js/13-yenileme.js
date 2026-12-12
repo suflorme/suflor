@@ -59,7 +59,7 @@ function yenileAralik(){const s=last||{},k=s.konus||{},mOn=mini&&!mini.closed
 let yT=0;async function yDongu(){clearTimeout(yT);try{await refresh()}catch(e){}clearTimeout(yT);yT=setTimeout(yDongu,yenileAralik())}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)yDongu()})
 // sesle ya da menüden "panoyu aç": adres #bolum=<ad> (açılışta) ya da panoBolum('<ad>') (pencere zaten açıkken, menü uygulaması) → ilgili sayfaya geç, bölüme kaydır, kısa süre vurgula. Bilinmeyen ad: yalnız pano açık kalır.
-const BOLUM_YOL={bugun:'bugun',kararlar:'kayit',isler:'kayit',takvim:'takvim',ekip:'ekip',gecmis:'toplantilar',toplantilar:'toplantilar'},BOLUM_EL={bugun:'#bgn',kararlar:'.knb',isler:'.knb',takvim:'#tvb',ekip:'#bgn',gecmis:'#tps',toplantilar:'#tps',sohbet:'#shp'};let bolumT=0
+const BOLUM_YOL={bugun:'bugun',takvim:'takvim',gecmis:'toplantilar',toplantilar:'toplantilar'},BOLUM_EL={bugun:'#bgn',takvim:'#tvb',gecmis:'#tps',toplantilar:'#tps',sohbet:'#shp'};let bolumT=0
 function panoBolum(b){b=String(b||'').toLowerCase();if(!/^[a-z]{1,12}$/.test(b)||(!BOLUM_YOL[b]&&b!=='sohbet'))return false
   if(b==='sohbet')shAc(true,false);else git(BOLUM_YOL[b])
   clearInterval(bolumT);let n=0;bolumT=setInterval(()=>{const e=document.querySelector(BOLUM_EL[b]);if(e&&!e.hidden&&e.offsetParent!==null){clearInterval(bolumT);e.scrollIntoView({block:'start',behavior:'smooth'})}else if(++n>12)clearInterval(bolumT)},300);return true}  // 11 Aralık: bölüm başlığında vurgu çerçevesi (nabız) kalktı

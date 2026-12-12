@@ -40,7 +40,7 @@ ok("temel: şimdi, teslim bir kez çalıştı", r["karar"] == "simdi" and c["n"]
 ls = satirlar(N); ham = open(os.path.join(N["D"], "soz.jsonl"), encoding="utf-8").read()
 ok("kayıt: sunuldu satırı (kaynak, öncelik, kip, karar), METİN ve ham anahtar yok", len(ls) == 1 and ls[0]["olay"] == "sunuldu" and ls[0]["karar"] == "simdi" and ls[0]["kaynak"] == "gun_ici" and ls[0]["kip"] == "sor"
    and "Ayşe" not in ham and "s17" not in ham and "içerik" not in ham and len(ls[0]["a"]) == 10, ham)
-ok("teslim işlevi verilmezse varsayılan bildirim (kaynak başlığıyla)", N["soz_aday"]("eposta", "2 yeni e-posta", anahtar="x1", oncelik=3)["karar"] == "simdi" and N["BIL"] and N["BIL"][-1][1] == "E-posta" and N["BIL"][-1][2] == "2 yeni e-posta", N["BIL"])
+ok("teslim işlevi verilmezse varsayılan bildirim (kaynak başlığıyla)", N["soz_aday"]("kisisel_tarih", "2 yeni e-posta", anahtar="x1", oncelik=3)["karar"] == "simdi" and N["BIL"] and N["BIL"][-1][1] == "Kişisel tarih" and N["BIL"][-1][2] == "2 yeni e-posta", N["BIL"])
 ok("öncelik/kip sınırlanır (saçma değer çökmez)", N["soz_aday"]("sistem", "x", anahtar="x2", oncelik="abc", kip="yok", teslim=lambda: None)["karar"] in ("simdi", "sonra", "bastirildi"))
 
 # --- tekrar önleme ---
@@ -136,24 +136,24 @@ ok("sonuç kaydında anahtar özeti var, ham anahtar yok", "gizli" not in open(o
 
 # --- otomatik yoksay ---
 N = kur("yoksay"); N["AYAR"].update(soz_aralik_dk=0, soz_gunluk_butce=50); c, f = sayac()
-y1 = N["soz_aday"]("gun_ici", "m", anahtar="y1", teslim=f); y2 = N["soz_aday"]("eposta", "m", anahtar="y2", teslim=f, ek={"yoksay_sn": 120}); N["soz_sonuc"](y2["id"], "kabul")
+y1 = N["soz_aday"]("toplanti_hatirlat", "m", anahtar="y1", teslim=f); y2 = N["soz_aday"]("kisisel_tarih", "m", anahtar="y2", teslim=f, ek={"yoksay_sn": 120}); N["soz_sonuc"](y2["id"], "kabul")
 SAAT["t"] += 130; tr = N["soz_tur"]()
-ok("kaynağın süresi (eposta ek yoksay_sn 120) dolmadan sonuç gelen yoksay olmaz", tr["yoksay"] == 0)
-SAAT["t"] += 1800; tr = N["soz_tur"]()
-ok("gun_ici 30 dk içinde işlem görmezse otomatik yoksay", tr["yoksay"] == 1 and satirlar(N)[-1] == dict(satirlar(N)[-1], olay="sonuc", sonuc="yoksay", otomatik=True, id=y1["id"]), satirlar(N)[-1])
+ok("kaynağın süresi (kisisel_tarih ek yoksay_sn 120) dolmadan sonuç gelen yoksay olmaz", tr["yoksay"] == 0)
+SAAT["t"] += 900; tr = N["soz_tur"]()
+ok("toplanti_hatirlat 15 dk içinde işlem görmezse otomatik yoksay", tr["yoksay"] == 1 and satirlar(N)[-1] == dict(satirlar(N)[-1], olay="sonuc", sonuc="yoksay", otomatik=True, id=y1["id"]), satirlar(N)[-1])
 ok("otomatik yoksaydan sonra gelen gerçek sonuç yine yazılır (yoksay ezilir)", N["soz_sonuc"](y1["id"], "kabul")["ok"] is True)
 SAAT["t"] = datetime.datetime(2026, 11, 11, 11, 0).timestamp()
 
 # --- yeniden başlatma: tekrar önleme, sonuç çözümü, kuyruk varsayılan bildirimle ---
 N = kur("yeniden"); N["AYAR"].update(soz_aralik_dk=0); c, f = sayac(); N["soz_aday"]("gun_ici", "bir", anahtar="d1", teslim=f)
-N["sessiz_acik"] = lambda: True; N["soz_aday"]("eposta", "iki iki", anahtar="d2", teslim=f); N["soz_sonuc"]  # d2 kuyrukta
+N["sessiz_acik"] = lambda: True; N["soz_aday"]("kisisel_tarih", "iki iki", anahtar="d2", teslim=f); N["soz_sonuc"]  # d2 kuyrukta
 N2 = kur("yeniden")  # aynı klasör: yeni süreç
 N2["AYAR"].update(soz_aralik_dk=0)
 ok("yeniden başlatma: dün/az önce sunulan anahtar tekrarlanmaz (soz.jsonl'den)", N2["soz_aday"]("gun_ici", "bir", anahtar="d1", teslim=f)["neden"] == "tekrar")
-ok("yeniden başlatma: kuyruk dosyasından yüklenir, aynı anahtar 'kuyrukta'", N2["soz_view"]()["kuyruk"] == 1 and N2["soz_aday"]("eposta", "iki iki", anahtar="d2", teslim=f)["neden"] == "kuyrukta")
+ok("yeniden başlatma: kuyruk dosyasından yüklenir, aynı anahtar 'kuyrukta'", N2["soz_view"]()["kuyruk"] == 1 and N2["soz_aday"]("kisisel_tarih", "iki iki", anahtar="d2", teslim=f)["neden"] == "kuyrukta")
 ok("yeniden başlatma: sunulmuş söz kaynak ref ile sonuçlanır", N2["soz_sonuc"]("kaynak:gun_ici", "ret")["ok"])
 SAAT["t"] += 60; tr = N2["soz_tur"]()
-ok("kuyruktaki söz yeniden başlatmadan sonra varsayılan bildirimle teslim edilir", tr["teslim"] == 1 and N2["BIL"] and N2["BIL"][-1][1] == "E-posta" and N2["BIL"][-1][2] == "iki iki", N2["BIL"])
+ok("kuyruktaki söz yeniden başlatmadan sonra varsayılan bildirimle teslim edilir", tr["teslim"] == 1 and N2["BIL"] and N2["BIL"][-1][1] == "Kişisel tarih" and N2["BIL"][-1][2] == "iki iki", N2["BIL"])
 SAAT["t"] = datetime.datetime(2026, 11, 11, 11, 0).timestamp()
 
 # --- olcum.py isabet ---
@@ -222,8 +222,8 @@ def _kapi_gercek(adi):
     g = _gercek_bildirim(adi)
     N = kur("bas" + str(adi), bildirim=g["bildirim"], _BILDIRIM_YEREL=g["_BILDIRIM_YEREL"]); return N, g
 N, g = _kapi_gercek("Marvin")
-N["soz_aday"]("eposta", "2 yeni e-posta", anahtar="b1", oncelik=3)  # varsayılan teslim
-ok("başlık: söz kapısı varsayılan teslimi asistanın adıyla, alt satır tür", g["STATE"]["bildirim"]["baslik"] == "Marvin" and g["STATE"]["bildirim"]["alt"] == "E-posta", g["STATE"].get("bildirim"))
+N["soz_aday"]("kisisel_tarih", "2 yeni e-posta", anahtar="b1", oncelik=3)  # varsayılan teslim
+ok("başlık: söz kapısı varsayılan teslimi asistanın adıyla, alt satır tür", g["STATE"]["bildirim"]["baslik"] == "Marvin" and g["STATE"]["bildirim"]["alt"] == "Kişisel tarih", g["STATE"].get("bildirim"))
 N["soz_aday"]("gun_ici", "Cümle", anahtar="b2", oncelik=3, teslim=lambda: N["bildirim"]("Suflor.me", "Öneri", "Cümle"))  # kaynak koduna benzer: teslim işlevi doğrudan çağırır
 ok("başlık: teslim işlevinin kendi bildirim çağrısı da asistanın adıyla", g["STATE"]["bildirim"]["baslik"] == "Marvin" and g["STATE"]["bildirim"]["alt"] == "Öneri")
 N["soz_aday"]("sistem", "claude-giris", anahtar="b3", oncelik=3, kip="bildir", teslim=lambda: N["bildirim"]("Suflor.me", "Claude oturumu düştü", "x"))

@@ -32,13 +32,13 @@ try:
         time.sleep(0.2)
     yol = os.path.join(canli, "tepki.jsonl")
     bak("tepki: geçerli (tazi/iyi) kabul", gonder({"kaynak": "tazi", "id": "firma-20261112.md", "deger": "iyi"}).get("ok") is True)
-    bak("tepki: kesisim/yanlis ve eposta/iyi kabul", gonder({"kaynak": "kesisim", "id": "b12", "deger": "yanlis"}).get("ok") and gonder({"kaynak": "eposta", "id": "e1", "deger": "iyi"}).get("ok"))
+    bak("tepki: kesisim/yanlis kabul, eposta artık geçersiz (v0.262.0)", gonder({"kaynak": "kesisim", "id": "b12", "deger": "yanlis"}).get("ok") and not gonder({"kaynak": "eposta", "id": "e1", "deger": "iyi"}).get("ok"))
     bak("tepki: pano kökeni yoksa 403", gonder({"kaynak": "tazi", "id": "x", "deger": "iyi"}, pano=False).get("_kod") == 403)
     bak("tepki: anahtarsız reddedilir", gonder({"kaynak": "tazi", "id": "x", "deger": "iyi"}, anahtar=False).get("_kod") in (401, 403))
     bak("tepki: geçersiz kaynak / değer / boş kimlik / satır sonu", not any(gonder(g).get("ok") for g in (
         {"kaynak": "baska", "id": "x", "deger": "iyi"}, {"kaynak": "tazi", "id": "x", "deger": "belki"}, {"kaynak": "tazi", "id": "", "deger": "iyi"}, {"kaynak": "tazi", "id": "a\nb", "deger": "iyi"})))
     ls = [json.loads(x) for x in open(yol, encoding="utf-8").read().splitlines()] if os.path.isfile(yol) else []
-    bak("tepki.jsonl: üç satır, yalnız zaman/kaynak/id/deger", len(ls) == 3 and all(sorted(x) == ["deger", "id", "kaynak", "zaman"] for x in ls) and ls[0]["id"] == "firma-20261112.md")
+    bak("tepki.jsonl: iki satır, yalnız zaman/kaynak/id/deger", len(ls) == 2 and all(sorted(x) == ["deger", "id", "kaynak", "zaman"] for x in ls) and ls[0]["id"] == "firma-20261112.md")
     bak("/status kesisim: dosya yokken None", durum().get("kesisim") is None)
     json.dump({"bulgular": [], "cozum": {"tarih": "2026-11-12", "duzeltilen": 2, "arastirilan": 3, "birakilan": 1, "oh_kapali": True, "model": "x",
               "cozulemeyen_onemli": [{"id": "b7", "ozet": "Örnek bulgu", "neden": "kanıt yok", "gizli_alan": "gitmez"}]}}, open(os.path.join(canli, "kesisim.json"), "w"))

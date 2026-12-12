@@ -6,7 +6,7 @@
 #   Rutin (aynı başlık + aynı katılımcılar son 4 haftada ≥ 3 kez geçmiş) → sesli değil, yalnız menü bildirimi.
 # Susma: gizli kip → hiçbir şey; başka toplantı sürüyorsa, sessiz mod, asistan konuşuyor/sohbette, deneme toplantısı, ayar toplanti_hatirlat_sesli kapalı → yalnız menü bildirimi.
 #   (Mac'in Rahatsız Etme/Odak durumu aktarıcıdan okunamıyor — launchd altında sistem dosyasına erişim yok; bu yüzden bakılmaz.)
-# Cümle yerelde kurulur (Claude yok, maliyet 0): saat farkı + toplantı adı + katılımcıların kısa adı + o kişilerle açık iş sayısı + "Kısa bir hazırlık ister misin?".
+# Cümle yerelde kurulur (Claude yok, maliyet 0): saat farkı + toplantı adı + katılımcıların kısa adı + "Kısa bir hazırlık ister misin?".
 # Brifing yalnız "evet"te: that_hazirlik() mevcut brifing_iste/brifing_sesli yolunu kullanır; hazır olana dek bekler, olmazsa yerel kısa özet okunur.
 # Sesle yanıt: sesli turun içinden that_sesli_yakala(metin) çağrılır ("evet" → hazırlık, "toplantıyı aç" → bağlantı, "hayır/sonra" → kapat); pencere THAT_PENCERE_SN.
 # Pano/menü: /status "toplanti_hatirlat" + POST /toplanti-hatirlat {islem: hazirlik | ac | kapat} (yalnız pano). Ayarlar: toplanti_hatirlat, toplanti_hatirlat_dk, toplanti_hatirlat_sesli.
@@ -109,19 +109,6 @@ def that_baslik(b, en=40):  # toplantı adı → "bütçe toplantın" için göv
     gov = re.sub(r"(?i)\s*\b(toplantısı|toplantı|toplantisi|toplanti|meeting)\s*$", "", t).strip()
     if len(gov) > en: gov = gov[:en].rsplit(" ", 1)[0].rstrip(" ,;:-–") or gov[:en]
     return _that_kucuk_bas(gov) if gov else ""
-def that_isler(e, kat):  # (sende, onlarda, yapi.gundem_taslagi) — yalnız okuma; kayıt grafı yoksa (0, 0, None)
-    y = _yapi_mod() if "_yapi_mod" in globals() else None
-    if not y or not kat: return 0, 0, None
-    ad = str(AYAR.get("ad") or "")
-    try: g = y.gundem_taslagi(BASE, kat, ad, str(e.get("baslik") or ""))
-    except Exception as ex: print(f"HATIRLAT: iş sayısı okunamadı ({ex.__class__.__name__})"); return 0, 0, None
-    sende = onlarda = 0
-    for m in g.get("maddeler") or []:
-        if m.get("tur") != "is": continue
-        if ad and m.get("kim") and y.kisi_eslesir(m["kim"], ad): sende += 1
-        else: onlarda += 1
-    return sende, onlarda, g
-
 def that_cumle(e, simdi, sen=True, sorulu=True):  # → cümle (str). Yerel; Claude'a gitmez
     try: b = _zaman(e["baslangic"])
     except (KeyError, TypeError, ValueError): b = simdi
@@ -137,13 +124,6 @@ def that_cumle(e, simdi, sen=True, sorulu=True):  # → cümle (str). Yerel; Cla
     else:
         yap = "toplantın var" if sen else "toplantınız var"
         c = f"{zaman} " + (kim + " " if kim else "") + (gov + " " if gov else "") + yap + "."
-    sende, onlarda, _ = that_isler(e, kat)
-    if sende or onlarda:
-        if ARAYUZ_DILI == "en":
-            c += " " + (f"You have {sende} and they have {onlarda} open items." if sende and onlarda else f"You have {sende} open items." if sende else f"They have {onlarda} open items.")
-        else:
-            o = "onda" if len(adlar) == 1 else "onlarda"; s_ = "sende" if sen else "sizde"
-            c += " " + (f"{s_.capitalize()} {sende}, {o} {onlarda} açık iş var." if sende and onlarda else f"{s_.capitalize()} {sende} açık iş var." if sende else f"{o.capitalize()} {onlarda} açık iş var.")
     if sorulu:  # 9 Kasım (dost): soru dönüşümlü — ilk hatırlatmada eski cümle, sonra konuşma dilinde başka biçim (evet/hayır sorusu kalır)
         c += " " + _t((globals().get("cesit") or (lambda k_, l_: l_[0]))("that_soru_" + ("sen" if sen else "siz"), ["Kısa bir hazırlık ister misin?", "Hızlıca bir bakalım mı?", "Birlikte kısaca toparlayalım mı?"] if sen else
                                                                           ["Kısa bir hazırlık ister misiniz?", "Hızlıca bir bakalım mı?", "Birlikte kısaca toparlayalım mı?"]), "Want a quick prep?")
@@ -262,16 +242,13 @@ def that_bekliyor():  # sesli turun "evet" penceresi: sesli söylenmiş hatırla
     return bool(b and b["sesli"] and not gizli_acik() and time.time() - b["t"] < THAT_PENCERE_SN and time.time() < b["bit"])
 
 # --- evet / aç / kapat ---------------------------------------------------------------------------------------------------------------------------------
-def that_yerel_ozet(e):  # brifing kurulamazsa: davet amacı + gündem taslağı + son görüşme — yerelde, ≤ 3 cümle
+def that_yerel_ozet(e):  # brifing kurulamazsa: davet amacı + son görüşme — yerelde, ≤ 3 cümle
     y = _yapi_mod() if "_yapi_mod" in globals() else None; p = []
     kat = [str(x) for x in (e.get("katilimcilar") or []) if str(x).strip()]
     try:
         if y:
             mad = y.davet_maddeleri(e.get("notlar"), 2)
             if mad: p.append(_t("Davette şu var: ", "The invite says: ") + "; ".join(m.rstrip(".") for m in mad) + ".")
-            _, _, g = that_isler(e, kat)
-            ms = [m["satir"] for m in (g or {}).get("maddeler") or []][:3]
-            if ms: p.append(_t("Açıkta kalanlar: ", "Still open: ") + "; ".join(ms) + ".")
     except Exception as ex: print(f"HATIRLAT: yerel özet kurulamadı ({ex.__class__.__name__})")
     try:
         gt = gecmis_toplantilar(kat, e.get("baslik"), 1) if "gecmis_toplantilar" in globals() else []

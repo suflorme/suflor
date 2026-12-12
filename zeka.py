@@ -1,28 +1,27 @@
 #!/usr/bin/env python3
 # Zekâ karnesi — tek kaynak (12 Kasım: "farklı iş ve fonksiyonlardaki başarı, öngörü ve analiz için zekâ puanı verelim ve gelişimini takip edelim").
-# kullanim.py gibi iki yerden çağrılır: ölçüm aracı (`olcum.py zeka`, rapor) ve aktarıcı (aktarici/dusunme.py: günde bir kayıt + kullanıcı puanı sorusu;
-# aktarici/beta-veri.py: haftalık beta paketine yalnız sayı). Hesap burada, aktarıcıya gömülmez. Hiçbir ağ işlemi yok.
+# kullanim.py gibi iki yerden çağrılır: ölçüm aracı (`olcum.py zeka`, rapor) ve aktarıcı (aktarici/beta-veri.py: haftalık beta paketine yalnız sayı).
+# v0.262.0: gün planı, e-posta, kayıt ve altın set ölçütleri ile mutabakat sinyali kalktı. Hesap burada, aktarıcıya gömülmez. Hiçbir ağ işlemi yok.
 #
 # Çerçeve: işlev × boyut. Boyutlar: basari (doğru ya da işe yarar çıktı oranı) · ongoru (önceden söyleyip doğru çıkan) · analiz (doğru durum tespiti).
 #   Her ölçüt bir oran (0–1) ve örnek sayısı (n) verir; n < asgari ise puanı yok ("yetersiz veri") — uydurulmaz, ortalamaya girmez.
 #   Boyut puanı = ölçütlerin ağırlıklı ortalaması (yalnız yeterli verisi olanlar); işlev puanı = boyutların ağırlıklı ortalaması (basari 0,5 · ongoru 0,25 · analiz 0,25;
 #   eksik boyutun ağırlığı ötekilere dağılır, "kismi" işaretlenir). Genel puan = puanı olan işlevlerin düz ortalaması.
 #   Kullanıcının kendi puanı (1–5, canli/zeka-puan.jsonl) AYRI tutulur, karneyle karıştırılmaz; raporda yan yana durur.
-# Örtük sinyaller: öneri yoksayıldı/reddedildi, kullanıcı aynı soruyu kısa sürede yeniden sordu, cevabı düzeltti ("hayır, …"), kart geçildi, cevap beklenen
-#   denen e-postanın son iletisi zaten kullanıcının (= analiz hatası), birleştirilen çift iş geri alındı, öğrenilen bilgiye "Yanlış" dendi.
+# Örtük sinyaller: öneri yoksayıldı/reddedildi, kullanıcı aynı soruyu kısa sürede yeniden sordu, cevabı düzeltti ("hayır, …"), kart geçildi.
 # Gizlilik: okuma yalnız yerel canli/ kayıtlarından; çıktı (zeka-karne.jsonl, beta paketi) yalnız sayı ve işlev/ölçüt adı. Soru metni yalnız bellekte
 #   benzerlik için okunur, hiçbir yere yazılmaz. Deneme toplantıları (etiket "deneme" ya da dosya adında test/deneme) sayılmaz.
 import datetime, difflib, gzip, json, os, re, time
 
 ISLEVLER = {  # anahtar: (Türkçe ad, İngilizce ad) — anahtarlar teshis.py SAYIM "zeka_karne"/"zeka_kullanici" ile aynı kalmalı
-    "konus": ("Konuş / sohbet", "Talk / chat"), "gun_plani": ("Gün planı (düşünme turu)", "Daily plan"), "eposta": ("E-posta takibi", "Email follow-up"),
+    "konus": ("Konuş / sohbet", "Talk / chat"),
     "toplanti": ("Toplantıda kartlar", "Meeting cards"), "hazirlik": ("Hazırlık ve gündem", "Preparation and agenda"),
-    "proaktif": ("Kendiliğinden öneriler", "Proactive suggestions"), "kayit": ("Kararlar ve işler", "Decisions and tasks"),
+    "proaktif": ("Kendiliğinden öneriler", "Proactive suggestions"),
     "dokum": ("Döküm", "Transcript"), "tazi": ("Tazı (dış araştırma)", "Tazı (outside research)"), "kesisim": ("Kesişim (çapraz kontrol)", "Cross-check")}
 BOYUTLAR = {"basari": ("Başarı", 0.5), "ongoru": ("Öngörü", 0.25), "analiz": ("Analiz", 0.25)}
-SORU_ISLEV = ("konus", "gun_plani", "eposta", "toplanti")  # kullanıcı puanı sorusu: en çok 4 işlev, yalnız son dönemde kullanılanlar
+SORU_ISLEV = ("konus", "toplanti")  # kullanıcı puanı sorusu: en çok 4 işlev, yalnız son dönemde kullanılanlar
 SORU_ARALIK_GUN, SORU_ERTELE_GUN = 7, 2  # haftada bir (12 Kasım; geliştiricide ve betada aynı)
-KARNE, PUAN, PLAN_IZ = "zeka-karne.jsonl", "zeka-puan.jsonl", "dusunme-iz.jsonl"
+KARNE, PUAN = "zeka-karne.jsonl", "zeka-puan.jsonl"
 DUZELTME = re.compile(r"(?i)^\s*(hayır|hayir|yok\b|yanlış|yanlis|öyle değil|oyle degil|değil|degil|no\b|wrong|that'?s not)|yanlış anla|yanlış söyle|demedim|bunu sormadım|i didn'?t (say|ask)")
 DENEME = re.compile(r"(?i)(test|deneme)")
 
@@ -121,113 +120,6 @@ def m_konus_duzeltme(b):  # bir sonraki soru 3 dk içinde "hayır, …/yanlış 
     d = sum(1 for (t0, _), (t, q) in zip(rs, rs[1:]) if t - t0 <= 180 and DUZELTME.search(q))
     return ((n - d) / n if n else None), n, f"{d}/{n} cevap bir sonraki soruda düzeltildi"
 
-def _plan_izleri(b):  # dusunme-iz.jsonl (aktarici/dusunme.py, metinsiz): gün başına son başarılı plan {gun, odak, dikkat, damga}
-    g = {}
-    for r in b.j(PLAN_IZ):
-        if r.get("durum") == "tamam" and isinstance(r.get("damga"), dict) and _gun(r.get("gun")): g[r["gun"]] = r
-    return [g[k] for k in sorted(g)]
-def m_plan_tur(b):
-    rs = [r for r in b.j(PLAN_IZ) if b.icinde(ts(r.get("t")))]
-    ok = sum(1 for r in rs if r.get("durum") == "tamam")
-    return ((ok / len(rs)) if rs else None), len(rs), f"{len(rs) - ok}/{len(rs)} turda plan çıkmadı (hata/bozuk)"
-def m_plan_kabul(b):
-    s = _soz_say(b, {"gun_plani"}); n = sum(s.values())
-    return ((s["kabul"] / n) if n else None), n, f"{s['kabul']}/{n} plan bildirimi açıldı ya da onaylandı; {s['yoksay']} yoksay, {s['ret']} ret"
-def m_plan_odak(b):  # odaktaki iş 3 gün içinde kapandı mı (sonraki planların damgasından çıktı)
-    ps = _plan_izleri(b); n = ok = 0
-    for i, p in enumerate(ps):
-        g = _gun(p["gun"]); sonra = [q for q in ps[i + 1:] if 0 < (_gun(q["gun"]) - g).days <= 3]
-        if not sonra or not b.icinde(ts(p["gun"] + "T12:00:00")): continue
-        for k in p.get("odak") or []:
-            n += 1; ok += k not in sonra[-1]["damga"]
-    return ((ok / n) if n else None), n, f"{ok}/{n} odak işi 3 gün içinde kapandı"
-def _vade(v):
-    try: return _gun(str(v).split("|", 1)[1]) if "|" in str(v) else None
-    except IndexError: return None
-def m_plan_risk(b):  # vadesi kayan ya da geçen iş, önceki 3 günün planında (odak/dikkat) önceden anılmış mıydı
-    ps = _plan_izleri(b); n = ok = 0
-    for p, q in zip(ps, ps[1:]):
-        gp, gq = _gun(p["gun"]), _gun(q["gun"])
-        if not b.icinde(ts(q["gun"] + "T12:00:00")): continue
-        anilan = set()
-        for r in ps:
-            if 0 <= (gp - _gun(r["gun"])).days <= 3: anilan |= set(r.get("odak") or []) | set(r.get("dikkat") or [])
-        for k, vq in q["damga"].items():
-            if k not in p["damga"]: continue
-            a, z = _vade(p["damga"][k]), _vade(vq)
-            if (a and z and z > a) or (z and gp <= z < gq):
-                n += 1; ok += k in anilan
-    return ((ok / n) if n else None), n, f"vadesi kayan/geçen {n} işten {ok}'i önceden plandaydı"
-def m_ogrenilen(b):  # düşünme turunun öğrendiği bilgiler: son durum onaylı (Doğru) / geçersiz (Yanlış ya da model geçersizledi); hâlâ "otomatik" olan sayılmaz
-    son, ilk = {}, {}
-    for r in jsonl(b.uyg, "ogrenilen.jsonl") if os.path.isfile(os.path.join(b.uyg, "ogrenilen.jsonl")) else []:
-        i = r.get("id")
-        if not i: continue
-        if i not in ilk: ilk[i] = r
-        son[i] = r.get("durum")
-    n = ok = 0
-    for i, r in ilk.items():
-        if not str(r.get("kaynak") or "").startswith("düşünme turu") or not b.icinde(ts(r.get("tarih"))) or son[i] == "otomatik": continue
-        n += 1; ok += son[i] == "onayli"
-    return ((ok / n) if n else None), n, f"{ok}/{n} öğrenilen bilgi onaylandı"
-
-def _posta(b):
-    p = b.d("posta.json") or {}; ms = p.get("iletiler") if isinstance(p, dict) else None
-    return {str(m.get("id")): m for m in ms or [] if isinstance(m, dict)}
-def _zd(b):  # eposta-takip.json "zd": {"z:<zincir>|<son ileti id>": {d: durum, t}} — pencere içindekiler
-    zd = ((b.d("eposta-takip.json") or {}).get("zd") or {})
-    out = []
-    for k, v in zd.items():
-        if not isinstance(v, dict) or "|" not in k: continue
-        t = ts(v.get("t"))
-        if b.icinde(t): out.append((k.split("|", 1)[0].split(":", 1)[-1], k.split("|", 1)[1], v.get("d"), t))
-    return out
-def _zd5(b):  # _zd + aciliyet: (zincir, son ileti, durum, aciliyet, zaman)
-    zd = ((b.d("eposta-takip.json") or {}).get("zd") or {}); out = []
-    for k, v in zd.items():
-        if not isinstance(v, dict) or "|" not in k: continue
-        t = ts(v.get("t"))
-        if b.icinde(t): out.append((k.split("|", 1)[0].split(":", 1)[-1], k.split("|", 1)[1], v.get("d"), v.get("a") if isinstance(v.get("a"), int) else 1, t))
-    return out
-def m_eposta_kacirma(b):  # kaçırma: "bilgi" ya da düşük öncelikli (aciliyet ≤ 1) "senden bekleniyor" denen zincire kullanıcı 7 gün içinde cevap yazdı = önemsiz sanılan önemliymiş (yalnız sayı; olgunlaşma: 3 gün geçti ya da yazdı)
-    ms = _posta(b).values(); n = kac = 0
-    if not ms: return None, 0, "posta.json yok"
-    en_eski = min((ts(m.get("t")) or 9e12) for m in ms)
-    for z, _son, d, a, t in _zd5(b):
-        if t < en_eski or not (d == "bilgi" or (d == "senden_bekleniyor" and a <= 1)): continue
-        yazdi = any(str(m.get("zincir")) == z and m.get("gonderilen") and t < (ts(m.get("t")) or 0) <= t + 7 * 86400 for m in ms)
-        if yazdi or b.simdi - t >= 3 * 86400: n += 1; kac += yazdi
-    return (((n - kac) / n) if n else None), n, f"bilgi/düşük öncelikli denen {n} zincirin {kac}'ine sonradan cevap yazıldı (kaçırma)"
-def m_eposta_duzeltme(b):  # kullanıcı düzeltmesi: "yanlış öncelik" tepkisi + "bu kişi önemli" (canli/eposta-tepki.jsonl, yalnız sayım) / pencerede değerlendirilen zincir
-    rs = [r for r in b.j("eposta-tepki.jsonl") if b.icinde(ts(r.get("t")))]; yo = sum(1 for r in rs if r.get("islem") == "yanlis_oncelik"); ok_ = sum(1 for r in rs if r.get("islem") == "onemli_kisi")
-    n = len({(z, son) for z, son, _d, _a, _t in _zd5(b)})
-    return (max(0.0, 1 - (yo + ok_) / n) if n else None), n, f"{yo + ok_} düzeltme ({yo} yanlış öncelik, {ok_} 'bu kişi önemli') / {n} değerlendirilen zincir"
-def m_eposta_kabul(b):
-    s = _soz_say(b, {"eposta"}); n = sum(s.values())
-    return ((s["kabul"] / n) if n else None), n, f"{s['kabul']}/{n} e-posta bildirimi işe yaradı; {s['yoksay']} yoksay, {s['ret']} ret"
-def m_eposta_ongoru(b):  # "senden bekleniyor" denen zincire kullanıcı 7 gün içinde gerçekten yazdı mı (olgunlaşma: 3 gün geçti ya da yazdı)
-    ms = _posta(b).values(); n = ok = 0
-    if not ms: return None, 0, "posta.json yok"
-    en_eski = min((ts(m.get("t")) or 9e12) for m in ms)
-    for z, _son, d, t in _zd(b):
-        if d != "senden_bekleniyor" or t < en_eski: continue
-        yazdi = any(str(m.get("zincir")) == z and m.get("gonderilen") and t < (ts(m.get("t")) or 0) <= t + 7 * 86400 for m in ms)
-        if yazdi or b.simdi - t >= 3 * 86400: n += 1; ok += yazdi
-    return ((ok / n) if n else None), n, f"cevap bekleniyor denen {n} zincirin {ok}'ine 7 gün içinde cevap yazıldı"
-def m_eposta_durum(b):  # değerlendirme anındaki son ileti: senden_bekleniyor ise son yazan sen olmamalı; donus_bekliyorsun ise son yazan sen olmalısın
-    ms = _posta(b); n = hata = 0
-    for _z, son, d, _t in _zd(b):
-        m = ms.get(son)
-        if d not in ("senden_bekleniyor", "donus_bekliyorsun") or not m: continue
-        n += 1; hata += bool(m.get("gonderilen")) == (d == "senden_bekleniyor")
-    return (((n - hata) / n) if n else None), n, f"{hata}/{n} e-posta durumu yanlış (ör. cevaplanmış maile 'bekliyor')"
-def m_eposta_yoksay(b):  # kullanıcı bildirilen e-postayı kalıcı "önemsiz" saydı = önem tespiti yanlış
-    d = b.d("eposta-takip.json") or {}
-    bil = [k for k, v in (d.get("bildirilen") or {}).items() if b.icinde(ts(v))]
-    yok = [k for k, v in (d.get("yoksay") or {}).items() if b.icinde(ts(v)) or not isinstance(v, (str, int, float))]
-    n = len(bil)
-    return (((n - min(len(yok), n)) / n) if n else None), n, f"{len(yok)}/{n} bildirilen e-posta kalıcı yoksayıldı"
-
 def _kartlar(b, turler):  # kartın ilk kaydı (tür, dosya, zaman) + son durumu → (yarar, olumsuz); okundu/açık sayılmaz
     ilk, son = {}, {}
     for r in b.j("kartlar.jsonl"):
@@ -279,21 +171,6 @@ def m_bayat_oneri(b):  # önerilen kayıt (kimlik başına), son gözlemde bayat
     oner = {r["id"] for r in _guncellik_satirlari(b) if r.get("karar") in GN_ONERILEN}
     n = len(oner); kot = sum(1 for i in oner if son.get(i) in GN_BAYAT)
     return (((n - kot) / n) if n else None), n, f"{kot}/{n} önerilen kayıt sonradan bayat/bitmiş çıktı (ele alınma kaydı yok; yalnız bu ölçülebiliyor)"
-GN_CIKARIM = {"vade_cok_gecti", "eski_dokunulmamis", "eski_soru", "onay_suresi_doldu", "sonra_kapandi", "sonra_ele_alindi"}  # Suflor'un kendi çıkarımı olan durumlar; kapandi (kullanıcı kapattı) kesin, sayılmaz
-def m_kayit_durum(b):  # bayat/bitti/yerini_aldi diye çıkarılan kayıt sonra yeniden "acik" göründüyse (kullanıcı dokundu ya da vadeyi yeniledi) çıkarım yanlıştı. G2 teyit cevapları gelince buraya eklenir.
-    cik, ters = set(), set()
-    for r in _guncellik_satirlari(b):
-        if r["durum"] in GN_BAYAT and GN_CIKARIM & set(r.get("neden") or []): cik.add(r["id"])
-        elif r["durum"] == "acik" and r["id"] in cik: ters.add(r["id"])
-    n = len(cik)
-    return (((n - len(ters)) / n) if n else None), n, f"{len(ters)}/{n} bayat/bitti çıkarımı sonra 'açık' görünerek çürüdü (kullanıcı teyidi henüz yok)"
-def m_altin(b):  # test/zeka-altin.py'nin yazdığı altin-sonuc.json {"gecen","toplam","zaman"}: yalnız sayı; en son koşu (pencere yok; set küçük ve sabit)
-    d = b.d("altin-sonuc.json") or {}
-    g, t = d.get("gecen"), d.get("toplam")
-    if not (isinstance(g, int) and isinstance(t, int) and t > 0):
-        nd = next((str(r.get("neden"))[:120] for r in reversed(b.j("altin-atla.jsonl")) if r.get("altin") is None and r.get("neden")), None)  # aktarici/dusunme.py _dus_altin_atla
-        return None, 0, "altın set koşusu yok" + (f" — atlandı: {nd}" if nd else " (test/zeka-altin.py)")
-    return g / t, t, f"{g}/{t} altın kontrol geçti ({str(d.get('zaman') or '?')[:16]})"
 def m_proje_bulma(b):  # olcum.py proje: proje bilgisini ilk 5 sonuçta bulma (test seti; anlam araması)
     if not b.gecmis: return None, 0, "olcum-gecmis yok"
     son = None
@@ -303,21 +180,11 @@ def m_proje_bulma(b):  # olcum.py proje: proje bilgisini ilk 5 sonuçta bulma (t
     a = son["isabet"]["anlam"]; ok = sum(int(x.get("ilk5") or 0) for x in a.values()); n = sum(int(x.get("n") or 0) for x in a.values())
     return ((ok / n) if n else None), n, f"{ok}/{n} soru ilk 5 sonuçta bulundu (test seti, {son.get('zaman', '?')})"
 def m_proaktif_kabul(b):
-    s = _soz_say(b, {"gun_ici", "kisisel_tarih", "toplanti_hatirlat", "toplanti_sonrasi", "toplanti_cikis"}); n = sum(s.values())
+    s = _soz_say(b, {"kisisel_tarih", "toplanti_hatirlat", "toplanti_cikis"}); n = sum(s.values())
     return ((s["kabul"] / n) if n else None), n, f"{s['kabul']}/{n} öneri kabul; {s['ret']} ret, {s['yoksay']} yoksay, {s['ertele']} ertele"
 def m_proaktif_zaman(b):  # "ertele" = doğru şey yanlış an
-    s = _soz_say(b, {"gun_ici", "kisisel_tarih", "toplanti_hatirlat", "toplanti_sonrasi", "toplanti_cikis", "eposta"}); n = sum(s.values())
+    s = _soz_say(b, {"kisisel_tarih", "toplanti_hatirlat", "toplanti_cikis"}); n = sum(s.values())
     return (((n - s["ertele"]) / n) if n else None), n, f"{s['ertele']}/{n} öneri ertelendi"
-def m_is_kopya(b):  # çift iş birleştirmesi: geri alınan ya da kullanıcının "ayrı" dediği = yanlış tespit
-    d = b.d("is-kopya.json") or {}
-    bl = [x for x in d.get("birlesen") or [] if isinstance(x, dict) and b.icinde(ts(x.get("zaman")))]
-    ayri = len(d.get("ayri") or []); n = len(bl) + ayri; ok = sum(1 for x in bl if not x.get("geri"))
-    return ((ok / n) if n else None), n, f"{ok}/{n} çift iş tespiti tuttu ({ayri} 'ayrı' dendi, {len(bl) - ok} geri alındı)"
-def m_belge(b):
-    d = b.d("belge-oneri.json") or {}
-    gir = lambda v: ts(v) is None or b.icinde(ts(v))  # değer kimi zaman tarih, kimi zaman kayıt kimliği (tarihsiz: sayılır)
-    k = sum(1 for v in (d.get("kabul") or {}).values() if gir(v)); r = sum(1 for v in (d.get("red") or {}).values() if gir(v)); n = k + r
-    return ((k / n) if n else None), n, f"{k}/{n} belge önerisi kabul"
 # ---------- döküm ölçümü: ortak normalleştirme ve dışlama (hakem_olcum ve wer_elle aynı işlevleri kullanır) ----------
 _BIR = ("sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"); _ON = ("", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan")
 DOLGU = frozenset("hı hıı hıh hım hımm hm hmm hmmm mm mmm ım ıı ııı ıııı ee eee eeee eeeee aa aaa ah eh ehe heh hee öhm ıhm".split())
@@ -416,64 +283,32 @@ OLCUTLER = [
     ("konus", "basari", "tekrarsiz", "Yeniden sorulmayan", m_konus_tekrar, 20, 1, "konus-gecmis.jsonl (10 dk içinde benzer soru)"),
     ("konus", "analiz", "duzeltilmeyen", "Düzeltilmeyen cevap", m_konus_duzeltme, 20, 1, "konus-gecmis.jsonl (3 dk içinde 'hayır, …')"),
     ("konus", "ongoru", "ihtiyac", "Sorulmadan önce söylediği", None, 0, 1, "yok — Konuş cevabında 'bunu sormadan söyledim' işareti ve sonraki soruyla eşleşme gerekir"),
-    ("gun_plani", "basari", "tur", "Plan çıktı", m_plan_tur, 5, 0.5, "dusunme-iz.jsonl durum"),
-    ("gun_plani", "basari", "kabul", "Plan bildirimi açıldı", m_plan_kabul, 5, 1, "soz.jsonl kaynak gun_plani"),
-    ("gun_plani", "basari", "odak", "Odak işi 3 günde bitti", m_plan_odak, 5, 1, "dusunme-iz.jsonl odak + sonraki damga"),
-    ("gun_plani", "ongoru", "risk", "Kayan/geçen işi önceden andı", m_plan_risk, 5, 1, "dusunme-iz.jsonl damga (vade) + odak/dikkat"),
-    ("gun_plani", "analiz", "ogrenilen", "Öğrendiği bilgi doğru", m_ogrenilen, 5, 1, "ogrenilen.jsonl (Doğru/Yanlış)"),
-    ("eposta", "basari", "kabul", "Bildirim işe yaradı", m_eposta_kabul, 10, 1, "soz.jsonl kaynak eposta"),
-    ("eposta", "ongoru", "cevap", "Cevap gerekecek maili bildi", m_eposta_ongoru, 5, 1, "eposta-takip.json zd + posta.json gönderilen"),
-    ("eposta", "analiz", "durum", "Zincir durumu doğru", m_eposta_durum, 10, 1, "eposta-takip.json zd + posta.json son ileti"),
-    ("eposta", "analiz", "onem", "Önemli dediği önemsiz çıkmadı", m_eposta_yoksay, 10, 0.5, "eposta-takip.json bildirilen/yoksay"),
-    ("eposta", "analiz", "kacirma", "Düşük/bilgi dediğine sonradan cevap yazılmadı", m_eposta_kacirma, 5, 1, "eposta-takip.json zd + posta.json gönderilen (yanlış negatif)"),
-    ("eposta", "analiz", "duzeltme", "Kullanıcı düzeltmesi az", m_eposta_duzeltme, 10, 0.5, "eposta-tepki.jsonl yanlis_oncelik + onemli_kisi (yalnız sayı)"),
     ("toplanti", "basari", "kart", "Kart işe yaradı", m_kart_yarar, 20, 1, "kartlar.jsonl son durum"),
     ("toplanti", "analiz", "uyari", "Uyarı kartı yerinde", m_kart_uyari, 10, 1, "kartlar.jsonl dikkat/dur/belirt/duygu"),
     ("toplanti", "ongoru", "soru", "Gelecek soruyu önceden hazırladı", None, 0, 1, "yok — hazır kartın (hazir.json) toplantıda sorulan soruyla eşleşmesi kaydedilmiyor"),
     ("hazirlik", "ongoru", "gundem", "Gündem konuşuldu", m_gundem, 10, 1, "karneler.jsonl olcu.gundem"),
     ("hazirlik", "analiz", "bayat_oneri", "Öneri bayat çıkmadı", m_bayat_oneri, 10, 1, "guncellik.jsonl karar + durum (kimlik başına son gözlem)"),
-    ("hazirlik", "analiz", "altin", "Altın set (bilinen hatalar)", m_altin, 3, 1, "altin-sonuc.json (test/zeka-altin.py; yalnız sayı)"),
     ("hazirlik", "basari", "bulma", "Proje bilgisini buldu (test seti)", m_proje_bulma, 10, 1, "olcum-gecmis.jsonl proje.isabet (olcum.py proje)"),
-    ("proaktif", "basari", "kabul", "Öneri kabul", m_proaktif_kabul, 10, 1, "soz.jsonl (gün içi, kişisel tarih, toplantı hatırlatma/sonrası)"),
+    ("proaktif", "basari", "kabul", "Öneri kabul", m_proaktif_kabul, 10, 1, "soz.jsonl (kişisel tarih, toplantı hatırlatma ve çıkışı)"),
     ("proaktif", "analiz", "zaman", "Doğru an (ertelenmedi)", m_proaktif_zaman, 10, 1, "soz.jsonl ertele"),
-    ("kayit", "analiz", "kopya", "Çift iş tespiti doğru", m_is_kopya, 5, 1, "is-kopya.json birlesen/ayri/geri"),
-    ("kayit", "analiz", "durum", "Bayat/bitti çıkarımı tuttu", m_kayit_durum, 10, 1, "guncellik.jsonl durum + neden (sonradan 'acik' dönüş)"),
-    ("kayit", "basari", "belge", "Belge önerisi kabul", m_belge, 5, 1, "belge-oneri.json"),
-    ("kayit", "ongoru", "gecikme", "Gecikecek işi önceden söyledi", None, 0, 1, "yok — işe 'gecikme riski' tahmini yazılmıyor (gün planı riski bunu kısmen ölçer)"),
     ("dokum", "basari", "wer_elle", "Döküm doğruluğu (elle dinlenen satırlar, 1 − kelime hatası)", m_dokum_elle, 30, 1, "ses-arsivi/<toplantı>/duzeltme-elle.json (+ parcalar.jsonl)"),
     ("dokum", "basari", "wer", "Hakeme göre fark (Gemini referans)", m_dokum, 2, 1, "hakem-olcum.jsonl (sürüm 2 tercih)"),
     ("tazi", "basari", "bulgu", "Bulgu işe yaradı", lambda b: _tepki_oran(b, "tazi"), 5, 1, "tepki.jsonl kaynak tazi (iyi / iyi + yanlış)"),
     ("kesisim", "analiz", "celiski", "Çelişki gerçek çıktı", lambda b: _tepki_oran(b, "kesisim"), 5, 1, "tepki.jsonl kaynak kesisim (iyi / iyi + yanlış)"),
 ]
 
-# ---------- yeni sinyaller (12 Kasım): mutabakat, tepki, Kesişim çözücü — yalnız sayı; az veride oran None ("yetersiz veri"), puan uydurulmaz ----------
+# ---------- yeni sinyaller (12 Kasım): tepki, Kesişim çözücü — yalnız sayı; az veride oran None ("yetersiz veri"), puan uydurulmaz ----------
 SINYAL_ASGARI = 5  # oran göstermek için en az örnek
 def _oran(a, n): return round(a / n, 3) if n >= SINYAL_ASGARI else None
-def _tepkiler(b):  # tepki.jsonl (zaman|t, kaynak, id, deger) + eposta-tepki.jsonl (yanlis_oncelik → eposta/yanlis); pencere içi
+def _tepkiler(b):  # tepki.jsonl (zaman|t, kaynak, id, deger); pencere içi
     out = []
     for r in b.j("tepki.jsonl"):
         t = ts(r.get("zaman", r.get("t")))
         if b.icinde(t) and r.get("deger") in ("iyi", "yanlis") and isinstance(r.get("kaynak"), str): out.append((r["kaynak"], r["deger"]))
-    if not any(k == "eposta" for k, _d in out):  # eposta tepki.jsonl'e de yazılıyorsa çift sayılmaz
-        out += [("eposta", "yanlis") for r in b.j("eposta-tepki.jsonl") if b.icinde(ts(r.get("t"))) and r.get("islem") == "yanlis_oncelik"]
     return out
 def _tepki_oran(b, kaynak):
     xs = [d for k, d in _tepkiler(b) if k == kaynak]; n = len(xs); iy = xs.count("iyi")
     return ((iy / n) if n else None), n, f"{iy}/{n} tepki 'işe yaradı', {n - iy} 'yanlış'"
-def sinyal_mutabakat(b):
-    """mutabakat.jsonl: öneri (kayıt başına son), sonuç (onay/red), tur. → {oneri, onay, red, bekleyen, onay_orani, red_orani, guven: {karar: {n, ort}}, tur}"""
-    rs = [r for r in b.j("mutabakat.jsonl") if b.icinde(ts(r.get("t")))]
-    on = {}; sonuc = {}
-    for r in rs:
-        if r.get("olay") == "oneri" and r.get("kayit"): on[r["kayit"]] = r
-        elif r.get("olay") == "sonuc" and r.get("kayit") and r.get("sonuc") in ("onay", "red"): sonuc[r["kayit"]] = r["sonuc"]
-    gv = {}
-    for r in on.values():
-        g = r.get("guven")
-        if isinstance(g, (int, float)) and not isinstance(g, bool) and r.get("oneri"): o = gv.setdefault(str(r["oneri"]), [0, 0.0]); o[0] += 1; o[1] += float(g)
-    ay = sum(1 for v in sonuc.values() if v == "onay"); n = len(sonuc); rd = n - ay
-    return {"oneri": len(on), "onay": ay, "red": rd, "bekleyen": max(0, len(on) - n), "onay_orani": _oran(ay, n), "red_orani": _oran(rd, n),
-            "guven": {k: {"n": v[0], "ort": round(v[1] / v[0], 2)} for k, v in sorted(gv.items())}, "tur": sum(1 for r in rs if r.get("olay") == "tur")}
 def sinyal_tepki(b):
     """→ {kaynak: {iyi, yanlis, n, iyi_orani}} (n < SINYAL_ASGARI ise iyi_orani None)"""
     out = {}
@@ -493,7 +328,7 @@ def sinyal_kesisim(b):
     c = (b.d("kesisim.json") or {}).get("cozum")
     return {"gunler": dict(sorted(gunler.items())), "duzeltilen": duz, "geri_alinan": geri, "geri_orani": _oran(geri, duz),
             "son_ozet": {k: c[k] for k in ("tarih", "duzeltilen", "arastirilan", "birakilan") if k in c and isinstance(c[k], (int, str))} if isinstance(c, dict) else None}
-def sinyaller(b): return {"mutabakat": sinyal_mutabakat(b), "tepki": sinyal_tepki(b), "kesisim": sinyal_kesisim(b)}
+def sinyaller(b): return {"tepki": sinyal_tepki(b), "kesisim": sinyal_kesisim(b)}
 
 def karne(canli, gun=30, simdi=None, gecmis=None):
     """→ {"gun", "tarih", "genel", "islev": {ad: {"puan", "kismi", "boyut": {b: puan|None}}}, "olcut": [ {islev, boyut, anahtar, ad, oran, n, asgari, puan, kanit, kaynak, durum} ], "kullanici": {...}}"""
@@ -555,8 +390,6 @@ def soru_gerekli(canli, simdi=None):
         if not ilk or simdi - ilk < SORU_ARALIK_GUN * 86400: return []
     b = Baglam(canli, SORU_ARALIK_GUN, simdi); kul = []
     if sum(1 for r in b.j("claude-cagri.jsonl") if r.get("is") == "bas-konus" and b.icinde(ts(r.get("at")))) >= 3: kul.append("konus")
-    if sum(1 for r in b.j(PLAN_IZ) if r.get("durum") == "tamam" and b.icinde(ts(r.get("t")))) >= 3: kul.append("gun_plani")
-    if any(d["kaynak"] == "eposta" and d["sunuldu"] for d in _soz(b).values()): kul.append("eposta")
     if any(r.get("kind") and b.icinde(ts(r.get("at"))) and not b.deneme_mi(r.get("file")) for r in b.j("kartlar.jsonl")): kul.append("toplanti")
     return [k for k in SORU_ISLEV if k in kul][:4]
 
@@ -565,8 +398,7 @@ def ozet_satir(k, simdi=None):  # karne → zeka-karne.jsonl satırı: yalnız s
     return {"v": 1, "tarih": k["tarih"], "t": round(float(simdi if simdi is not None else time.time()), 1), "gun": k["gun"], "genel": k["genel"],
             "islev": {a: {"p": v["puan"], **{b[0]: v["boyut"][b] for b in BOYUTLAR}} for a, v in k["islev"].items()},
             "olcut": {f"{o['islev']}.{o['anahtar']}": [o["puan"], o["n"]] for o in k["olcut"] if o["durum"] != "kaynak_yok"},
-            "kullanici": k["kullanici"], "sinyal": k.get("sinyal"),
-            "altin": next(({"altin": None, "neden": o["kanit"].split("atlandı: ", 1)[1]} for o in k["olcut"] if o["anahtar"] == "altin" and o["puan"] is None and "atlandı: " in o["kanit"]), None)}
+            "kullanici": k["kullanici"], "sinyal": k.get("sinyal")}
 def son_tarih(canli):
     try:
         with open(os.path.join(canli, KARNE), encoding="utf-8") as f: ls = [l for l in f if l.strip()]

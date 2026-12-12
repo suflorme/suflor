@@ -459,10 +459,10 @@ if os.path.exists(GIZLI_FP):  # dosya yok → kapalı; var ama okunamıyor/bozuk
 GIZLI_YUT = {"/ingest", "/taslak", "/ses", "/ses-yerel", "/ses-masaustu", "/kanit", "/kanit-masaustu", "/masaustu", "/masaustu-altyazi"}  # sessizce atılır
 GIZLI_RED = {"/note", "/ask", "/girdi", "/kanit-iste", "/bas-konus", "/baslat", "/brifing", "/baglam-dosya", "/card",
              "/etiket", "/eylem", "/eylem-sun", "/eylem-sesli", "/eylem-karar", "/eylem-sonuc", "/eylem-geri-al", "/moderator", "/otonom", "/agenda-tick",
-             "/geri-bildirim", "/komut", "/ilet", "/dusunme",
-             # 19 Kasım (tek model kapısı, aktarici/kapi.py kapi_model): Claude'a ya da dışarı gidebilen kalan uçlar — prova, eylem menüsü, kayda not,
-             # e-posta taslağı, kişisel tarih taslağı, iş kopyası, belge önerisi, mutabakat, Tazı, takvimden toplantı, araştırma iletimi
-             "/prova", "/kayit-eylem", "/kayit-not", "/eposta-onemli", "/yaklasan-tarihler", "/is-kopya", "/belge-oneri", "/mutabakat", "/tazi", "/takvim-toplanti", "/arastirma"}  # /komut yalnız tur=gizli geçer
+             "/geri-bildirim", "/komut", "/ilet",
+             # 19 Kasım (tek model kapısı, aktarici/kapi.py kapi_model): Claude'a ya da dışarı gidebilen kalan uçlar — prova, kişisel tarih taslağı, Tazı,
+             # takvimden toplantı, araştırma iletimi
+             "/prova", "/yaklasan-tarihler", "/tazi", "/takvim-toplanti", "/arastirma"}  # /komut yalnız tur=gizli geçer
 def gizli_acik(): return GIZLI["acik"]
 def gizli_red(): return {"ok": False, "gizli": True, "err": _t("Gizli toplantı açık — Suflor hiçbir şey dinlemiyor ve işlemiyor (🔒 ile kapat)", "Private meeting is on — Suflor isn't listening or processing anything (turn off with 🔒)")}
 def gizli_degistir(neden="kullanıcı"):
@@ -1448,9 +1448,6 @@ def _yapi_mod():  # yapi.py aktarıcıyla aynı klasörde kurulur; yoksa (eski d
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import yapi; return yapi
     except ImportError: return None
-def defter_acik():  # v0.261.0: defter açık mı — tek kapı yapi.defter_acik (ayar `defter`, varsayılan kapalı); yapi.py yoksa kapalı
-    if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yapi.py")): return False  # yan klasördeki başka yapi.py'yi alma
-    y = _yapi_mod(); return bool(y and getattr(y, "defter_acik", None) and y.defter_acik())
 def _baglayici_mod():  # baglayici.py (A1, bağlayıcı sözleşmesi) aktarıcıyla aynı klasörde kurulur; yoksa dış kayıt kaynağı yok sayılır (tek satır günlük)
     try:
         d = os.path.dirname(os.path.abspath(__file__))
@@ -1459,48 +1456,11 @@ def _baglayici_mod():  # baglayici.py (A1, bağlayıcı sözleşmesi) aktarıcı
     except ImportError:
         if not STATE.get("_bag_yok"): STATE["_bag_yok"] = True; print("BAĞLAYICI YOK: baglayici.py yüklenemedi (kurulum eksik?) — dış kayıt kaynağı yok sayılıyor")
         return None
-def _suflor_is_listesi():  # B2: Suflor iş listesi bağlayıcısı (karar grafı); baglayici.py yoksa None → görünümler yapi.py'yi doğrudan okur (eski davranış)
-    b, y = _baglayici_mod(), _yapi_mod()
-    return b.SuflorIsListesi(BASE, ad=str(AYAR.get("ad") or ""), yapi=y) if b and y else None
-def bugun_veri_view():  # Bugün sayfası verisi + okunmamış sesli talimat sayısı (Bekleyenler satırı; veri okunamasa da gelir)
-    v = _bugun_veri_ic()
+def bugun_veri_view():  # Bugün sayfası: okunmamış sesli talimat sayısı (Bekleyenler satırı). v0.262.0: karar ve iş listeleri kalktı (projede izlenir)
+    v = {"ok": True, "ad": AYAR.get("ad") or ""}
     try: v["bekleyen_talimat"] = gelen_bekleyen_say() if "gelen_bekleyen_say" in globals() else 0
     except Exception as e: print(f"BUGÜN: gelen kutusu sayılamadı ({e.__class__.__name__})"); v["bekleyen_talimat"] = 0
     return v
-def _bugun_veri_ic():  # Bugün sayfası: açık işler, teyit bekleyen kararlar, son toplantının kararları (karar grafı; gizli toplantı dönmez) — yalnız anahtarlı uç
-    y = _yapi_mod()
-    if not y: return {"ok": False, "ad": AYAR.get("ad") or "", "kendi": [], "baskalari": [], "teyit": [], "son_karar": None}
-    try: sl = _suflor_is_listesi(); v = dict(sl.bugun_veri() if sl else y.bugun_veri(BASE, str(AYAR.get("ad") or "")), ok=True)
-    except Exception as e: print(f"BUGÜN: veri okunamadı ({e.__class__.__name__})"); return {"ok": False, "ad": AYAR.get("ad") or "", "kendi": [], "baskalari": [], "teyit": [], "son_karar": None}
-    try: v["dis"] = y.dis_defter_veri(AYAR.get("dis_defter"), str(AYAR.get("ad") or ""), 30)  # dış karar kaydı (dosya türü): ayrı salt-okunur katman, kaynak etiketiyle
-    except Exception as e: print(f"BUGÜN: dış defter okunamadı ({e.__class__.__name__})"); v["dis"] = []
-    return v
-def kayitlar_view(tam_yol=""):  # GET /kayitlar (anahtarlı): "Kararlar ve işler" görünümü — grafın tüm karar/iş/soru kayıtları (gizli toplantı yok) + dış defter kayıtları (salt-okunur)
-    y = _yapi_mod(); bos = {"ok": False, "ad": AYAR.get("ad") or "", "kayitlar": [], "toplantilar": [], "kisiler": [], "dis": []}
-    if not y: return bos
-    from urllib.parse import urlsplit, parse_qs
-    dn = (parse_qs(urlsplit(tam_yol or "").query).get("deneme") or [""])[0] in ("1", "true")  # S236: ?deneme=1 deneme (Test) toplantı kayıtlarını da getirir
-    try: sl = _suflor_is_listesi(); v = dict(sl.liste(deneme=dn) if sl else y.kayit_listesi(BASE, str(AYAR.get("ad") or ""), deneme=dn), ok=True)
-    except Exception as e: print(f"KAYITLAR: veri okunamadı ({e.__class__.__name__})"); return bos
-    try: v["dis"] = y.dis_defter_veri(AYAR.get("dis_defter"), None, 200)
-    except Exception as e: print(f"KAYITLAR: dış defter okunamadı ({e.__class__.__name__})"); v["dis"] = []
-    return v
-def gundem_taslagi_view(tam_yol):  # GET /gundem-taslagi?olay=<takvim kimliği> (anahtarlı) → hazırlık kartında "Gündem taslağı: N madde". 12 Kasım: güncellik katmanının görünümü
-    # (aktarici/brifing-ses.py guncellik_view → yapi.guncellik): davette gündem varsa maddeler = davetin maddeleri (davet: true; bağlı açık kayıtlar ve ek_oneri ayrı), yoksa süzülmüş açık kayıtlar.
-    import urllib.parse; y = _yapi_mod(); qs = urllib.parse.parse_qs(str(tam_yol).partition("?")[2]); oid = (qs.get("olay") or [""])[0]
-    olay = TAKVIM_TAM.get(oid) if oid else None
-    if not y or not olay: return {"ok": False, "err": _t("Toplantı takvimde bulunamadı", "Meeting not found in the calendar"), "maddeler": [], "kisiler": [], "metin": ""}
-    gv = guncellik_view(olay, "gundem_taslagi") if "guncellik_view" in globals() else None
-    kat = [str(x) for x in (olay.get("katilimcilar") or [])] + [str(k.get("ad") or "") for k in (olay.get("kisiler") or []) if isinstance(k, dict)]
-    try:
-        v = y.gundem_taslagi(BASE, kat, str(AYAR.get("ad") or ""), str(olay.get("baslik") or ""), etkinlik=oid, notlar=str(olay.get("notlar") or ""), ilgi=gv); v.pop("kararlar", None)
-        gy = None
-        try:  # gündem yükü (hesap burada, pano yalnız gösterir): toplantı süresi takvim olayının başlangıç–bitişinden
-            b_, s_ = datetime.datetime.fromisoformat(str(olay.get("baslangic"))), datetime.datetime.fromisoformat(str(olay.get("bitis")))
-            gy = y.gundem_yuk(v.get("maddeler"), round((s_ - b_).total_seconds() / 60), bool(v.get("davet")))
-        except (ValueError, TypeError): gy = None
-        return dict(v, ok=True, olay=oid, gundem_yuk=gy)
-    except Exception as e: print(f"GÜNDEM TASLAĞI: okunamadı ({e.__class__.__name__})"); return {"ok": False, "err": e.__class__.__name__, "maddeler": [], "kisiler": [], "metin": ""}
 def takvim_eposta(v):  # 5 Kasım: hafta görünümündeki gelecek toplantıya davet notundan "e-postayla çözülebilir" işareti (yapi.eposta_isaret; yalnız GÜÇLÜ işaret eklenir; alıcılar takvimden)
     y = _yapi_mod()
     if not y or not isinstance(v, dict): return v
@@ -1513,30 +1473,7 @@ def takvim_eposta(v):  # 5 Kasım: hafta görünümündeki gelecek toplantıya d
         except Exception: continue
         if ik.get("guclu"): o["eposta"] = {"guclu": True, "neden": "; ".join(ik["nedenler"]), "maddeler": m, "alicilar": [str(x) for x in (e.get("katilimci_eposta") or []) if "@" in str(x)][:30]}
     return v
-def disa_aktar_islem(p):  # POST /disa-aktar {"bicim": "csv"|"json"} (anahtarlı pano): karar grafını dosyaya yazar (<canlı>/disa-aktar/), Finder'da gösterir; gizli toplantı girmez
-    y = _yapi_mod(); bicim = "json" if str((p or {}).get("bicim") or "") == "json" else "csv"
-    if not y: return {"ok": False, "err": "yapi.py yok"}
-    try:
-        metin, ad, n = y.disa_aktar(BASE, bicim); kl = os.path.join(BASE, "disa-aktar"); os.makedirs(kl, exist_ok=True); yol = os.path.join(kl, ad)
-        dosya_yaz_esz(yol, metin)
-    except Exception as e: return {"ok": False, "err": _t(f"yazılamadı ({e.__class__.__name__})", f"could not write ({e.__class__.__name__})")}
-    if not os.environ.get("SUFLOR_TEST_BASLAT"):
-        try: subprocess.Popen(["open", "-R", yol], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError: pass
-    return {"ok": True, "yol": yol, "ad": ad, "n": n, "bicim": bicim}
-def bugun_yaz(yol, p):  # POST /karar-onay {"idler": ["k1", …]} · /is-durum {"id": "s5", "durum": "yapildi|yapilmadi|acik"} (anahtarlı)
-    y = _yapi_mod()
-    if not y: return {"ok": False, "err": "yapi.py yok"}
-    if yol == "/karar-onay":
-        idler = [str(i) for i in (p.get("idler") if isinstance(p.get("idler"), list) else [p.get("id")]) if i][:30]
-        done = [i for i in idler if y.karar_teyit_kaldir(BASE, i) is not None]
-        return {"ok": bool(done), "onaylanan": done, "atlanan": [i for i in idler if i not in done]}
-    x = y.kayit_bul(BASE, p.get("id"), ("is", "soz")); d = str(p.get("durum") or "")
-    yeni = {"yapildi": "tutuldu" if x and x["tur"] == "soz" else "yapildi", "yapilmadi": "iptal", "acik": "acik"}.get(d)
-    if not x or not yeni: return {"ok": False, "err": "kayıt yok ya da durum geçersiz"}
-    r = y.soz_kapat(BASE, x["id"], yeni)
-    return {"ok": bool(r), "id": x["id"], "durum": yeni}
-TEPKI_KAYNAK, TEPKI_DEGER = ("tazi", "kesisim", "eposta"), ("iyi", "yanlis")
+TEPKI_KAYNAK, TEPKI_DEGER = ("tazi", "kesisim"), ("iyi", "yanlis")
 def tepki_yaz(p):  # POST /tepki {kaynak, id, deger}: tek satır, metin yok; kimlik yalnız dosya adı/bulgu kimliği (≤120 karakter, yol ayracı yok)
     k, i, d = str(p.get("kaynak") or ""), str(p.get("id") or "")[:120], str(p.get("deger") or "")
     if k not in TEPKI_KAYNAK or d not in TEPKI_DEGER or not i or any(c in i for c in "\n\r\x00"): return {"ok": False, "err": "geçersiz"}
@@ -1605,7 +1542,7 @@ def kesisim_geri_al(p):  # POST /kesisim {islem:"geri_al", id}: kesisim-coz.py g
     if not m: return {"ok": False, "err": "yok"}
     try: return {"ok": bool(m.geri_al(BASE, i)), "id": i}
     except Exception: return {"ok": False, "err": "hata"}
-VERI_GET = {"/status", "/animsatici", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/zarf", "/toplantilar/ses", "/posta-uslup", "/eposta-onemli", "/vt-bellek", "/prova", "/bugun-veri", "/kayitlar", "/gundem-taslagi", "/kisi", "/kisi-ozet", "/kimlik", "/kayit-menu", "/izleme", "/arastirma", "/ortak", "/katilimcilar", "/kapanis-turu", "/belge-oneri", "/is-kopya", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
+VERI_GET = {"/status", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/zarf", "/toplantilar/ses", "/posta-uslup", "/vt-bellek", "/prova", "/bugun-veri", "/kisi", "/kisi-ozet", "/kimlik", "/izleme", "/arastirma", "/katilimcilar", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
 GECIS_YAZMA = {"/ingest", "/taslak", "/note", "/card-ack", "/ask", "/girdi", "/kanit", "/kanit-iste", "/komut", "/ses", "/olay",
                "/agenda-aktif", "/ping", "/agenda-tick", "/takvim-yenile"}
 # 13 Kasım 2026, güvenlik denetimi G4: Origin başlığı taklit edilebilir; kaynak başına onay kartı yüksek etkili yazmaları (sahte döküm satırı, Claude'a
@@ -1801,7 +1738,6 @@ def son_ekle(p):
                   (r["baslik"] or os.path.basename(ozet)) + (f" · {cikti_metin(r['cikti'])}" if r["cikti"] else ""), son=r["id"])
     finally: _BILDIRIM_YEREL.asistan = False
     ozet_sesli(r)
-    if "pro_planla" in globals(): pro_planla(r)  # toplantı sonrası açık uç hatırlatması (aktarici/toplanti-sonrasi.py)
     return {"ok": True, "id": r["id"]}
 # Dışarı aktarmada e-posta taslağı (v0.33.3–4): ayar eposta (outlook | gmail | mailto); yoksa tahmin — takvim adresin Gmail ise gmail, outlook.com/hotmail/live
 # ise outlook, değilse takvimdeki toplantıların çoğu Teams ise outlook, Meet ise gmail, hiçbiri değilse mailto (varsayılan posta uygulaması).
@@ -1830,14 +1766,14 @@ def kutu_kulaklik():
     return _KUTU_KUL["v"]
 AYAR_PANO = {
     "eposta": ("sec", "", ("", "gmail", "outlook", "mailto")), "eposta_adres": ("adres", "", None),
-    "eposta_takip": ("bool", False, None), "eposta_takip_dk": ("sayi", 15, (1, 240)), "eposta_cevapsiz_gun": ("sayi", 3, (1, 30)), "eposta_vip": ("liste", "", None), "eposta_hatirlat": ("bool", True, None), "eposta_hatirlat_sesli": ("bool", False, None), "eposta_sessiz": ("metin", "22:00-08:00", 11), "eposta_claude_siralama": ("bool", True, None), "eposta_onem_duzeyi": ("sec", "dengeli", ("siki", "dengeli", "genis")), "eposta_onem_gun": ("sayi", 14, (3, 30)), "eposta_onemsiz": ("liste", "", None), "eposta_taslak_yeri": ("sec", "", ("", "mac", "web")),  # S262/S261 (düzey, pencere, önemsiz gönderen listesi, taslak yeri); S243: önemli e-posta takibi (aktarici/eposta-takip.py; eposta_oku da açık olmalı)
+    "eposta_taslak_yeri": ("sec", "", ("", "mac", "web")),  # S261: e-posta taslağının yeri (Mac Mail ya da web). v0.262.0: e-posta takibi ayarları kalktı
     "konusma": ("bool", True, None), "kayit_sesi": ("bool", True, None), "konus_alindi": ("bool", True, None), "sohbet_ses_izi": ("bool", False, None), "sohbet_araya_girme": ("bool", False, None), "sesli_not": ("bool", True, None),"sesli_kanit": ("bool", True, None), "fisilti": ("bool", False, None),
     "profil": ("sec", "tam", ("tam", "hafif")),  # S188: hafif = ≤ 8 GB Mac için bellek tasarruflu mod (tablo aktarici/profil.py)
     "ses_motoru": ("sec", "mac", ("mac", "pocket", "gemini")), "ses_hizi": ("sec", "1.0", ("0.85", "0.9", "1.0", "1.1", "1.2", "1.3")),  # v0.110.0: Mac sesinde çarpan
     "dil": ("sec", "tr", ("tr", "en")), "tema": ("sec", "sistem", ("sistem", "acik", "koyu")), "kisilik": ("kisilik", "", None), "kisilik_toplanti_disi": ("kisilik", "", None), "kisilik_dis": ("kisilik", "", None),  # v0.110.0: arayüz dili, iki kişilik (dosya yolu)
     "gemini_ses": ("sec", "Charon", ("Kore", "Aoede", "Leda", "Zephyr", "Sulafat", "Charon", "Puck", "Fenrir", "Orus", "Achird", "Algieba")),  # v0.78.0: GEMINI_SESLER ile aynı
-    "gemini_model": ("sec", "gemini-3.8-flash-lite-tts", ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts")), "gemini_kapsam": ("sec", "toplanti", ("toplanti", "hepsi")), "eposta_oku": ("bool", False, None), "eposta_mail_uyari": ("bool", True, None), "ozet_iki_ses": ("bool", True, None),  # v0.80.0
-    "adin_gecti": ("bool", True, None), "onay_uyari": ("bool", True, None), "hizli_ozet": ("bool", False, None), "ozet_sesli": ("bool", False, None), "kart_katmani": ("bool", True, None), "uzun_konusma_sn": ("sayi", 90, (0, 900)), "kart_tavan_sn": ("sayi", 60, (0, 600)), "toplanti_sonrasi_hatirlat_dk": ("sayi", 10, (0, 120)), "toplanti_sonrasi_sesli": ("bool", False, None), "toplanti_hatirlat": ("bool", True, None), "toplanti_hatirlat_dk": ("sayi", 10, (1, 60)), "toplanti_hatirlat_sesli": ("bool", True, None), "proaktif_oneri": ("bool", True, None), "proaktif_gunluk_en_cok": ("sayi", 3, (0, 10)), "proaktif_aralik_dk": ("sayi", 90, (0, 720)), "proaktif_bosta_dk": ("sayi", 5, (0, 120)), "konus_derin": ("bool", True, None), "konus_derin_model": ("sec", "opus", ("opus", "sonnet")), "konus_derin_effort": ("sec", "high", ("low", "medium", "high", "xhigh", "max")), "ekran_oto": ("bool", True, None),
+    "gemini_model": ("sec", "gemini-3.8-flash-lite-tts", ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts")), "gemini_kapsam": ("sec", "toplanti", ("toplanti", "hepsi")), "eposta_oku": ("bool", False, None), "ozet_iki_ses": ("bool", True, None),  # v0.80.0
+    "adin_gecti": ("bool", True, None), "onay_uyari": ("bool", True, None), "hizli_ozet": ("bool", False, None), "ozet_sesli": ("bool", False, None), "kart_katmani": ("bool", True, None), "uzun_konusma_sn": ("sayi", 90, (0, 900)), "kart_tavan_sn": ("sayi", 60, (0, 600)), "toplanti_hatirlat": ("bool", True, None), "toplanti_hatirlat_dk": ("sayi", 10, (1, 60)), "toplanti_hatirlat_sesli": ("bool", True, None), "konus_derin": ("bool", True, None), "konus_derin_model": ("sec", "opus", ("opus", "sonnet")), "konus_derin_effort": ("sec", "high", ("low", "medium", "high", "xhigh", "max")), "ekran_oto": ("bool", True, None),
     "bildirim": ("bool", True, None), "oda": ("bool", False, None),
     "tstt_taslak": ("bool", True, None), "oto_toplanti": ("bool", True, None), "oto_haric": ("liste", "", None),  # S161 (v0.145.0): toplantıyı kendisi tanıma; hariç = ad parçaları (panoda virgülle)
     "ceviri": ("bool", False, None), "ceviri_kis": ("bool", True, None), "sesli_ceviri_tam": ("bool", False, None), "masaustu_ses_kis": ("bool", False, None),
@@ -1847,8 +1783,6 @@ AYAR_PANO = {
     "beyin_varsayilan": ("beyin", "claude-code", ("claude-code", "gemini", "ozel")), "beyin_konus": ("beyin", "", ("", "claude-code", "gemini", "ozel")),
     "kisisel_tarihler": ("bool", True, None), "kisisel_tarih_ufuk": ("sayi", 14, (1, 90)), "kisisel_tarih_hatirlat": ("bool", True, None), "kisisel_tarih_sesli": ("bool", False, None), "kisisel_tarih_saat": ("metin", "09:00", 5), "kutlama_kanali": ("sec", "eposta", ("eposta", "teams")),  # S243: yaklaşan kişisel tarihler
     "kesisim_cozucu": ("bool", False, None), "kesisim_coz_tavan": ("sayi", 5, (0, 50)),  # 12 Kasım (F2): Kesişim günlük çapraz kontrol + arka plan çözücü (kesisim-coz.py); yoksa geliştiricide açık, beta'da kapalı; tavan = günlük en çok Tazı düzeltmesi. proje veritabanına yazma (kesisim_coz_oh) S293'e kadar tabloda yok, kapalı
-    "basecamp_oku": ("bool", False, None),  # S282 (12 Kasım): Basecamp proje yorumları/işleri okunur (aktarici/basecamp-oku.py); ayar hiç yazılmamışsa yalnız geliştiricide açık, beta kapalı; gizli toplantıda okunmaz. Hesap/eşleme: ayar basecamp {hesap, proje_esleme, anahtar}
-    "mutabakat": ("bool", False, None),  # 12 Kasım (zekâ Y1): gece mutabakat turu — kanıtla durum önerisi (yalnız öneri, kayıt kendiliğinden kapanmaz); yoksa geliştiricide açık, beta'da kapalı (aktarici/mutabakat.py mtb_acik)
     "tazi": ("bool", False, None),  # 11 Kasım: Tazı (dış firma/kişi izleme + Suflor'dan tarama); yoksa geliştiricide açık, beta'da kapalı (kisi-modeli.py tazi_acik)
     "web_arastirma": ("bool", True, None), "web_arastirma_disari": ("bool", True, None), "linkedin_chrome": ("bool", True, None), "bilgi_onaysiz": ("bool", True, None),  # 5 Kasım: toplantıda web araştırması; okuma araçları onaysız
     "ekran_paylasimda_goster": ("bool", False, None),  # 5 Kasım: açıkken Suflor pencereleri ekran paylaşımında/görüntüsünde görünür (demo); menu-cubugu.swift paylasimTuru
@@ -1857,9 +1791,9 @@ AYAR_PANO = {
     "takvim_paylasilan": ("takvimler", [], None),  # v0.167.0: panoda gösterilecek paylaşılan takvimler ("ad · hesap" listesi)
     "beyin_ceviri": ("beyin", "", ("", "claude-code", "gemini", "ozel")), "beyin_proje_karti": ("beyin", "", ("", "claude-code", "gemini", "ozel")), "beyin_prova": ("beyin", "", ("", "claude-code", "gemini", "ozel")),
     "izleme_dosyasi": ("metin", "", 300), "izleme_ad": ("metin", "", 40),  # 5 Kasım: izleme_dosyasi = başka panonun Drive'dan eşitlenen JSON anlık görüntüsü (yalnız okunur, aktarici/izleme.py); yol yoksa özellik kapalı
-    "dis_defter": ("defter", [], None),
     "rapor_projeleri": ("projeler", [], None), "rapor_dokum": ("bool", True, None),
-    "defter": ("bool", False, None)}  # v0.261.0 (Söküm 1): defter (Kararlar ve işler, Ekip, e-posta takibi ve defterden beslenen işler); kapalı, Ayarlar'da görünmez — geri dönüş yalnız ayar dosyasından (yapi.defter_acik tek kapı)  # 12 Aralık (Aşama 4): toplantı raporunun gideceği projeler [{ad, klasor, anahtar, kisiler}] (tahmin aktarici/rapor.py proje_tahmin); döküm de gitsin mi  # 5 Kasım (S212): dış karar kaydı — [{"ad", "tur": "dosya", "yol"} | {"ad", "tur": "mcp", "sunucu", "url", "araclar"}]; yalnız okuma (yapi.dis_defter_veri) + dışa aktarma, dışarıya yazma yok
+    "toplanti_sesi": ("bool", False, None), "toplanti_sesi_gun": ("sayi", 60, (1, 3650)), "toplanti_sesi_gb": ("sayi", 15, (1, 500)),  # 12 Aralık: toplantı sesi (aktarici/whisper-hat.py tam kayıt → toplantilar/<id>/toplanti.m4a); ayar yoksa geliştiricide açık, beta'da kapalı; sınırlar toplantilar.py ses_saklama_temizle
+}  # 12 Aralık (Aşama 4): toplantı raporunun gideceği projeler [{ad, klasor, anahtar, kisiler}] (tahmin aktarici/rapor.py proje_tahmin); döküm de gitsin mi
 # v0.110.0 (kullanıcı, 22 Ekim): menu_cubugu (pano penceresi ve Ayarlar'ın kendisi o uygulamada — kapatılamaz), brifing_sesli, toplanti_duyuru panodan kalktı;
 # ayar dosyasında elle yazılırsa kod eskisi gibi okur. gemini_kapsam 24 Ekim'de geri geldi (kullanıcı: sohbette Gemini sesi; sesli "Gemini sesiyle konuş" geçişi de durur).
 def kisilik_listesi():  # Ayarlar'daki kişilik seçimi: kişilik klasöründeki .md dosyaları (kullanıcı kartı hariç) → [{yol: "~/…", ad}]
@@ -1886,12 +1820,13 @@ def ayarlar_view():
     if d["ses_motoru"] not in ("pocket", "gemini"): d["ses_motoru"] = "mac"
     if "konus_gecmis" not in AYAR: d["konus_gecmis"] = konus_gecmis_acik()
     if "tazi_acik" in globals(): d["tazi"] = bool(tazi_acik())
-    if "mtb_acik" in globals(): d["mutabakat"] = bool(mtb_acik())
+    if AYAR.get("toplanti_sesi") is None: d["toplanti_sesi"] = bool(gelistirici_mi())  # ayar hiç yazılmamışsa: geliştiricide açık, beta'da kapalı (whisper-hat.py _tam_acik ile aynı)
     if not str(AYAR.get("kisisel_tarih_saat") or "").strip(): d["kisisel_tarih_saat"] = "09:00" if gelistirici_mi() else ""  # beta: boş (saat girilene kadar saatli hatırlatma yok); geliştirici: 09:00
     d["dil"] = ARAYUZ_DILI; d["ses_hizi"] = str(AYAR.get("ses_hizi") or "1.0")
     d["oto_haric"] = ", ".join(str(x) for x in (AYAR.get("oto_haric") or []) if isinstance(x, str))  # ayar.json'da liste, panoda virgüllü metin
-    vars_ = {k: ("mac" if k == "ses_motoru" else v[1]) for k, v in AYAR_PANO.items() if v[0] not in ("kisilik", "beyin", "saatler", "defter", "projeler") and k not in ("dil", "tazi", "mutabakat", "defter")}  # kişilik, yapay zekâ, saat listesi, dış defter ve dil "varsayılana dön"le değişmez
+    vars_ = {k: ("mac" if k == "ses_motoru" else v[1]) for k, v in AYAR_PANO.items() if v[0] not in ("kisilik", "beyin", "saatler", "projeler") and k not in ("dil", "tazi")}  # kişilik, yapay zekâ, saat listesi, projeler ve dil "varsayılana dön"le değişmez
     vars_["kisisel_tarih_saat"] = "09:00" if gelistirici_mi() else ""
+    vars_["toplanti_sesi"] = bool(gelistirici_mi())
     vars_["konus_gecmis"] = bool(_profil_yolu() if "_profil_yolu" in globals() else AYAR.get("kisilik_bellek"))  # v0.110.0: gerçek varsayılan (kullanıcı kartı varsa açık) — eskiden False yazıyordu
     try: g_, b_, e_ = calisma_saatleri(); d["calisma"] = {"gunler": sorted(g_), "bas": b_ if g_ else None, "bit": e_ if g_ else None}  # Saatler görünümü: mesai içi/dışı rengi
     except Exception: pass
@@ -1925,21 +1860,6 @@ def ayar_yaz(deg):
             yeni[k] = [{"ad": " ".join(x["ad"].split())[:40], "tz": x["tz"]} for x in v if isinstance(x, dict) and isinstance(x.get("ad"), str) and x["ad"].strip() and isinstance(x.get("tz"), str) and saat_dilimi_gecerli(x["tz"])][:30]
         elif tur == "takvimler" and isinstance(v, list):  # "ad · hesap" metinleri (en çok 60, 160 harf)
             yeni[k] = list(dict.fromkeys(" ".join(x.split())[:160] for x in v if isinstance(x, str) and x.strip()))[:60]
-        elif tur == "defter" and isinstance(v, list):  # dış karar kaydı: en çok 6 kayıt; dosya: .csv/.tsv/.json yolu; mcp: sunucu adı + https adres + okuma desenleri (beyin.bilgi_desen_uygun)
-            ds = []
-            for x in v:
-                if not isinstance(x, dict): continue
-                ad = " ".join(str(x.get("ad") or "").split())[:40]; t = str(x.get("tur") or "dosya")
-                if t == "dosya":
-                    yol = str(x.get("yol") or "").strip()[:300]
-                    if yol and os.path.splitext(yol)[1].lower() in (".csv", ".tsv", ".json"): ds.append({"ad": ad or os.path.basename(yol)[:40], "tur": "dosya", "yol": yol})
-                    elif yol: hata[k] = _t("yalnız .csv, .tsv ya da .json dosyası", "only a .csv, .tsv or .json file")
-                elif t == "mcp":
-                    sn = str(x.get("sunucu") or "").strip()[:80]; u = str(x.get("url") or "").strip()
-                    ar = [str(d).strip()[:64] for d in (x.get("araclar") if isinstance(x.get("araclar"), list) else str(x.get("araclar") or "").split(",")) if str(d).strip()][:10]
-                    if sn and re.fullmatch(r"[A-Za-z0-9_. :-]+", sn) and (not u or ("BEYIN" in globals() and BEYIN.bilgi_url_uygun(u))): ds.append({"ad": ad or sn[:40], "tur": "mcp", "sunucu": sn, "url": u, "araclar": ar})
-                    elif sn: hata[k] = _t("sunucu adı ya da adres geçersiz (yalnız https)", "server name or address invalid (https only)")
-            if k not in hata: yeni[k] = ds[:6]
         elif tur == "projeler" and isinstance(v, list):  # rapor projeleri: en çok 30; klasör tam yol ve var olmalı (dışa aktarım yalnız onun toplantilar/<id>/ alt klasörüne yazar)
             ps = []
             for x in v:
@@ -2090,9 +2010,8 @@ bolum("prova")  # aktarici/prova.py — Prova odası: karar/sunumu karşı taraf
 bolum("claude-giris")  # aktarici/claude-giris.py — Claude Code girişi düşünce: günlük, sesli uyarı, bildirim, 30 dk yoklama (v0.130.0)
 bolum("talimat")  # aktarici/talimat.py — sesle oturuma talimat ve yapılacak (v0.75.0)
 bolum("kimlik")  # aktarici/kimlik.py — kişi adı → şirket e-postası eşlemesi, elle düzeltme, eşlenemeyenler (ortak karar katmanı A1)
-bolum("ortak-klasor")  # aktarici/ortak-klasor.py — ortak karar katmanı A3 (ekip paylaşımı, Firestore; ayar ortak_tasima) (/ortak)
 bolum("kapi")  # aktarici/kapi.py — Claude kapısı (K1, 16 Kasım): tek çağrılarda izin (gizli/toplantı/sessiz/mesai/gece/ortak arka plan tavanı) çağrıdan önce, tekrar önleme, ortak sıra, tek kayıt; eylem-menu'den önce
-bolum("eylem-menu")  # aktarici/eylem-menu.py — kayıt eylem menüsü: ertele, böl, gündeme ekle, ata, taslak, asistana sor (/girdi {kayit}), Geri al (/kayit-menu, /kayit-eylem, /kayit-not; ortak karar katmanı)
+bolum("eylem-menu")  # aktarici/eylem-menu.py — hızlı eylem modeli ve takvimden toplantı hazırlığı (v0.262.0: kayıt eylem menüsü kalktı)
 bolum("web-kapi")  # aktarici/web-kapi.py — web kapısı yardımcıları; toplanti-oturum bölümünden önce yüklenir (13 Kasım 2026, güvenlik denetimi G4/G5)
 bolum("cikis")  # aktarici/cikis.py — dış çıkış kapısı (v0.253.0): Claude dışı her dış bağlantı cikis_izin'den geçer; gizli kipte varsayılan kapalı
 bolum("izin")  # aktarici/izin.py — kullanıcı izni: anahtarsız istek, toplantı oturumunun riskli aracı, karşı tarafa sesli cevap (v0.97.0)
@@ -2113,19 +2032,11 @@ bolum("toplantilar")  # aktarici/toplantilar.py — Toplantılar: dökümler lis
 bolum("ceviri")  # aktarici/ceviri.py — Canlı çeviri (Faz 5)
 bolum("anlik")  # aktarici/anlik.py — Anlık uyarılar: adın geçti, uzun konuşma (Faz 6)
 bolum("gerginlik")  # aktarici/gerginlik.py — Toplantı gerginliği → kişiliğin ses tonu (v0.80.0, S87)
-bolum("animsatici")  # aktarici/animsatici.py — kendi işlerin Mac Anımsatıcılar eşitlemesi (S258)
 bolum("duygu")  # aktarici/duygu.py — duygu durumu takibi: yerel sinyaller → Konuş'a "[Durum]" bloğu, dostça öneri hakkı (9 Kasım)
 bolum("kisisel-tarihler")  # aktarici/kisisel-tarihler.py — yaklaşan kişisel tarihler: doğum günü, yıldönümü, tarihli hatırlatma; /yaklasan-tarihler, bir gün önce + sabah hatırlatma (S243)
-bolum("eposta-takip")  # aktarici/eposta-takip.py — önemli e-posta seçimi, cevapsız konu takibi, hatırlatma (GET/POST /eposta-onemli; S243)
 bolum("toplanti-hatirlat")  # aktarici/toplanti-hatirlat.py — planlı toplantı hatırlatması: toplantıdan önce sesli/menü bildirimi, "evet"te kısa hazırlık brifingi, "toplantıyı aç" (9 Kasım)
-bolum("toplanti-sonrasi")  # aktarici/toplanti-sonrasi.py — toplantı sonrası proaktif hatırlatma: açık uçlar (tarihsiz/sahipsiz iş, teyit bekleyen karar) bildirim + Bugün satırı (5 Kasım)
 bolum("izleme")  # aktarici/izleme.py — İzleme: başka panonun Drive'a yazdığı JSON anlık görüntüsünü yalnız okur (ayar izleme_dosyasi; Bugün bölümü, hazırlık adayları, Konuş özeti; 5 Kasım)
-bolum("degerlendir")  # aktarici/degerlendir.py — tek değerlendirici: söylemeye değer mi / benim mi / güncel mi kararı tek çekirdekten (gün içi öneri, açık uç, belge önerisi, e-posta çağrısı; 9 Kasım) — eylem-menu ve soz-kapisi'ndan sonra
-bolum("is-kopya")  # aktarici/is-kopya.py — iş kopyası: aynı iş farklı toplantılarda yeniden konuşulunca değerlendirici "aynı iş mi" der; aynıysa yeni kalır eski kapanır, emin değilse panoda sorulur (/is-kopya; 10 Kasım) — degerlendir'den sonra
 bolum("soz-kapisi")  # aktarici/soz-kapisi.py — tek söz kapısı: zamanlayıcılar aday üretir, kapı şimdi/sonra/hiç kararını verir; sunuş → sonuç kaydı canli/soz.jsonl (9 Kasım)
-bolum("dusunme")  # aktarici/dusunme.py — günlük düşünme turu (günde bir, en iyi model): öğrenilen önerileri + geçersizleme + sabah gün planı (canli/gun-plani.json; panoda Günün özeti, söz kapısından bildirim, Konuş bağlamı; 9 Kasım)
-bolum("basecamp-oku")  # aktarici/basecamp-oku.py — Basecamp OKUMA bağlayıcısı: bc_oku/bc_kanit/bc_baglam (S282; mutabakat kanıt kaynağı)
-bolum("mutabakat")  # aktarici/mutabakat.py — gece mutabakat turu (zekâ Y1): açık/bayat kayıtlara kanıtla durum ÖNERİSİ (bitti · sürüyor · yerini aldı · belirsiz), düşünme turundan hemen önce; POST /mutabakat onay|red|calistir, /status mutabakat (12 Kasım)
 bolum("masaustu-altyazi")  # aktarici/masaustu-altyazi.py — masaüstü Teams canlı altyazısı (menü uygulaması AX ile okur → /masaustu-altyazi; satır birleştirme burada, ingest "captions"; 13 Kasım)
 bolum("toplanti")  # aktarici/toplanti.py — tek toplantı kaydı: algılama, dosyanın tek açılışı, satırın hedefi, bitiş, eklenti sekmeleri (Faz B, v0.149.0)
 bolum("masaustu-uyari")  # aktarici/masaustu-uyari.py — masaüstü toplantı kartları: eklenti gerekmez bilgisi, Teams mikrofonu BlackHole değil uyarısı (POST /ortak-mik; 13 Kasım)
@@ -2521,12 +2432,12 @@ def sayfa(ad, yol=""):  # yazı tipleri + arayüz dili (ayar "dil": tr|en; denem
 #   tam=True (GET): yalnız sorgusuz istek (eski `self.path == "/x"` dalı; "/x?…" pano kabuğuna düşerdi, düşmeye devam eder).
 # Taşıma sırasında gövdeler harfi harfine aynı kaldı (self = istek işleyicisi H). Yeni uç: buraya @rota ile; test/rota.py tabloyla zincirin çakışmadığını denetler.
 ROTA_GET, ROTA_POST = {}, {}
-def rota(yontem, *yollar, pano=False, tam=False, defter=False):  # defter=True (POST): karar defterine yazan uç — defter kapalıyken {"ok": False, "err": "kapalı"}
+def rota(yontem, *yollar, pano=False, tam=False):
     t = {"GET": ROTA_GET, "POST": ROTA_POST}[yontem]
     def kaydet(f):
         for y in yollar:
             if y in t: raise ValueError(f"rota iki kez tanımlı: {yontem} {y} ({t[y][0].__name__} ve {f.__name__})")
-            t[y] = (f, pano, tam, defter)
+            t[y] = (f, pano, tam)
         return f
     return kaydet
 
@@ -2598,14 +2509,11 @@ class H(BaseHTTPRequestHandler):
                 if time.time() - (STATE.get("_pano_t") or 0) > 300: STATE["_pano_ilk"] = time.time()
                 STATE["_pano_t"] = time.time()
             # v0.113.0: seslendirme — Pocket seçiliyken "mac" görünüyordu; toplanti = katılımcıların duyduğu ses (toplanti_ses)
-            s = dict(STATE); s["takvim"] = takvim_view(); s["alan"] = AYAR["alan"]; s["ad"] = AYAR["ad"]; s["asistan"] = asistan_ad(); s["port"] = A.port; s["arayuz_dili"] = ARAYUZ_DILI; s["claude_age_s"] = round(time.time() - STATE["izle_seen"]) if STATE.get("izle_seen") else None; s["oto_toplanti"] = oto_view(); s["toplanti"] = toplanti_view(); s.pop("izle_seen", None); s["bellek"] = bellek_view(); s["proje_erisim"] = proje_erisim_view() if "proje_erisim_view" in globals() else None; s["yerel_ses"] = yerel_ses_view(); s["konus"] = dict(KONUS, canli=konus_canli(), defter=defter_view(), toplanti=toplanti_konus(), sohbet=sohbet_view(), kulaklik=kutu_kulaklik(), kisilik=kisilik_ad(), kisilik_gorunen=(KONUS.get("yon_kisi") or (kisilik_gorunen(kisilik()) if kisilik() else None)), kisilik_harita={k_["ad"]: kisilik_gorunen(k_) for k_ in kisilikler()}, dis_ad=next((kisilik_gorunen(k_) for k_ in kisilikler() if k_["rol"] == "dis"), None), otonom=otonom_view(), moderator=moderator_view(), asistan=asistan_view()); s["veri_yok"] = veri_yok_view(); s["kulaklik_yok"] = kulaklik_yok_view() if "kulaklik_yok_view" in globals() else None; s["kaynak"] = kaynak_view(); s["duman"] = duman_view(); s["veri_kanal"] = {k_: kanal_akiyor(k_) for k_ in ("altyazi", "ben", "karsi")}; s["hatirlat"] = hatirlat_view(); s["proaktif"] = pro_view(); s["proaktif_durum"] = pro_durum_view() if "pro_durum_view" in globals() else None; s["gun_plani"] = dus_view() if "dus_view" in globals() else None; s["soz"] = soz_view() if "soz_view" in globals() else None; s["kapi"] = kapi_view() if "kapi_view" in globals() else None; s["toplanti_hatirlat"] = that_view(); s["eposta"], s["eposta_ben"] = eposta_tur(), eposta_ben(); s["eposta_hesap"] = str(AYAR.get("eposta_adres") or "") or None; s["eposta_ayar"] = AYAR.get("eposta") or ""; s["posta"] = posta_view(); s["tazi"] = tazi_view() if "tazi_view" in globals() else None; s["ayarlar"] = ayarlar_view(); s["guncelleme"] = guncelleme_view(); s.pop("_ben_eklenti", None); ek = s.pop("_eklenti_kurulu", None); s["eklenti_kurulu"] = {"age_s": round(time.time() - ek["t"]), "ver": ek["ver"]} if ek else None; s["tail"] = tail(); s["ceviri"] = ceviri_view(); s["seslendirme"] = dict(gemini_view() if gemini_acik() else dict(pocket_view() or {}, motor="pocket") if pocket_acik() else {"motor": "mac"}, toplanti=toplanti_ses_motoru()[0]); s["gemini_gunluk"] = gemini_gunluk_view(); s.update(cards_view()); s["agenda"] = agenda() if gundem_gorunur() else {"title": "Gündem yok", "items": []}
-            s["kart_katmani"] = kart_katmani_acik(); s["defter"] = defter_acik()  # v0.261.0: pano menüsü ve Bugün bölümleri buna bakar  # kartları Mac'in kart katmanı gösteriyor: şerit ve panel listeyi göstermez
+            s = dict(STATE); s["takvim"] = takvim_view(); s["alan"] = AYAR["alan"]; s["ad"] = AYAR["ad"]; s["asistan"] = asistan_ad(); s["port"] = A.port; s["arayuz_dili"] = ARAYUZ_DILI; s["claude_age_s"] = round(time.time() - STATE["izle_seen"]) if STATE.get("izle_seen") else None; s["oto_toplanti"] = oto_view(); s["toplanti"] = toplanti_view(); s.pop("izle_seen", None); s["bellek"] = bellek_view(); s["proje_erisim"] = proje_erisim_view() if "proje_erisim_view" in globals() else None; s["yerel_ses"] = yerel_ses_view(); s["konus"] = dict(KONUS, canli=konus_canli(), defter=defter_view(), toplanti=toplanti_konus(), sohbet=sohbet_view(), kulaklik=kutu_kulaklik(), kisilik=kisilik_ad(), kisilik_gorunen=(KONUS.get("yon_kisi") or (kisilik_gorunen(kisilik()) if kisilik() else None)), kisilik_harita={k_["ad"]: kisilik_gorunen(k_) for k_ in kisilikler()}, dis_ad=next((kisilik_gorunen(k_) for k_ in kisilikler() if k_["rol"] == "dis"), None), otonom=otonom_view(), moderator=moderator_view(), asistan=asistan_view()); s["veri_yok"] = veri_yok_view(); s["kulaklik_yok"] = kulaklik_yok_view() if "kulaklik_yok_view" in globals() else None; s["kaynak"] = kaynak_view(); s["duman"] = duman_view(); s["veri_kanal"] = {k_: kanal_akiyor(k_) for k_ in ("altyazi", "ben", "karsi")}; s["hatirlat"] = hatirlat_view(); s["soz"] = soz_view() if "soz_view" in globals() else None; s["kapi"] = kapi_view() if "kapi_view" in globals() else None; s["toplanti_hatirlat"] = that_view(); s["eposta"], s["eposta_ben"] = eposta_tur(), eposta_ben(); s["eposta_hesap"] = str(AYAR.get("eposta_adres") or "") or None; s["eposta_ayar"] = AYAR.get("eposta") or ""; s["posta"] = posta_view(); s["tazi"] = tazi_view() if "tazi_view" in globals() else None; s["ayarlar"] = ayarlar_view(); s["guncelleme"] = guncelleme_view(); s.pop("_ben_eklenti", None); ek = s.pop("_eklenti_kurulu", None); s["eklenti_kurulu"] = {"age_s": round(time.time() - ek["t"]), "ver": ek["ver"]} if ek else None; s["tail"] = tail(); s["ceviri"] = ceviri_view(); s["seslendirme"] = dict(gemini_view() if gemini_acik() else dict(pocket_view() or {}, motor="pocket") if pocket_acik() else {"motor": "mac"}, toplanti=toplanti_ses_motoru()[0]); s["gemini_gunluk"] = gemini_gunluk_view(); s.update(cards_view()); s["agenda"] = agenda() if gundem_gorunur() else {"title": "Gündem yok", "items": []}
+            s["kart_katmani"] = kart_katmani_acik()  # kartları Mac'in kart katmanı gösteriyor: şerit ve panel listeyi göstermez
             dk = dk_view() if "dk_view" in globals() else None  # 6 Kasım: döküm kontrolü (yalnız geliştirici + ses arşivi açık)
             if dk: s["dokum_kontrol"] = dk
-            s["animsatici"] = anim_view() if "anim_view" in globals() else None  # S258
-            s["mutabakat"] = mtb_view() if "mtb_view" in globals() else None  # zekâ Y1: gece mutabakat önerileri (pano "Doğru mu?" satırları)
             s["kesisim"] = kesisim_ozet()  # 12 Kasım: Kesişim çözücü özeti (kesisim.json "cozum"; yoksa None)
-            s["is_kopya"] = ik_status() if "ik_status" in globals() else None  # 10 Kasım: iş kopyası taraması (taranan, bekleyen soru, son tur, otomatik birleşen)
             so = so_view()  # 3 Kasım: öğrenen sözlük — son çalışma, öğrenilen, bekleyen (döngü hiç çalışmadıysa alan yok)
             if so: s["sozluk_ogrenme"] = so
             s["beyin"] = sg_durum_view()  # Faz 11: işlerin yapay zekâ seçimi + sağlık
@@ -2624,7 +2532,7 @@ class H(BaseHTTPRequestHandler):
                 try: s["extension"]["age_s"] = round((datetime.datetime.now() - datetime.datetime.fromisoformat(s["extension"]["seen"])).total_seconds())
                 except Exception: s["extension"]["age_s"] = None
             return self._json(s)
-        if yol == "/kimlik":  # A1: ?ad=<ad> → kimlik_coz; adsız → kayıtlardaki eşlenemeyenler (yalnız okuma)
+        if yol == "/kimlik":  # A1: ?ad=<ad> → kimlik_coz (yalnız okuma)
             import urllib.parse; m = re.search(r"[?&]ad=([^&]{1,200})(?:&|$)", self.path); ad = urllib.parse.unquote_plus(m.group(1)) if m else ""
             return self._json(kimlik_view(ad) if "kimlik_view" in globals() else {"durum": "hata", "hata": "kimlik yok"})
         if yol == "/kisi-ozet":  # Mac Kişiler'de yalnız sayılar (aktarici/talimat.py kisi_ozet; ad/iletişim verisi yok); ?kurum=1 kuruma göre ilk 10
@@ -2695,7 +2603,6 @@ class H(BaseHTTPRequestHandler):
         r = ROTA_POST.get(self.path)  # rota tablosu (tam yol, sorgu dahil — eski zincir gibi); bulunmazsa aşağıdaki eski zincir
         if r:
             if r[1] and not pano: return self._json({"ok": False, "err": "köken"}, 403)  # pano=True: yalnız pano (aynı köken + anahtar)
-            if r[3] and not defter_acik(): return self._json({"ok": False, "err": "kapalı"})  # v0.261.0: defter kapalı — yazan uç yerinde, iş yapmaz
             return r[0](self, p, {"yetkili": yetkili, "pano": pano, "serit": serit, "o": o})
         if self.path == "/card-ack":  # onay kartının Onayla/Reddet'i yalnız anahtarlı istemciden (#76)
             if p.get("status") in ("onaylandi", "reddedildi") and not yetkili: return self._anahtar_yok()
@@ -2714,9 +2621,6 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/tazi":
             if p.get("islem") == "rapor" and not pano: return self._json({"ok": False, "err": "köken"}, 403)  # 12 Kasım: rapor metni yalnız pano (aynı köken + pano anahtarı)
             return self._json(tazi_islem(p) if "tazi_islem" in globals() else {"ok": False, "err": "yok"})  # 11 Kasım: Tazı taraması iste/durum — yalnız anahtarlı (aktarici/tazi-kos.py; gizli kipte ve ayar tazi kapalıyken çalışmaz)
-        if self.path == "/dusunme":  # günlük düşünme turu: calistir | dogru | yanlis | gordu — yalnız pano (aktarici/dusunme.py)
-            if not pano: return self._json({"ok": False, "err": "köken"}, 403)
-            return self._json(dus_islem(p))
         if self.path == "/pano-ac":  # v0.105.0: panoyu menü uygulamasının Mac penceresinde aç (kurulum, eklentinin "Panoyu aç"ı) — anahtarla;
             # menü uygulaması son 60 sn'de yoklamadıysa pencere: false → istemci eskisi gibi tarayıcıda açar
             if time.time() - STATE.get("_menu_yokluyor", 0) > 60: return self._json({"ok": True, "pencere": False})
@@ -2744,8 +2648,6 @@ class H(BaseHTTPRequestHandler):
             # 5 Kasım: kutuya yazılan HER ŞEY asistana gider; not mu soru mu talimat mı ayrımını asistan yapar (notlar.py kutu_*: cevaptaki [NOT: …] ve
             # [SÖZLÜK: yanlış => doğru] etiketleri). Toplantı oturumu izliyorsa (izle yoklaması, ya da arka plandaki oturum kullanıcıyı bekliyor) eski yol aynen:
             # yazı oturuma / dökümde not + GİRDİ olayı. Asistan hiç çalışamazsa yazı not olarak kalır ve panoda söylenir (yedek). ⌘Enter ve başta ? hâlâ doğrudan soru.
-            if p.get("kayit"):  # 10 Kasım: Kararlar ve işler → «asistana sor»: kayıt bağlamıyla Konuş'un yazılı turu (aktarici/eylem-menu.py marvin_kayit_baslat); gizli kayıt/kipte çalışmaz
-                r = marvin_kayit_baslat(p); return self._json(dict(r, tur="asistan") if r.get("ok") else r)
             tur, metin = girdi_ayir(p.get("text"))
             if not metin: return self._json({"ok": False, "err": "boş"}, 400)
             soru = tur == "soru" or bool(p.get("soru")); bos = toplantisiz()
@@ -2833,8 +2735,6 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 # --- Rota tablosu işleyicileri (yukarıdaki ROTA_GET / ROTA_POST; gövdeler eski do_GET/_post dallarından harfi harfine) ------------------------------------------------
-@rota("GET", "/animsatici")
-def _g_animsatici(self, yol): return self._json(anim_view() if "anim_view" in globals() else {})  # S258
 @rota("GET", "/toplanti-oturum")
 def _g_toplanti_oturum(self, yol):  # v0.111.0: arka plandaki toplantı oturumunun iletileri (?n=<son görülen>)
     m = re.search(r"[?&]n=([0-9]{1,9})(?:&|$)", self.path); return self._json(toplanti_oturum_mesajlar(int(m.group(1)) if m else 0))
@@ -2878,12 +2778,6 @@ def _p_toplanti_rapor(self, p, k): return self._json(toplanti_rapor_yaz(p))  # C
 def _g_prova(self, yol): return self._json(prova_view())  # Prova odası durumu (aktarici/prova.py; kişi adı/döküm içerir — anahtarlı)
 @rota("GET", "/bugun-veri")
 def _g_bugun_veri(self, yol): return self._json(bugun_veri_view())
-@rota("GET", "/is-kopya")
-def _g_is_kopya(self, yol): return self._json(ik_view() if "ik_view" in globals() else {"ok": False, "sorular": [], "birlesen": []})  # aynı iş olabilir çiftleri (aktarici/is-kopya.py; anahtarlı)
-@rota("GET", "/belge-oneri")
-def _g_belge_oneri(self, yol): return self._json(belge_oneri_view())  # belgeden iş önerisi (aktarici/eylem-menu.py; anahtarlı)
-@rota("GET", "/kayit-menu")
-def _g_kayit_menu(self, yol): return self._json(kayit_menu_view(self.path))  # eylem menüsü bilgisi (anahtarlı)
 @rota("GET", "/izleme")
 def _g_izleme(self, yol): return self._json(izleme_view())
 @rota("GET", "/arastirma")
@@ -2892,18 +2786,8 @@ def _g_arastirma(self, yol): return self._json(arastirma_view((re.search(r"[?&]i
 def _g_kesisim_json(self, yol): return self._json(kesisim_sayfa_veri())  # Kesişim sayfası verisi (anahtarlı; geliştirici)
 @rota("GET", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk")
 def _g_dokum_kontrol_liste(self, yol): return self._json(dk_istek(yol, self.path))  # döküm kontrolü (geliştirici; anahtarlı)
-@rota("GET", "/ortak")
-def _g_ortak(self, yol): return self._json(ortak_view())  # A3 ortak klasör durumu (aktarici/ortak-klasor.py)
-@rota("GET", "/kayitlar")
-def _g_kayitlar(self, yol): return self._json(kayitlar_view(self.path))  # Kararlar ve işler görünümü (anahtarlı)
-@rota("GET", "/kapanis-turu")
-def _g_kapanis_turu(self, yol): return self._json(kapanis_view() if "kapanis_view" in globals() else {"ok": False})  # toplantı başında kapanış turu (aktarici/toplanti-oturum.py)
-@rota("GET", "/gundem-taslagi")
-def _g_gundem_taslagi(self, yol): return self._json(gundem_taslagi_view(self.path))  # hazırlık kartındaki gündem taslağı (anahtarlı)
 @rota("GET", "/vt-bellek")
 def _g_vt_bellek(self, yol): return self._json(vt_bellek_view())  # 3 Kasım: yalnız sayılar + aktarıcının açılış kimliği (vt-izle yeniden gönderme kararı); adlar dönmez
-@rota("GET", "/eposta-onemli")
-def _g_eposta_onemli(self, yol): return self._json(et_view() if "et_view" in globals() else {"ok": True, "izin": False})  # önemli e-posta ve cevapsız konu (aktarici/eposta-takip.py)
 @rota("GET", "/posta-uslup")
 def _g_posta_uslup(self, yol):  # toplanti-claude.py posta-uslup: kullanıcının bu kişiye gönderdiği son iletiler, yalnız takip e-postasının üslubu için (aktarici/posta.py)
     from urllib.parse import urlsplit, parse_qs
@@ -2930,24 +2814,10 @@ def _p_eylem(self, p, k):  # kuyruğa iş — yalnız anahtarlı (toplanti-claud
 def _p_ilet(self, p, k): return self._json(talimat_ilet(p))  # v0.115.2: toplantı oturumunun başka oturuma iletisi → onay kartı — yalnız anahtarlı (geçiş listesinde yok)
 @rota("POST", "/prova")
 def _p_prova(self, p, k): return self._json(prova_islem(p))  # Prova odası: oner|baslat|cevap|atla|yeniden|kisi|bitir|sifirla (anahtarlı; geçiş listesinde yok)
-@rota("POST", "/karar-onay", "/is-durum", defter=True)
-def _p_karar_onay(self, p, k): return self._json(bugun_yaz(self.path, p))  # Bugün: teyit eki kaldır / iş yapıldı (anahtarlı; geçiş listesinde yok)
 @rota("POST", "/dokum-kontrol")
 def _p_dokum_kontrol(self, p, k): return self._json(dk_islem(p))  # döküm kontrolü: kaydet | bitir | yenile | kapat | sozluk (anahtarlı; geliştirici)
-@rota("POST", "/ortak", defter=True)
-def _p_ortak(self, p, k): return self._json(ortak_islem(p))  # A3: {"islem": "esitle"} hemen bir tur (anahtarlı)
 @rota("POST", "/yaklasan-tarihler")
 def _p_yaklasan_tarihler(self, p, k): return self._json(kt_islem(p))  # taslak (kutlama; gönderim yok) | yoksay (anahtarlı; geçiş listesinde yok)
-@rota("POST", "/is-kopya", defter=True)
-def _p_is_kopya(self, p, k): return self._json(ik_islem(p) if "ik_islem" in globals() else {"ok": False, "err": "yok"})  # birlestir | ayri | geri_al (anahtarlı; geçiş listesinde yok)
-@rota("POST", "/belge-oneri", defter=True)
-def _p_belge_oneri(self, p, k): return self._json(belge_oneri_islem(p))  # öneriyi kayda al (kayit_olustu + is_atandi) ya da reddet (anahtarlı)
-@rota("POST", "/kayit-eylem", defter=True)
-def _p_kayit_eylem(self, p, k): return self._json(kayit_eylem_islem(p))  # eylem menüsü: ertele/böl/gündem/ata/taslak/onay/Geri al — her biri bir olay (anahtarlı; geçiş listesinde yok)
-@rota("POST", "/kayit-not", defter=True)
-def _p_kayit_not(self, p, k): return self._json(kayit_not_ekle(p))  # «Kayda not olarak ekle» (asistanın cevabı → yorum_ekle; tıklama onaydır; anahtarlı, geçiş listesinde yok)
-@rota("POST", "/disa-aktar", defter=True)
-def _p_disa_aktar(self, p, k): return self._json(disa_aktar_islem(p))  # Bugün: kararlar ve işler CSV/JSON dosyasına (anahtarlı; geçiş listesinde yok)
 @rota("POST", "/toplanti-oturum")
 def _p_toplanti_oturum(self, p, k): return self._json(toplanti_oturum_islem(p))  # v0.111.0: yaz | sec | durdur | terminal | kapat (anahtarlı; geçiş listesinde yok)
 @rota("POST", "/izin-iste")
@@ -2985,26 +2855,12 @@ def _p_takvim_toplanti(self, p, k):  # panodaki takvimden toplantı oluştur / �
 @rota("POST", "/duman", pano=True)
 def _p_duman(self, p, k):  # Deneme toplantısı: başlat | bitir — yalnız pano (aktarici/duman.py)
     return self._json(duman_islem(p))
-@rota("POST", "/mail-ac", pano=True)
-def _p_mail_ac(self, p, k):  # panodaki "Mail'i aç" (Mail kapalı uyarısı) — yalnız pano; Mail'i arka planda açar
-    return self._json(posta_mail_ac() if "posta_mail_ac" in globals() else {"ok": False, "err": "yok"})
-@rota("POST", "/eposta-onemli", pano=True, defter=True)
-def _p_eposta_onemli(self, p, k):  # taslak | ertele | yoksay — yalnız pano (aktarici/eposta-takip.py); taslak göndermez
-    return self._json(et_islem(p))
 @rota("POST", "/kesisim", pano=True)
 def _p_kesisim(self, p, k):  # Kesişim sayfasında "Geri al" — yalnız pano köken + anahtar
     return self._json(kesisim_geri_al(p))
 @rota("POST", "/tepki", pano=True)
-def _p_tepki(self, p, k):  # 12 Kasım: "işe yaradı / yanlış" tepkisi (Tazı raporu, Kesişim, e-posta) — yalnız pano; canli/tepki.jsonl: zaman, kaynak, id, deger (metin yok)
+def _p_tepki(self, p, k):  # 12 Kasım: "işe yaradı / yanlış" tepkisi (Tazı raporu, Kesişim) — yalnız pano; canli/tepki.jsonl: zaman, kaynak, id, deger (metin yok)
     return self._json(tepki_yaz(p))
-@rota("POST", "/mutabakat", defter=True)
-def _p_mutabakat(self, p, k): return self._json(mtb_islem(p) if "mtb_islem" in globals() else {"ok": False, "err": "yok"})  # zekâ Y1: {"kayit", "islem": onay|red} · {"islem": "calistir"} — anahtarlı (geçiş listesinde yok); gizli kipte reddedilir
-@rota("POST", "/proaktif", pano=True, defter=True)
-def _p_proaktif(self, p, k):  # toplantı sonrası açık uç hatırlatması: sor | kapat | gordu — yalnız pano (aktarici/toplanti-sonrasi.py)
-    return self._json(pro_islem(p))
-@rota("POST", "/animsatici", pano=True)
-def _p_animsatici(self, p, k):  # S258: simdi | listeler — yalnız pano
-    return self._json(anim_islem(p))
 @rota("POST", "/toplanti-hatirlat", pano=True)
 def _p_toplanti_hatirlat(self, p, k):  # planlı toplantı hatırlatması: hazirlik | ac | kapat — yalnız pano (aktarici/toplanti-hatirlat.py)
     return self._json(that_islem(p))
@@ -3057,7 +2913,7 @@ def _p_agenda_aktif(self, p, k):  # izle konuşulan gündem maddesini tahmin ede
     i = p.get("i"); STATE["agenda_aktif"] = int(i) if isinstance(i, int) else None; return self._json({"ok": True})
 
 if __name__ == "__main__":
-    restore_state(); load_cards(); eylem_yukle(); son_yukle(); pro_yukle(); that_baslat(); brifing_yukle(); anahtar_yardimcisi_kur()
+    restore_state(); load_cards(); eylem_yukle(); son_yukle(); that_baslat(); brifing_yukle(); anahtar_yardimcisi_kur()
     threading.Thread(target=_takvim_dongu, daemon=True).start()
     threading.Thread(target=_yerel_ses_dongu, daemon=True).start()
     threading.Thread(target=menu_baslat, daemon=True).start()  # ayar menu_cubugu

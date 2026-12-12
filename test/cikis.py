@@ -2,12 +2,12 @@
 # Dış çıkış kapısı (19 Kasım 2026; aktarici/cikis.py cikis_izin, aktarici/web-kapi.py web metin kapısı; mimari denetim 4 B2–B4, R1/R5).
 #   1) Durağan (AST): relay.py, aktarici/*.py ve kök *.py içindeki her ağ çağrısı (urlopen, HTTP(S)Connection, create_connection, requests, curl/gh alt süreci) aynı işlevde
 #      (ya da onu saran işlevde) cikis_izin'i — doğrudan ya da aynı dosyadaki bir kapı işlevi üzerinden — soruyor; değilse İSTİSNA listesinde gerekçesiyle duruyor.
-#      Ağa modül/alt süreç üzerinden çıkan bölüm işlevleri (Firestore, Tazı, Anımsatıcılar, toplantıya ses, toplantı oturumunun web izni) GEREKLI_KAPI listesinde.
+#      Ağa modül/alt süreç üzerinden çıkan bölüm işlevleri (Tazı, toplantıya ses, toplantı oturumunun web izni) GEREKLI_KAPI listesinde.
 #      Yönlendirilen dosyalarda "gizli_acik yoksa engelleme" (fail-open) kalıbı kalmamış.
 #   2) Birim: web metin kapısı (kurgu adlar ve döküm): uzunluk, e-posta, uzun sayı, iç kişi adı, dış katılımcı serbest (S208), 6 sözcüklük alıntı; adres yolu.
 #   3) Gizli kip: cikis_izin her hedefte ret, yalnız beta teknik sayaçları geçer; kapı yoksa / gizli_acik yoksa / hata verirse gizli (fail-closed); bilinmeyen hedef ret.
 #      teshis.cikis_izin ve tazi_cikis tek başına (gizli.json) fail-closed; Konuş kancası (ayrı süreç) gizli/klasör yok/bozuk süzgeçte reddeder, süzgeçteki adı yakalar.
-#      Bölüm düzeyi: gemini-ses (gizli kipte istek atılmaz), sozluk-hakem _hk_istek, basecamp _bc_http.
+#      Bölüm düzeyi: gemini-ses (gizli kipte istek atılmaz), sozluk-hakem _hk_istek.
 # Ağ yok, port açılmaz, gerçek servis çağrılmaz. Kurgu veri.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/cikis.py      (kaldı → çıkış 1)
 import ast, glob, json, os, re, subprocess, sys, tempfile, threading, time
@@ -24,9 +24,6 @@ def oku(y): return open(os.path.join(KOD, y), encoding="utf-8").read()
 AG = {"urlopen", "HTTPSConnection", "HTTPConnection", "create_connection"}
 ISTISNA = {  # (dosya, işlev) → neden: kapı gerekmeyen ya da başka kapıdan geçen ağ çağrısı
     ("aktarici/beyin.py", "_ac"): "model sağlayıcısı (S146): model çağrısı kapi.py kapi_model'den geçer (test/gizli-kapi.py)",
-    ("basecamp-baglan.py", "http"): "tek seferlik OAuth kurulum komutu (kullanıcı Terminal'de çalıştırır; aktarıcı dışı)",
-    ("basecamp-baglan.py", "proje_say"): "tek seferlik OAuth kurulum komutu (yalnız okuma)",
-    ("ortak_bulut.py", "_http"): "Firestore modülü: aktarıcıda tek çağıran ortak-klasor.py _ort_firestore (GEREKLI_KAPI); tek başına giris/kur komutu kullanıcıdan",
     ("relay.py", "_guncelleme_dongu"): "yalnız GET yayin.json / manifest.json (veri gitmez); relay.py bu dalgada başka oturumda",
     ("whisper-isci.py", "__init__"): "yerel whisper-server (127.0.0.1)", ("whisper-isci.py", "istek"): "yerel whisper-server (127.0.0.1)",
     ("toplanti-claude.py", "geri_bildirim_cmd"): "gh issue list / auth token: yalnız okuma, içerik gitmez",
@@ -37,7 +34,7 @@ ISTISNA_DOSYA = {
     "toplanti-claude.py": "A.relay (127.0.0.1) yerel aktarıcı uçları; dış çıkış yalnız gh (yukarıda)",
 }
 GEREKLI_KAPI = {  # ağa modül/alt süreç/yardımcı uygulama üzerinden çıkan bölüm işlevleri: gövdede cikis_izin (ya da aynı dosyadaki kapı işlevi)
-    ("aktarici/ortak-klasor.py", "_ort_firestore"), ("aktarici/tazi-istemci.py", "tazi_cagir"), ("aktarici/animsatici.py", "_anim_yardimci"),
+    ("aktarici/tazi-istemci.py", "tazi_cagir"),
     ("aktarici/toplantiya-ses.py", "toplantiya_soyle"), ("aktarici/toplanti-oturum.py", "_topo_web_red"), ("teshis.py", "gonder"), ("teshis.py", "_bekleyenleri_gonder"),
     ("aktarici/gemini-ses.py", "_gemini_oku"), ("aktarici/gemini-ses.py", "gemini_onceden"), ("aktarici/saglayici.py", "sg_anahtar_dene"),
 }
@@ -83,7 +80,7 @@ for d, a in sorted(GEREKLI_KAPI):
     f = fns.get(a)
     ok(f"kapıdan geçiyor: {d} {a}", bool(f) and (_isaret(f) or bool(_cagrilar(f) & kapi)))
 FAIL_OPEN = re.compile(r'"gizli_acik" in globals\(\) and (bool\()?gizli_acik\(\)')
-YONLENEN = ["aktarici/gemini-ses.py", "aktarici/basecamp-oku.py", "aktarici/animsatici.py", "aktarici/toplantiya-ses.py", "aktarici/sozluk-hakem.py", "aktarici/bas-konus.py",
+YONLENEN = ["aktarici/gemini-ses.py", "aktarici/toplantiya-ses.py", "aktarici/sozluk-hakem.py", "aktarici/bas-konus.py",
             "aktarici/kisi-modeli.py", "aktarici/talimat.py", "aktarici/notlar.py", "aktarici/toplanti-oturum.py", "aktarici/tazi-istemci.py", "aktarici/cikis.py"]
 for d in YONLENEN: ok(f"fail-open kalıp yok: {d}", not FAIL_OPEN.search(oku(d)))
 kk = oku("aktarici/konus-web-kanca.py")
@@ -118,7 +115,7 @@ def ns(gizli=False, **ek):
     if gizli is not None: n["gizli_acik"] = (lambda: gizli) if not callable(gizli) else gizli
     n.update(ek); exec(compile(oku("aktarici/cikis.py"), "cikis.py", "exec"), n); return n
 HEDEF = sorted(ns()["CIKIS_TABLO"])
-ok("tablo beklenen hedefleri içeriyor", {"gemini_tts", "gemini_api", "web_arama", "web_getir", "basecamp", "animsatici", "firestore", "drive", "kaggle", "beta", "tazi", "github_rapor", "toplanti_ses", "saglayici", "bilgi_kaynagi"} <= set(HEDEF))
+ok("tablo beklenen hedefleri içeriyor", {"gemini_tts", "gemini_api", "web_arama", "web_getir", "drive", "kaggle", "beta", "tazi", "github_rapor", "toplanti_ses", "saglayici", "bilgi_kaynagi"} <= set(HEDEF))
 def _hata(): raise RuntimeError("x")
 for ad, g in [("gizli açık", True), ("gizli_acik yok", None), ("gizli_acik hata", _hata)]:
     n = ns(gizli=g)
@@ -202,14 +199,5 @@ try:
     ok("hakem: kapı yoksa istek yok (0, '')", HK["_hk_istek"]("m", {})[:2] == (0, ""))
     ok("hakem: gizli belirlenemiyorsa kapalı", HK["hakem_acik"]() [0] is False)
 except Exception as e: ok("hakem bölümü yüklenebildi", False, repr(e)[:200])
-BC = {"__name__": "bc", "os": os, "time": time, "json": json, "re": re, "threading": threading, "AYAR": {}, "BASE": tempfile.mkdtemp(), "BC_URLOPEN": lambda *a, **k: (_ for _ in ()).throw(AssertionError("ağa çıktı"))}
-try:
-    exec(compile(oku("aktarici/basecamp-oku.py"), "basecamp-oku.py", "exec"), BC)
-    BC["cikis_izin"] = lambda h, t, v=None: (False, "gizli kip")
-    try: BC["_bc_http"]("https://3.basecampapi.com/x"); ok("basecamp: gizli kipte istek yok", False, "istisna yok")
-    except OSError as e: ok("basecamp: gizli kipte istek yok", "dış çıkış" in str(e), str(e))
-    except AssertionError as e: ok("basecamp: gizli kipte istek yok", False, str(e))
-except Exception as e: ok("basecamp bölümü yüklenebildi", False, repr(e)[:200])
-
 print(f"\n{len(HATA)} hata" if HATA else "\ncikis: tamam")
 sys.exit(1 if HATA else 0)

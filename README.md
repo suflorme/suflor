@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <b>Mac'inde çalışan kişisel sesli asistan.</b> Gününü planlar, toplantında kulağına fısıldar, işlerini ve e-postalarını takip eder; projeni bilir.
+  <b>Mac'inde çalışan kişisel sesli asistan.</b> Toplantında kulağına fısıldar, takvimine bakar, sorularını projenin belgelerinden cevaplar; projeni bilir.
 </p>
 
 <p align="center">
@@ -32,20 +32,17 @@ yanında duran kişisel bir asistan. Ona bir ad koyarsın, yazarak ya da sesle k
 
 ## Gün boyu yanında
 
-- **Sabah:** *Günün özeti* o gün sana düşeni gösterir: günün odağı, karar bekleyen işler, dünden bu yana değişenler.
-- **İstediğin an:** Mac'in her yerinde Option + Shift + Boşluk'u basılı tutup sorarsın ya da sohbet panelinden yazarsın. Web'de arar, e-posta taslağı hazırlar, takvimine hatırlatma ekler.
-- **E-posta, işler, takvim:** cevap bekleyen e-postaları listeler, işlerini Mac Anımsatıcılar'a eşitler, takvimine bakıp boş zamanını söyler.
+- **Sabah:** *Günün özeti* o gün sana düşeni gösterir: bugünkü toplantılar, senden beklenenler, sıradaki ve son toplantı.
+- **İstediğin an:** Mac'in her yerinde Option + Shift + Boşluk'u basılı tutup sorarsın ya da sohbet panelinden yazarsın. Web'de arar, e-posta taslağı hazırlar, sesle söylediğin hatırlatmayı takvimine ekler.
+- **E-posta ve takvim:** asistana e-postalarını sorabilirsin, takvimine bakıp boş zamanını söyler.
 - **Toplantıda:** konuşmayı dinler, konuya uyan bilgiyi kaynağıyla bir karta koyar, istersen toplantıya sesle katılır.
-- **Toplantıdan sonra:** kararları ve işleri kapanış turuyla toparlar, açık kalanı sonra hatırlatır.
-- **Zamanla öğrenir:** gece kayıtlarına bakıp neyi öğrendiğini yazar; sen *Doğru* ya da *Yanlış* dersin.
+- **Toplantıdan sonra:** özet, kararlar ve işlerle bir rapor taslağı hazırlar; raporu seçtiğin projeye gönderirsin.
+- **Zamanla öğrenir:** toplantılarda yanlış yazılan ad ve terimleri sözlüğe aday yapar; sen onaylayınca bir sonraki toplantıda doğru yazılır.
 
 ## Günün özeti
 
-Sabahları pano, o gün sana düşeni tek bakışta gösterir: günün odağı, karar bekleyen işler, dünden bu yana **Yeni** ya da **Değişti** diye işaretlenenler.
-Her satırın yanında tek tıkla yapılacak iş vardır: *Onayla*, *Yapıldı*, *Taslağını hazırla*. Asistan gece boyunca kayıtlarına bakıp neyi öğrendiğini de yazar;
-*Dün öğrendiklerim* altında **Doğru** ya da **Yanlış** diyerek düzeltirsin, o da bir sonraki sefere kullanılır.
-
-<p align="center"><img src="gorsel/gun.png" alt="Günün özeti: bugünün odağı, dikkat bekleyen kararlar (Yeni, Değişti), Taslağını hazırla ve Onayla düğmeleri; Dün öğrendiklerim satırında Doğru ve Yanlış" width="100%"></p>
+Sabahları pano, o gün sana düşeni tek bakışta gösterir: bugünkü toplantılar, senden beklenenler (örneğin toplantıdan çıkan hızlı eylemler, okunmamış sesli talimatlar,
+sözlük önerileri), sıradaki toplantı ve son toplantının çıktısı. **Dinle** düğmesi günün özetini sesli okur.
 
 ## Asistanına adıyla seslen
 
@@ -59,9 +56,8 @@ Kurulumda asistanına bir ad koyarsın; panoda, kartlarda ve seste yalnız o ad 
 - **Web'de arar:** *"Defne, bu firma hakkında ne biliniyor?"* ya da sana verdiğin bir bağlantıyı okuması gibi güncel bilgi isteklerinde internete bakar.
   Aramaya yalnız sorudaki konu gider; gizli toplantıda kapalıdır.
 - **Taslak hazırlar:** *"Defne, Ayşe'ye toplantı notlarını e-posta olarak hazırla."* Taslak Mac'in Mail uygulamasında açılır; göndermek her zaman sende.
-  Bir iş ya da karar sahibine e-posta ya da Teams mesajı taslağı da hazırlar.
-- **Sesle yönetir:** *"Defne, kararları göster"* dersen pano o bölümde açılır; *"gündeme ekle: …"*, *"toplantıyı başlat"*, *"toplantıyı bitir"* (bitirmeden önce sesli "evet" ister).
-- **E-postalar ve Anımsatıcılar:** panoda cevap bekleyen e-postaların listesi (zinciri okuyarak değerlendirilir) ve istersen kendi işlerinin Mac Anımsatıcılar'a eşitlenmesi var; ayrıntı [Kılavuz](KILAVUZ.md#e-postalar-ve-anımsatıcılar).
+  - **Sesle yönetir:** *"Defne, takvimi göster"* dersen pano o bölümde açılır; *"gündeme ekle: …"*, *"toplantıyı başlat"*, *"toplantıyı bitir"* (bitirmeden önce sesli "evet" ister).
+- **E-posta sorusu:** Mac Mail okuma açıksa asistana *"Ayşe'den gelen son iletide ne istiyordu?"* diye sorabilirsin; ayrıntı [Kılavuz](KILAVUZ.md#e-posta-taslakları).
 - **Başka oturuma iş:** *"Defne, bunu proje oturumuna ilet"* dediğinde ileti bir onay kartıyla sunulur; onaylarsan iletilir.
 - **Hatırlatma:** *"Defne, yarın sabah onda Ali'yi aramamı hatırlat"* dediğinde asistan doğal bir soruyla onay ister; "evet" dersen takvimine
   o saatte uyaran kısa bir etkinlik olarak eklenir. Asistan eklediği işin durumunu bilir; *"onu kaldır"* dersen yine onayınla takvimden siler.
@@ -74,7 +70,7 @@ Kurulumda asistanına bir ad koyarsın; panoda, kartlarda ve seste yalnız o ad 
 
 ## Toplantı akarken canlı veriyle kart
 
-<p align="center"><img src="gorsel/hero.png" alt="Kişisel asistan: solda Günün özeti (bugünün odağı, dikkat bekleyen kararlar), sağda sohbet paneli, ortada toplantı kartı: Toplantıda %12 dendi; kaynakta son 7 günde %8." width="100%"></p>
+<p align="center"><img src="gorsel/hero.png" alt="Kişisel asistan: solda Günün özeti, sağda sohbet paneli, ortada toplantı kartı: Toplantıda %12 dendi; kaynakta son 7 günde %8." width="100%"></p>
 
 <p align="center"><sub>Günün özeti, sağdaki sohbet paneli ve toplantı kartı aynı pencerede; veriler kurgudur.</sub></p>
 
@@ -180,17 +176,15 @@ Kartın yanındaki üç küçük düğme: yaptım, sonraya bırak, gerek yok.
 
 | Önce | Sırasında | Sonra |
 |---|---|---|
-| Toplantıya katıl ya da takvimden **Başlat**. Gündem kurulur; projenin özeti, kişiler ve açık işler hazır olur. | Canlı döküm, kartlar, çeviri; istersen asistan konuşur ya da toplantıyı yönetir. Sağ sütunda **Döküm · Gündem · Asistan** sekmeleri. | Özet ve toplantı çıktısı: kararlar, sahibi ve tarihi belli işler, açık kalanlar. Gündeme göre zihin haritası. PDF ya da e-posta taslağı. Kapanış turuyla işleri ve kararları dakikalar içinde kapatırsın. |
+| Toplantıya katıl ya da takvimden **Başlat**. Gündem kurulur; projenin özeti, kişiler ve açık işler hazır olur. | Canlı döküm, kartlar, çeviri; istersen asistan konuşur ya da toplantıyı yönetir. Sağ sütunda **Döküm · Gündem · Asistan** sekmeleri. | Özet ve toplantı çıktısı: kararlar, sahibi ve tarihi belli işler, açık kalanlar. Gündeme göre zihin haritası. PDF ya da e-posta taslağı. Rapor taslağı hazır olur, projene gönderirsin. |
 
-## Toplantıdan sonra: işler ve kararlar
+## Toplantıdan sonra: rapor
 
-Toplantı bitince asistan kararları ve işleri sana tek tek okutmaz, bir **kapanış turu** açar: her işi *Bitti*, *Ertele*, *Sonra* ile, her kararı *Onayla* ile geçersin.
-Yaptıkların **Kararlar ve işler** panosunda toplanır; sahibi ve tarihi belli işler, açık kalan kararlar, sana atanan işler tek yerde durur.
+Toplantı bitince asistan tek tur çalışır, sana soru sormaz: özet, kararlar ve sahibi belli işlerle bir **rapor taslağı** kurar; panoda ve mini panoda **Rapor hazır** kartı çıkar.
+Proje tahmin edilir, kartta tek tıkla değiştirirsin. **Projeye gönder** raporu (özet, döküm, ekranlar) seçtiğin proje klasörüne yazar; ses gitmez, gizli toplantı gönderilmez.
+Biten toplantıları **Toplantılar** sayfasında bulursun: liste, konuşma şeridi, ses, döküm ve ekranlar bir arada.
 
-<p align="center"><img src="gorsel/kapanis.png" alt="Kapanış turu: açık işler (gecikmiş, yarın, 2 gün sonra) ve teyit bekleyen karar; Bitti, Ertele, İptal, Sonra ve Onayla, Reddet düğmeleri" width="100%"></p>
-
-- **Belgelerden önerilen işler:** projene eklenen belgelerde sana ya da ekibine düşen işler bulunursa panoda öneri olarak çıkar; onaylarsan işe dönüşür, reddedersen unutulur.
-- **Toplantıdan açık uçlar:** toplantı bittikten bir süre sonra, kapanmamış bir iş ya da cevapsız bir soru kalmışsa asistan kısaca hatırlatır. Gizli toplantıda hiç çalışmaz.
+- **Hızlı eylemler:** senin tek adımlık işlerin (takip e-postası, toplantı ayarlama, belge gönderme) kartta tek düğmeyle taslak olarak açılır; hiçbir şey kendiliğinden gitmez.
 - **Acil toplantı:** *"Ali'yle bugün yirmi dakikalık bir toplantı kur"* dersin; Teams, Meet ya da Zoom için hazır bir davet taslağı açılır. Davet kendiliğinden gitmez.
 
 ## Takvim
@@ -200,28 +194,16 @@ Mac Takvim'indeki toplantılar (Google, Exchange, iCloud) Suflor.me'nin kenar ç
 <p align="center"><img src="gorsel/takvim.png" alt="Takvim sayfası, Hafta görünümü: toplantılar hazırlık durumuna göre renkli (hazır, eksik); 17:00 toplantısının ayrıntı kutusunda katılımcılar, düzenleyen, hazırlık durumu, Hazırlığı aç ve Başlat düğmeleri" width="100%"></p>
 
 - **Toplantılar.** Gün, Hafta, Ay ve Saatler (mesai içi ve dışı) görünümleri. Bir toplantıya tıklayınca katılımcıları, platformu (Teams, Meet, Zoom) ve düzenleyeni görürsün; **Başlat** toplantıyı bağlantısıyla başlatır, geçmiş toplantının Suflor kaydı varsa dökümü açılır.
-- **Hazırlık ve gündem taslağı.** Her toplantı hazırlık durumunu renkle gösterir (Hazır, Eksik, Hazırlık yok). **Hazırlığı aç** brifingi gösterir; katılımcılarla ilgili açık işler ve kararlar gündem taslağı olarak gelir (ayrıntı: *Ekipte kullanım*).
+- **Hazırlık.** Her toplantı hazırlık durumunu renkle gösterir (Hazır, Eksik, Hazırlık yok). **Hazırlığı aç** brifingi gösterir.
 - **Uygun zaman bulma.** Asistana "bu hafta ne zaman boşum?" ya da "yarın uygun saatlerim?" diye sorarsan takvimden, çalışma saatlerine (ayar `calisma_saatleri`) göre boş aralıkları söyler.
 
-## Ekipte kullanım
+## Gündem ve dış araçlar
 
-Suflor.me tek kişilik de çalışır; ekip toplantılarında üç işi üstlenir: toplantıya gündem hazırlar, ekibin işlerini takip eder, isterseniz kayıtları ekip üyeleriyle eşitler.
-
-**Toplantıya gündem.** Takvimdeki toplantının katılımcılarıyla önceki toplantılardan açık kalan işler, onay bekleyen kararlar ve cevapsız sorular bir **gündem taslağı** olarak çıkar. Taslağı *Başlat* formunda gündem olarak kullanabilir ya da kopyalayabilirsin.
-
-<p align="center"><img src="gorsel/ekip-gundem-taslak.png" alt="Gündem taslağı: katılımcılardan açık kalan işler, gecikenler ve onay bekleyen kararlar; Başlat'ta gündem olarak kullan ve Kopyala düğmeleri" width="50%"></p>
-
-Toplantı sürerken yan paneldeki **Gündem** sekmesi maddeleri sıralar; konuşulan madde işaretlenir, bitenler tik alır, kalan süre görünür.
+**Toplantıda gündem.** Toplantı sürerken yan paneldeki **Gündem** sekmesi maddeleri sıralar; konuşulan madde işaretlenir, bitenler tik alır, kalan süre görünür.
 
 <p align="center"><img src="gorsel/ekip-gundem-sekme.png" alt="Toplantıda Gündem sekmesi: dört madde, ilki tamamlanmış, ikincisi şu an konuşulan" width="100%"></p>
 
-**Ekibin işleri.** *Kararlar ve işler* sayfasında *Ekibin* görünümü kimin neyi, hangi tarihe kadar yaptığını, kimin geciktiğini ve hangi kararın onay beklediğini gösterir. Kapanış turunda işler sahibine atanır; projene eklenen belgelerde ekibine düşen işler de öneri olarak çıkar.
-
-<p align="center"><img src="gorsel/ekip-isler.png" alt="Kararlar ve işler, Ekibin görünümü: sahibi ve tarihi olan işler, iki gecikmiş iş; üstte ekiple paylaşım durumu" width="100%"></p>
-
-**Ekip eşitlemesi (isteğe bağlı).** Aynı şirketin Google hesabıyla giriş yapan ekip üyelerinin kayıtları eşitlenebilir. Herkes yalnız kendi rolüyle ilgili kaydı görür. Kararlar ve işler başlığının altındaki satır son eşitlemeyi ve gecikmeyi gösterir. Kurulum, davet ve katılım `ortak_bulut.py` ile yapılır (`kur`, `davet`, `katil`); varsayılan kapalıdır. Toplantı ses kaydı ve döküm eşitlenmez.
-
-**Dış araçlar.** Canlı rakam gerektiğinde bilgi kaynakları bağlayıcısı salt okuma ile metrik getirir. Toplantı sonrası e-posta taslağı hazırlanır, göndermek sana kalır. Yol haritasında: proje yönetim aracıyla (ilk olarak Basecamp) iş eşitlemesi.
+**Dış araçlar.** Canlı rakam gerektiğinde bilgi kaynakları bağlayıcısı salt okuma ile metrik getirir. Toplantı sonrası e-posta taslağı hazırlanır, göndermek sana kalır.
 
 ## Projeni ve geçmişini hatırlar
 
@@ -237,7 +219,6 @@ Arama sözcükle sınırlı değildir. Soruda geçen sözcük belgede hiç geçm
   standart bir veritabanında durur. Veritabanı proje klasörüne yazılmaz.
 - **Çelişkiyi yakalar:** konuşmada geçen bir iddia, rakam ya da sorumluluk daha önceki bir belgede ya da toplantıda farklı geçiyorsa
   kaynağıyla söyler.
-- **Karar grafı:** kararlar ve iddialar bu Mac'te birikir. Aynı kişi bir sonraki toplantıda farklı bir rakam söylerse fark edilir.
 - **Toplantılar penceresi:** bütün dökümler tek yerde; dökümlerde ve özetlerde arama yapılır, sonuç tıklayınca ilgili satıra gider.
 - **Öğrenen sözlük:** toplantılarda yanlış yazılan ad ve terimler, sen düzelttikçe ya da asistan fark ettikçe sözlüğe aday olur; sen onaylayınca bir sonraki toplantıda doğru yazılır. İstediğin zaman geri alırsın.
 - **Konuşmacı adları:** toplantı uygulamasının altyazısındaki adlar, kişinin ses iziyle bu Mac'te eşleştirilir. Altyazı olmadığında da

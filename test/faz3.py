@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-# Faz 3–4 — sessiz mod, kart erteleme, "Ne diyeyim?", sözler defteri ve eylem kuyruğu. Yalıtılmış aktarıcı (SUFLOR_TEST_HIZLI: özet bekleme ve gündemsiz erteleme 2 sn) + izle.
+# Faz 3–4 — sessiz mod, kart erteleme, "Ne diyeyim?" ve eylem kuyruğu. Yalıtılmış aktarıcı (SUFLOR_TEST_HIZLI: özet bekleme ve gündemsiz erteleme 2 sn) + izle.
 #   Sessiz: Option + Shift + M (/komut sessiz) açar/kapatır; sessizde SÖYLE/NOT bekler, DUR ve soruya CEVAP geçer; bitince izle
 #   SESSİZ BİTTİ der; --sessiz-ozet kartı bekleyenleri kapatır; özet gelmezse bekleyenler 6 sn sonra (test kipi; gerçekte 90) tek tek görünür.
 #   Ertele: /card-ack "ertele" kartı gizler; gündemde ▶ değişince (ya da gündemsizde süre dolunca) "geri" alanıyla döner.
 #   Ne diyeyim?: /komut ozet → izle NE DİYEYİM (son 2 dk, gündem); --cevap kartı "replik" + "durum" alanıyla, sessizde de geçer.
-#   Sözler: soz ekle / liste / kapat, tarih denetimi, hazirlik --kim açık sözleri getirir.
 #   Eylem kuyruğu: eylem ekle (anahtarsız 401), sunulmadan "hepsi" onaylanmaz, sun → numaralı liste, sohbetten onay (sıra no) ve
 #   panodan red, bekle UYGULA/YAPMA, sonuc yalnız onaylanana, dökümde EYLEM satırı, yeniden başlayınca kuyruk durur.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/faz3.py      (kaldı → çıkış 1)
 import json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
-os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -124,16 +122,8 @@ try:
     kontrol("replik kartı sessizde görünüyor (replik + durum, soru satırı yok)", c.get("replik") and c.get("durum") == "Takvim konuşuluyor" and "q" not in c)
     kontrol("cevaplanan istek bekleyenlerden düştü", not any(x.get("id") == q.get("id") for x in istek("/cards").get("questions", [])))
     istek("/komut", {"tur": "sessiz"})
-    # --- sözler defteri ---
+    # --- yardımcı: toplanti-claude.py çağrısı ---
     tc = lambda *a: subprocess.run([sys.executable, "toplanti-claude.py", "--dir", canli, "--relay", URL, *a], cwd=T, env=ENV, capture_output=True, text=True)
-    a1 = tc("soz", "ekle", "Yedek raporunu gönderecek", "--kim", "Ayla Örnek", "--tarih", "2026-01-05").stdout
-    a2 = tc("soz", "ekle", "Erişim listesini paylaşacak", "--kim", "Deniz T").stdout
-    kontrol("soz ekle: kimlik, kişi, geçen tarih işareti", a1.startswith("s1 [acik] Ayla Örnek") and "GEÇTİ" in a1 and a2.startswith("s2 [acik]"))
-    kontrol("soz ekle: --kim yoksa ve tarih bozuksa red", tc("soz", "ekle", "x").returncode != 0 and tc("soz", "ekle", "x", "--kim", "a", "--tarih", "5.1").returncode != 0)
-    tc("soz", "kapat", "s2")
-    kontrol("soz liste: yalnız açıklar; --hepsi kapananı da", "s2" not in tc("soz", "liste").stdout and "s2 [tutuldu]" in tc("soz", "liste", "--hepsi").stdout)
-    hz = tc("hazirlik", "--kim", "Ayla").stdout
-    kontrol("hazirlik --kim: açık söz ve hazır kart yönergesi", "kapanmamış sözler (Ayla)" in hz and "s1 [acik]" in hz and "durumunu sor" in hz and "s2" not in hz)
     # --- eylem kuyruğu ---
     e1 = tc("eylem", "ekle", "kayit", "Karar: yedek raporu haftalık", "--ayrinti", "kayit.py karar 'yedek raporu haftalık'").stdout
     kontrol("eylem ekle: kuyrukta (bekliyor)", "kuyruğa eklendi" in e1 and "[Kayıt · bekliyor]" in e1)

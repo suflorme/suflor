@@ -49,7 +49,7 @@ for c in RISK: ok(f"G1 Bash kart açar — {c!r}", B(c) is None)
 for a in ("mcp__claude_ai_Outlook__outlook_create_filter", "mcp__claude_ai_Outlook__outlook_set_vacation", "mcp__x__update_file", "mcp__x__sharepoint_upload_file", "mcp__x__get_budget_set", "mcp__x__run_report", "mcp__x__unknown_tool"):
     ok(f"G1 MCP kart açar — {a}", f(a, {}) is None)
 for a in ("mcp__claude_ai_Outlook__outlook_email_search", "mcp__x__get_store_sales", "mcp__x__list_threads", "mcp__x__search_threads", "mcp__x__read_file_content", "mcp__x__get_thread", "mcp__x__view_page",
-          "mcp__suflorvt__vt_sema", "mcp__suflorvt__vt_sor", "mcp__suflorvt__kisi_bul", "mcp__suflorvt__kayit_listele", "mcp__suflorvt__kayit_tarihce", "mcp__suflorvt__kisi_ozet"):
+          "mcp__suflorvt__vt_sema", "mcp__suflorvt__vt_sor", "mcp__suflorvt__kisi_bul", "mcp__suflorvt__kisi_ozet"):
     ok(f"G1 MCP okuma kendiliğinden — {a}", f(a, {}) == a)
 ok("G1 göreli Write proje klasörüne göre çözülür", f("Write", {"file_path": "relative.md"}) == "Write")
 ok("bitiyor: bilinmeyen araç sorulur", f("WebFetch", {"url": "https://x"}) is None)

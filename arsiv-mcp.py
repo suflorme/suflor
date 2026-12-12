@@ -5,12 +5,10 @@
 #  - toplantı listesi, arama, döküm: aktarıcının /toplantilar uçları (127.0.0.1, X-Suflor-Anahtar = <canlı klasör>/kart-anahtari.txt; anahtar yoksa
 #    ya da reddedilirse araç hata döner). Aktarıcı kapalıysa bu araçlar "aktarıcı yanıt vermiyor" der.
 #  - özet: aktarıcının kayıt dosyası son-toplantilar.jsonl'in gösterdiği özet kopyası (canlı klasörün içinde olmalı).
-#  - karar, iş, açık soru: karar grafı (canli/karar-grafi.sqlite); yazma yapi.py'nin işlevleriyle (soz_kapat, karar_onayla, karar_yaz) — hepsi olay günlüğüne
-#    kaynak "arsiv-mcp" ile yazar (A0); toplanti-claude.py soz/yapi ile aynı yol. Teyit artık alan (onay); metinde bugünkü biçimde "(teyit bekliyor — …)" görünür.
+#  - v0.262.0: karar, iş ve açık soru araçları kalktı (Suflor ayrı kayıt tutmaz; takip ilgili projede).
 # Gizli toplantılar (dökümde **GİZLİ** satırı ya da özet kaydında gizli: true) hiçbir araçta dönmez; listede, aramada, kararda, işte yok.
-# Yazma araçları (is_durumu, karar_onayla, karar_duzelt): ilk çağrı yazmaz, {"onay_gerekli": true, "ozet": …} döner; aynı çağrı "onayla": true ile uygular.
 # Kullanım (örnek yapılandırma KILAVUZ.md "Claude'dan arşive erişim"): python3 -B arsiv-mcp.py [--dir <canlı klasör>] [--relay http://127.0.0.1:<port>]
-import argparse, datetime, json, os, re, sqlite3, sys, urllib.error, urllib.parse, urllib.request
+import argparse, json, os, re, sys, urllib.error, urllib.parse, urllib.request
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -50,39 +48,6 @@ def aktarici(yol, parametre=None):
 import yapi
 def _kayitlar(): return yapi.son_kayitlar(DIR)
 def gizli_mi(i, kayitlar=None): return yapi.gizli_mi(DIR, i, kayitlar)
-
-# --- karar grafı ------------------------------------------------------------------------------------------------------
-def _graf_yol(): return os.path.join(DIR, "karar-grafi.sqlite")
-_HAZIR = []
-def graf_oku(sorgu, param=()):
-    if not os.path.exists(_graf_yol()): return []
-    if not _HAZIR:  # şema eskiyse bir kez göç (yapi._db); sonra salt okuma
-        try: yapi.graf_hazir(DIR); _HAZIR.append(1)
-        except sqlite3.Error as e: raise AracHatasi(f"karar grafı açılamadı ({e.__class__.__name__})")
-    try:
-        c = sqlite3.connect("file:" + urllib.parse.quote(_graf_yol()) + "?mode=ro", uri=True, timeout=5)
-        try: return c.execute(sorgu, param).fetchall()
-        finally: c.close()
-    except sqlite3.Error as e: raise AracHatasi(f"karar grafı okunamadı ({e.__class__.__name__})")
-KOLON = "id, toplanti, baslik, tarih, tur, kim, sahip, metin, son_tarih, saat, durum, onay, onay_neden, kayit_id"
-def _satir(r):
-    i, top, baslik, tarih, tur, kim, sahip, metin, son, saat, durum, onay, neden, kid = r
-    on = {"karar": "k", "soru": "q"}.get(tur, "s")
-    x = {"id": f"{on}{i}", "tur": tur, "metin": yapi.metin_gorunum(metin, onay, neden), "toplanti": (top or "")[:-3] if (top or "").endswith(".md") else top, "baslik": baslik, "tarih": tarih,
-         "durum": durum, "kayit_id": kid or ""}
-    if onay: x["onay"] = onay
-    for k, v in (("kim", kim), ("sahip", sahip), ("son_tarih", son), ("saat", saat)):
-        if v: x[k] = v
-    return x
-def _gorunur(x, kayitlar):  # gizli toplantıdan gelen kayıt dönmez
-    return not (x.get("toplanti") and gizli_mi(x["toplanti"], kayitlar))
-def _kayit_bul(id_, turler):  # "k12" / "s7" / "q3" → graf satırı (gizli toplantıdaysa yok sayılır)
-    m = re.fullmatch(r"([ksq])(\d+)", str(id_ or ""))
-    if not m: raise AracHatasi("geçersiz kimlik (k<sayı> karar, s<sayı> iş/söz, q<sayı> açık soru)")
-    rs = graf_oku(f"SELECT {KOLON} FROM kayit WHERE id = ?", (int(m.group(2)),))
-    x = _satir(rs[0]) if rs else None
-    if not x or x["tur"] not in turler or not _gorunur(x, None): raise AracHatasi(f"{id_} bulunamadı")
-    return x
 
 def _tarih_ara(a, b):
     for t in (a, b):
@@ -133,84 +98,11 @@ def t_dokum(a):
     return {"id": i, "baslik": d.get("baslik"), "at": d.get("at"), "sure_dk": d.get("sure_dk"), "sayfa": sayfa, "sayfa_sayisi": sayfa_sayisi,
             "toplam_satir": len(sat), "aktarici_kesti": bool(d.get("kesildi")),
             "satirlar": [f"{x['saat']} {x['kim']}: {x['metin']}" for x in parca]}
-def _ozet_kararlari(i):  # grafta kayıt yoksa özetin "## Kararlar" bölümü
-    yol, _ = _ozet_dosyasi(i)
-    if not yol: return []
-    out, ic = [], False
-    for ln in open(yol, encoding="utf-8", errors="replace").read(60000).splitlines():
-        if ln.startswith("#"): ic = bool(re.match(r"#+\s*Kararlar\b", ln.strip(), re.I)); continue
-        t = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s*", "", ln).replace("**", "").strip()
-        if ic and len(t) >= 3 and not t.startswith("|---"): out.append(t)
-    return out
-def t_kararlar(a):
-    ky = _kayitlar(); i = a.get("id"); kisi = str(a.get("kisi") or "").strip().lower()
-    if i: i = _gorunur_toplanti(i)
-    _tarih_ara(a.get("baslangic"), a.get("bitis"))
-    rs = graf_oku(f"SELECT {KOLON} FROM kayit WHERE tur = 'karar' ORDER BY tarih DESC, id DESC LIMIT 3000")
-    out = [x for x in map(_satir, rs) if _gorunur(x, ky) and (not i or x["toplanti"] == i) and _aralikta(x["tarih"] or "", a.get("baslangic"), a.get("bitis"))
-           and (not kisi or kisi in (x.get("kim") or "").lower() or kisi in x["metin"].lower())]
-    n = _sayi(a.get("limit"), 30, 1, 100); r = {"toplam": len(out), "kararlar": out[:n]}
-    if i and not out and not kisi:
-        oz = _ozet_kararlari(i)
-        if oz: r["ozetten"] = oz; r["not"] = "karar grafında kayıt yok; özetin Kararlar bölümü"
-    return r
-def t_isler(a):
-    ky = _kayitlar(); kisi = str(a.get("kisi") or "").strip().lower(); durum = str(a.get("durum") or "acik").strip().lower()
-    if durum not in ("acik", "yapildi", "tutuldu", "iptal", "hepsi"): raise AracHatasi("durum: acik | yapildi | tutuldu | iptal | hepsi")
-    i = _gorunur_toplanti(a.get("id")) if a.get("id") else None
-    rs = graf_oku(f"SELECT {KOLON} FROM kayit WHERE tur IN ('is', 'soz') ORDER BY id DESC LIMIT 3000")
-    out = []
-    for x in map(_satir, rs):
-        if not _gorunur(x, ky) or (i and x["toplanti"] != i): continue
-        if durum != "hepsi" and x["durum"] != durum: continue
-        if kisi and kisi not in ((x.get("sahip") or "") + " " + (x.get("kim") or "")).lower(): continue
-        x["gecikti"] = bool(x["durum"] == "acik" and x.get("son_tarih") and TARIH_RX.match(str(x["son_tarih"])) and x["son_tarih"] < datetime.date.today().isoformat())
-        out.append(x)
-    n = _sayi(a.get("limit"), 50, 1, 200); return {"toplam": len(out), "isler": out[:n]}
-def t_sorular(a):
-    ky = _kayitlar(); i = _gorunur_toplanti(a.get("id")) if a.get("id") else None
-    rs = graf_oku(f"SELECT {KOLON} FROM kayit WHERE tur = 'soru' AND durum = 'acik' ORDER BY id DESC LIMIT 1000")
-    out = [x for x in map(_satir, rs) if _gorunur(x, ky) and (not i or x["toplanti"] == i)]
-    n = _sayi(a.get("limit"), 50, 1, 200); return {"toplam": len(out), "sorular": out[:n]}
-
 # --- yazma araçları (önce onay_gerekli) ---------------------------------------------------------------------------------
-def _onay(a, ozet, uygula):
-    if a.get("onayla") is not True: return {"onay_gerekli": True, "ozet": ozet, "nasil": "Kullanıcı onaylarsa aynı çağrıyı \"onayla\": true ile yeniden gönder; yazılmadı."}
-    return dict(uygula(), uygulandi=True)
-YAZAN = None  # olayın yazanı: yapi.yazan_varsayilan() (ayardaki eposta_kimlik ya da ad)
-def t_is_durumu(a):
-    x = _kayit_bul(a.get("id"), ("is", "soz")); d = str(a.get("durum") or "").strip().lower()
-    yeni = {"yapildi": "tutuldu" if x["tur"] == "soz" else "yapildi", "yapilmadi": "iptal", "acik": "acik"}.get(d)
-    if not yeni: raise AracHatasi("durum: yapildi | yapilmadi | acik")
-    if x["durum"] == yeni: return {"degisiklik_yok": True, "kayit": x}
-    def uygula():
-        r = yapi.soz_kapat(DIR, x["id"], yeni, YAZAN, "arsiv-mcp")
-        if not r: raise AracHatasi("iş güncellenemedi")
-        return {"kayit": dict(x, durum=yeni)}
-    return _onay(a, f"{x['id']} \"{x['metin'][:120]}\" işi: {x['durum']} → {yeni}" + (f" (sahip {x['sahip']})" if x.get("sahip") else ""), uygula)
-TEYIT_RX = yapi.TEYIT_RX  # görüntü metnindeki ek (alan: onay)
-def _karar_yaz(id_, metin):
-    if not yapi.karar_yaz(DIR, id_, metin, YAZAN, "arsiv-mcp"): raise AracHatasi("karar güncellenemedi")
-def t_karar_onayla(a):
-    x = _kayit_bul(a.get("id"), ("karar",))
-    if x.get("onay") != "bekliyor": return {"degisiklik_yok": True, "not": "bu kararda teyit bekliyor işareti yok", "kayit": x}
-    yeni = TEYIT_RX.sub("", x["metin"])
-    def uygula():
-        if yapi.karar_teyit_kaldir(DIR, x["id"], YAZAN, "arsiv-mcp") is None: raise AracHatasi("karar güncellenemedi")
-        return {"kayit": dict(x, metin=yeni)}
-    return _onay(a, f"{x['id']} kararı onaylanır (teyit bekliyor işareti kalkar): \"{yeni[:160]}\"", uygula)
-def t_karar_duzelt(a):
-    x = _kayit_bul(a.get("id"), ("karar",)); yeni = " ".join(str(a.get("metin") or "").split())[:500]
-    if not yeni: raise AracHatasi("metin gerekli (kararın düzeltilmiş hali)")
-    if yeni == x["metin"]: return {"degisiklik_yok": True, "kayit": x}
-    return _onay(a, f"{x['id']} kararı düzeltilir: \"{x['metin'][:160]}\" → \"{yeni[:160]}\"", lambda: (_karar_yaz(x["id"], yeni), {"kayit": dict(x, metin=yeni)})[1])
-
 def _sema(ozellikler, gerekli=()): return {"type": "object", "properties": ozellikler, "required": list(gerekli), "additionalProperties": False}
 S, SAY = {"type": "string"}, {"type": "integer"}
 TARIHLER = {"baslangic": {"type": "string", "description": "YYYY-AA-GG"}, "bitis": {"type": "string", "description": "YYYY-AA-GG"}}
-ONAY = {"onayla": {"type": "boolean", "description": "Yalnız kullanıcı onayladıktan sonra true; yoksa onay_gerekli ve özet döner, yazılmaz"}}
 OKU = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
-YAZ = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 ARACLAR = [
     ("toplanti_ara", "Toplantı dökümlerinde ve özetlerinde anahtar sözcükle arar (Türkçe ek toleranslı; bütün sözcükleri içeren satırlar önce). İsteğe bağlı tarih aralığı.",
      _sema({"sorgu": S, "limit": SAY, **TARIHLER}, ["sorgu"]), OKU, t_ara),
@@ -219,20 +111,7 @@ ARACLAR = [
     ("toplanti_ozeti", "Bir toplantının kaydedilmiş özetini (Markdown) döndürür.", _sema({"id": S}, ["id"]), OKU, t_ozet),
     ("toplanti_dokumu", "Bir toplantının dökümünü sayfa sayfa döndürür (saat, konuşmacı, metin). Uzun toplantıda sayfa ve sayfa_boyutu kullan.",
      _sema({"id": S, "sayfa": SAY, "sayfa_boyutu": SAY}, ["id"]), OKU, t_dokum),
-    ("kararlar", "Toplantılarda alınan kararlar (karar grafı). Toplantıya, kişiye ya da tarih aralığına göre süzülür.",
-     _sema({"id": S, "kisi": S, "limit": SAY, **TARIHLER}), OKU, t_kararlar),
-    ("isler", "Toplantılardan çıkan işler ve verilen sözler. Kişiye (sahip), duruma (acik | yapildi | tutuldu | iptal | hepsi; varsayılan acik) ve toplantıya göre süzülür.",
-     _sema({"kisi": S, "durum": S, "id": S, "limit": SAY}), OKU, t_isler),
-    ("acik_sorular", "Toplantılarda cevaplanmadan kalan açık sorular.", _sema({"id": S, "limit": SAY}), OKU, t_sorular),
-    ("is_durumu", "Bir işi ya da sözü yapıldı / yapılmadı olarak işaretler (ya da yeniden açar). Önce onay_gerekli döner; kullanıcı onaylarsa onayla: true ile yeniden çağır.",
-     _sema({"id": S, "durum": {"type": "string", "enum": ["yapildi", "yapilmadi", "acik"]}, **ONAY}, ["id", "durum"]), YAZ, t_is_durumu),
-    ("karar_onayla", "Teyit bekleyen (örtük ya da tek taraflı) bir kararı onaylar. Önce onay_gerekli döner; onayla: true ile uygulanır.",
-     _sema({"id": S, **ONAY}, ["id"]), YAZ, t_karar_onayla),
-    ("karar_duzelt", "Bir kararın metnini düzeltir. Önce onay_gerekli döner; onayla: true ile uygulanır.",
-     _sema({"id": S, "metin": S, **ONAY}, ["id", "metin"]), YAZ, t_karar_duzelt),
 ]
-DEFTER_ARACLARI = {"kararlar", "isler", "acik_sorular", "is_durumu", "karar_onayla", "karar_duzelt"}  # v0.261.0: defter araçları — defter kapalıyken listelenmez, çağrılamaz
-if not yapi.defter_acik(): ARACLAR = [a for a in ARACLAR if a[0] not in DEFTER_ARACLARI]
 TABLO = {a[0]: a for a in ARACLAR}
 
 # --- JSON-RPC (stdio, satır başına bir ileti) -------------------------------------------------------------------------

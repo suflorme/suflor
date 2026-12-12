@@ -1,16 +1,16 @@
 # Suflor.me aktarıcı bölümü: Claude kapısı (K1, 16 Kasım 2026; tasarım ../planlar/claude-kapisi-tasarim-20261116.md §3, §5 K1, §6). Ayrı modül değildir — relay.py bunu kendi ad
 # alanında çalıştırır (bolum("kapi"), eylem-menu'den önce): AYAR, BASE, LOCK, write, gizli_acik, toplanti_var, aktif_dosya, sessiz_acik, calisma_saatleri, SOHBET, _KS … relay.py'nin ve öbür
 # bölümlerin (çağrı anında aranır; yoksa o kural atlanır). import etme. Python 3.9 uyumlu.
-# Amaç: Claude'a giden tek çağrılar (K1: değerlendiriciler + eylem_model'i kullanan işler; K2 v0.244.0: giriş yoklaması, sürüm denetimi, telaffuz, kesişim, brifing, prova) tek kapıdan geçer; izin, tekrar önleme, eşzamanlılık ve kayıt tek yerde.
+# Amaç: Claude'a giden tek çağrılar (K1: eylem_model'i kullanan işler; K2 v0.244.0: giriş yoklaması, sürüm denetimi, telaffuz, kesişim, brifing, prova) tek kapıdan geçer; izin, tekrar önleme, eşzamanlılık ve kayıt tek yerde.
 #   kapi_iste(is_turu, cagri, *, karma=None, coz=None) → {"sonuc": tamam|okunamadi|hata|engel, "neden", "ham", "hata", "cozum", "maliyet", "sure_ms", "olculdu"}
 #     cagri: argümansız işlev → (ham, hata) (eylem-menu.py _eylem_cagri). coz: isteğe bağlı ham → çözülmüş cevap (boşsa "okunamadi"). karma: girdi karması (aday kimlikleri).
 #   Sıra: 1) izin (kapi_engel; ÇAĞRIDAN ÖNCE) 2) tekrar önleme (iş + karma) 3) arka plan işi ön plan turu bitene dek bekler, ortak sıraya (KAPI_SEM, 2) girer; ön plan sırayı atlar
 #         4) çağrı (thread-local KAPI_YEREL: içteki eylem_model kapıya yeniden girmez; claude_json satırı buraya bırakır) 5) tek satır kayıt claude-cagri.jsonl.
 #   İzin tablosu KAPI_TABLO (iş türü → kurallar). plan "arka" (kendiliğinden) / "on" (kullanıcı istedi). Gizli kip HER iş türünde engel (19 Kasım; kapi_model, fail-closed). Arka plan: toplantı sürüyor, (sessiz: True ise) sessiz mod,
-#     (saat "mesai") mesai dışı (ayar calisma_saatleri) ve gece (soz_gece_bas/bit, 22–07) ile ortak günlük tavan (ayar arka_gunluk_usd; yoksa degerlendir_gunluk_usd, o da yoksa 3 $).
-#     Tek saat istisnası gece düşünmesi (dusunme ve onun turunda koşan mutabakat; karar 16 Kasım): saat kuralı yok, tavana girer. Ön plan (eylem, talimat, e-posta taslağı) tavansız, saatsiz.
+#     (saat "mesai") mesai dışı (ayar calisma_saatleri) ve gece (soz_gece_bas/bit, 22–07) ile ortak günlük tavan (ayar arka_gunluk_usd; yoksa 3 $).
+#     Ön plan (eylem, talimat, e-posta taslağı) tavansız, saatsiz.
 #     saglayici "claude": metin yalnız claude-code uyarlayıcısına (S141/S222 e-posta); başka sağlayıcı seçiliyse claude-code ile çağrılır, o da yoksa engel.
-#   Tekrar önleme: okunamayan/hatalı cevapta aynı karma 30 dk → 2 sa → 8 sa sorulmaz (engel "tekrar"); başarılıda tablo tekrar_sn (değerlendiriciler 30 dk) Claude çağrılmaz,
+#   Tekrar önleme: okunamayan/hatalı cevapta aynı karma 30 dk → 2 sa → 8 sa sorulmaz (engel "tekrar"); başarılıda tablo tekrar_sn (arka plan işleri 30 dk) Claude çağrılmaz,
 #     son başarılı cevap döner (sonuc "onbellek", maliyet 0; v0.243.1).
 #   HTTP istek iş parçacığında (relay ThreadingHTTPServer) arka plan işi beklemez: Konuş turu sürüyorsa ya da sıra doluysa hemen engel (v0.243.1). Bellekte (yeniden başlatmada sıfırlanır).
 #   Kayıt: claude-cagri.jsonl satırı claude_json biçiminde + sonuc, neden, plan, bekleme_ms (eski alanlar korunur). Engeller satır YAZMAZ: sayaç (/status kapi) + canli/kapi.jsonl'e
@@ -27,13 +27,6 @@ KAPI_ARKA_EK = ("giris", "kesisim-coz")  # tavanla durdurulmayan (giriş yoklama
 _KAPI_ARKA = {"plan": "arka", "gizli": True, "toplanti": True, "sessiz": False, "saat": "mesai", "tavan": True, "saglayici": None, "tekrar_sn": 1800}
 _KAPI_ON = {"plan": "on", "gizli": True, "toplanti": False, "sessiz": False, "saat": None, "tavan": False, "saglayici": None, "tekrar_sn": 0}
 KAPI_TABLO = {
-    "degerlendir:gun_ici": dict(_KAPI_ARKA, sessiz=True),
-    "degerlendir:toplanti_sonrasi": dict(_KAPI_ARKA, sessiz=True),
-    "degerlendir:belge_oneri": dict(_KAPI_ARKA),
-    "degerlendir:is_kopya": dict(_KAPI_ARKA, bekle_sn=10),  # v0.243.2: IK["kilit"] tutulurken çağrılır; /is-kopya uçları uzun beklemesin
-    "degerlendir:eposta": dict(_KAPI_ARKA, saglayici="claude", bekle_sn=10),  # v0.243.2: ET["kilit"] tutulurken çağrılır; e-posta uçları uzun beklemesin
-    "degerlendir:mutabakat": dict(_KAPI_ARKA, saat=None, tekrar_sn=0),  # gece düşünme turunun parçası (dusunme.py dus_tur çağırır); günde bir kendi denetimiyle
-    "dusunme": dict(_KAPI_ARKA, saat=None, tekrar_sn=0),  # tek saat istisnası (03–06 penceresi kendi bölümünde)
     "eylem": dict(_KAPI_ON),
     "talimat": dict(_KAPI_ON),
     "eposta_taslak": dict(_KAPI_ON, saglayici="claude"),
@@ -59,13 +52,11 @@ try: KAPI_ES = max(1, min(8, int(AYAR.get("kapi_es") or 2)))
 except (TypeError, ValueError): KAPI_ES = 2
 KAPI_SEM = threading.BoundedSemaphore(KAPI_ES)  # tek çağrılar için ortak sıra (arka plan bekler; ön plan yer yoksa atlar)
 
-def kapi_kural(is_turu):  # → kural sözlüğü; bilinmeyen değerlendirici türü arka plan, öbürleri ön plan (davranış korunur)
-    r = KAPI_TABLO.get(str(is_turu))
-    if r: return r
-    return _KAPI_ARKA if str(is_turu).startswith("degerlendir") else _KAPI_ON
+def kapi_kural(is_turu):  # → kural sözlüğü; tabloda olmayan iş ön plan
+    return KAPI_TABLO.get(str(is_turu)) or _KAPI_ON
 def kapi_is_turu(is_adi=None, amac=None):  # eylem_model argümanlarından iş türü (çağıranlar değişmeden)
     if is_adi: return str(is_adi)
-    return {"talimat": "talimat", "eposta": "eposta_taslak", "degerlendir": "degerlendir:diger"}.get(str(amac or ""), "eylem")
+    return {"talimat": "talimat", "eposta": "eposta_taslak"}.get(str(amac or ""), "eylem")
 def kapi_saglayici(is_turu=None):  # "claude" = yalnız claude-code uyarlayıcısı (S141); None serbest
     return kapi_kural(is_turu if is_turu is not None else getattr(KAPI_YEREL, "is_turu", None) or "eylem").get("saglayici")
 
@@ -117,11 +108,6 @@ def kapi_on_mesgul():  # Konuş turu, açık sohbet ya da süren ön plan çağr
 
 # --- Ortak arka plan tavanı ---------------------------------------------------------------------------------------------------------------------------
 def kapi_tavan_usd():
-    v = AYAR.get("arka_gunluk_usd")
-    if v is None:
-        try: d = float(AYAR.get("degerlendir_gunluk_usd", 3))
-        except (TypeError, ValueError): d = 3.0
-        return d if d > 0 else 3.0  # değerlendirici kapalıysa (0) öbür arka plan işleri bugünkü 3 $ ile
     return _kapi_say("arka_gunluk_usd", 3, 0, 1000)
 def kapi_arka_mi(is_):
     return kapi_kural(is_).get("plan") == "arka" and kapi_kural(is_).get("tavan") or str(is_) in KAPI_ARKA_EK
@@ -145,7 +131,7 @@ def _kapi_usd_yukle(simdi=None):  # bugünün arka plan harcaması: günde bir c
 def kapi_tavan_asildi(simdi=None): return _kapi_usd_yukle(simdi)["usd"] >= kapi_tavan_usd()
 
 # --- İzin ---------------------------------------------------------------------------------------------------------------------------------------------
-def kapi_engel(is_turu, simdi=None, tavan=True):  # → None (çağrılabilir) ya da neden. ÇAĞRIDAN ÖNCE; kaynaklar ön denetim için de çağırır (toplanti-sonrasi.py _pro_engel)
+def kapi_engel(is_turu, simdi=None, tavan=True):  # → None (çağrılabilir) ya da neden. ÇAĞRIDAN ÖNCE; kaynaklar ön denetim için de çağırır
     r = kapi_kural(is_turu); simdi = float(simdi or KAPI_SAAT())
     if kapi_model(is_turu, say=False): return "gizli kip"  # 19 Kasım: tablodaki "gizli" alanından bağımsız, her iş türünde (fail-closed)
     if r.get("plan") == "arka":

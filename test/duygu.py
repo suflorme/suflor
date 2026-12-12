@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Duygu durumu takibi (aktarici/duygu.py, 9 Kasım) ve birebir üslup bloğu (aktarici/kisilik.py uslup_blogu): sinyaller (takvim yükü, ses, söz, geç saat, son toplantı),
 # "[Durum …]" bloğu ≤ 300 karakter, gizli kipte ve toplantıda yok, ham metin saklanmaz, 7 gün, öneri hakkı (günde 2, tür tekrarı yok, kullanılmazsa geri döner),
-# proaktif dostça aday, beta paketine/teşhise duygu verisi girmez. Aktarıcı açılmaz: bölüm dosyaları sahte ad alanında çalışır (gerçek Claude yok).
+# beta paketine/teşhise duygu verisi girmez. Aktarıcı açılmaz: bölüm dosyaları sahte ad alanında çalışır (gerçek Claude yok).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/duygu.py
 from esz_yardim import ESZ  # relay.py dosya_yaz_esz (bölüm ad alanı elle kurulduğu için)
 import datetime, json, os, re, sys, tempfile, threading, time
@@ -14,16 +14,10 @@ SIMDI = an(9, 10, 0).timestamp()
 
 def ad_alani(ayar=None, kis=None):
     ns = {**ESZ, "re": re, "os": os, "json": json, "time": time, "datetime": datetime, "threading": threading, "print": lambda *a, **k: None, "_t": lambda a, b: a,
-          "ARAYUZ_DILI": "tr", "BASE": T, "AYAR": dict(ayar or {}), "SON": [], "GIZ": [False], "TOP": [False], "OLAY": [], "ISLER": {"kendi": []}}
+          "ARAYUZ_DILI": "tr", "BASE": T, "AYAR": dict(ayar or {}), "SON": [], "GIZ": [False], "TOP": [False], "OLAY": []}
     ns["gizli_acik"] = lambda: ns["GIZ"][0]; ns["toplanti_var"] = lambda: ns["TOP"][0]
     ns["calisma_saatleri"] = lambda: ({0, 1, 2, 3, 4}, 540, 1080)
     ns["_takvim_olaylari"] = lambda b, s: [x for x in ns["OLAY"] if x[1] > b and x[0] < s]
-    class Y:
-        @staticmethod
-        def bugun_veri(d, a): return ns["ISLER"]
-        @staticmethod
-        def gizli_mi(d, i): return False
-    ns["_yapi_mod"] = lambda: Y
     ns["kisilik"] = lambda ad=None: kis; ns["kisilikler"] = lambda: [kis] if kis else []
     exec(open(os.path.join(KOD, "aktarici", "gerginlik.py"), encoding="utf-8").read(), ns)
     exec(open(os.path.join(KOD, "aktarici", "duygu.py"), encoding="utf-8").read(), ns)
@@ -56,20 +50,23 @@ ok("cevapta mola önerisi var → hak kullanıldı", ns["duygu_cevap"]("Gün dol
 b2 = ns["duygu_blogu"]({"kaynak": "bas"}, "Peki sonra?", SIMDI + 60)
 ok("aynı durum yeniden gitmez (süreçte var), hak da yok", b2 == "")
 
-# 3) hak geri dönmesi, günlük sınır, tür tekrarı
-temizle(); ns = ad_alani(); toplantilar(ns, 6, bas=9, ara_dk=5); ns["ISLER"] = {"kendi": [{"gecikti": True}, {"gecikti": True}, {"gecikti": True}]}
+# 3) hak geri dönmesi, günlük sınır, tür tekrarı (türler: uyku, mola)
+temizle(); ns = ad_alani(); toplantilar(ns, 6, bas=9, ara_dk=5)
 b = ns["duygu_blogu"]({"kaynak": "bas"}, "Takvimim?", SIMDI)
-ok("gecikmiş iş bloğa girdi", "3 iş gecikmiş" in b and "Öneri hakkı: kısa mola" in b)
+ok("art arda toplantı bloğa girdi, mola hakkı var", "6 art arda" in b and "Öneri hakkı: kısa mola" in b)
 ok("cevapta öneri yok → hak geri döndü", ns["duygu_cevap"]("Saat ikide bir toplantın var.", SIMDI) is None and json.loads(dosya())["gunler"]["2026-11-09"].get("oneri") == 0)
 b = ns["duygu_blogu"]({"kaynak": "bas"}, "Takvimim?", SIMDI + 10)
-ns["duygu_cevap"]("Biraz ara ver, kalk bir yürü.", SIMDI + 10)
+ok("cevapta mola önerisi var → hak kullanıldı", ns["duygu_cevap"]("Biraz ara ver, kalk bir yürü.", SIMDI + 10) == "mola" and json.loads(dosya())["gunler"]["2026-11-09"]["oneri"] == 1)
 b3 = ns["duygu_blogu"]({"kaynak": "yazili"}, "Bir şey daha", SIMDI + 3600)
 ok("iki öneri arası en az 3 saat: 1 sa sonra hak yok", "Öneri hakkı" not in b3)
 b4 = ns["duygu_blogu"]({"kaynak": "bas"}, "Ne yapalım", SIMDI + 4 * 3600)
-ok("3 sa sonra başka tür (öncelik), mola tekrar edilmez", "Öneri hakkı: işleri sıraya koyma" in b4)
-ns["duygu_cevap"]("Önce tek bir işi seçelim, gerisini sıraya koyarım.", SIMDI + 4 * 3600)
-b5 = ns["duygu_blogu"]({"kaynak": "bas"}, "Başka", SIMDI + 8 * 3600)
-ok("günde en çok 2 öneri", "Öneri hakkı" not in b5 and json.loads(dosya())["gunler"]["2026-11-09"]["oneri"] == 2)
+ok("3 sa sonra da mola tekrar edilmez (aynı tür günde bir kez)", "Öneri hakkı" not in b4)
+GEC = an(9, 23, 30).timestamp()
+b5 = ns["duygu_blogu"]({"kaynak": "bas"}, "Bir şey soracağım", GEC)
+ok("geç saatte başka tür (uyku) hakkı verilir", "Öneri hakkı: dinlenme" in b5)
+ns["duygu_cevap"]("Bugünlük bu kadar yeter, yarına bırakalım ve dinlen.", GEC)
+b6 = ns["duygu_blogu"]({"kaynak": "bas"}, "Başka", GEC + 600)
+ok("günde en çok 2 öneri", "Öneri hakkı" not in b6 and json.loads(dosya())["gunler"]["2026-11-09"]["oneri"] == 2)
 
 # 4) ses: kullanıcının olağanına göre
 temizle(); ns = ad_alani()
@@ -101,7 +98,6 @@ ok("geç saat bloğu ve dinlenme hakkı", "geç saat (23.40)" in b and "Öneri h
 temizle(); ns = ad_alani(); toplantilar(ns, 6, bas=9, ara_dk=5); ns["GIZ"][0] = True
 ok("gizli kipte blok yok", ns["duygu_blogu"]({"kaynak": "bas"}, CUMLE, SIMDI) == "")
 ok("gizli kipte ses/söz kaydı yok, dosya yazılmadı", ns["duygu_ses"]({"db": -10.0}, SIMDI) is None and ns["duygu_metin"](CUMLE, SIMDI) == set() and dosya() == "")
-ok("gizli kipte proaktif aday yok", ns["duygu_pro_aday"](SIMDI) == [])
 ns["GIZ"][0] = False; ns["TOP"][0] = True
 ok("toplantıda blok yok (resmî kurallar)", ns["duygu_blogu"]({"kaynak": "bas"}, "soru", SIMDI) == "")
 ns["TOP"][0] = False
@@ -110,7 +106,7 @@ ns3 = ad_alani({"duygu_takibi": False}); toplantilar(ns3, 6, bas=9, ara_dk=5)
 ok("ayar duygu_takibi: false kapatır", ns3["duygu_blogu"]({"kaynak": "bas"}, "soru", SIMDI) == "")
 
 # 8) blok sınırı: bütün sinyaller birlikte
-temizle(); ns = ad_alani(); toplantilar(ns, 9, bas=9, ara_dk=0, sure_dk=45); ns["ISLER"] = {"kendi": [{"gecikti": True}] * 12}
+temizle(); ns = ad_alani(); toplantilar(ns, 9, bas=9, ara_dk=0, sure_dk=45); 
 for k in range(5): ns["duygu_ses"]({"db": -20.0, "f0": 130.0, "hiz": 150}, SIMDI - 50 + k)
 ns["duygu_ses"]({"db": -8.0, "f0": 180.0, "hiz": 230}, SIMDI - 5)
 b = ns["duygu_blogu"]({"kaynak": "bas"}, CUMLE + " Oh be süper ama", SIMDI)
@@ -133,16 +129,7 @@ json.dump({"gunler": {f"2026-10-{g:02d}": {"soz_yorgun": 1, "metin": "SIZINTI"} 
 ns["duygu_metin"](CUMLE, SIMDI); v = json.loads(dosya())
 ok("yalnız son 7 gün, sayı dışı alan atıldı", len(v["gunler"]) == 7 and "2026-11-09" in v["gunler"] and "SIZINTI" not in dosya())
 
-# 11) proaktif dostça aday (toplanti-sonrasi.py çatısı)
-temizle(); ns = ad_alani(kis={"ad": "Atlas", "bicim": "sen"}); toplantilar(ns, 6, bas=9, ara_dk=5)
-a = ns["duygu_pro_aday"](SIMDI)
-ok("proaktif aday: dostça mola, sen diliyle, komutsuz", len(a) == 1 and a[0]["tur"] == "dostca" and a[0]["alt"] == "mola" and "içsen" in a[0]["cumle"] and a[0]["komut"] is None)
-ns["duygu_pro_sunuldu"](a[0], SIMDI)
-ok("sunulunca günlük hak düştü, aynı tür yeniden yok", json.loads(dosya())["gunler"]["2026-11-09"]["oneri"] == 1 and ns["duygu_pro_aday"](SIMDI + 4 * 3600) == [])
-ns2 = ad_alani(kis={"ad": "Atlas", "bicim": "siz"}); toplantilar(ns2, 6, bas=9, ara_dk=5); temizle()
-ok("siz kişilikte siz dili", "içseniz" in ns2["duygu_pro_aday"](SIMDI)[0]["cumle"])
-
-# 12) birebir üslup bloğu (kisilik.py)
+# 11) birebir üslup bloğu (kisilik.py)
 src = open(os.path.join(KOD, "aktarici", "kisilik.py"), encoding="utf-8").read()
 def us(ks):
     n = {"re": re, "os": os, "json": json, "time": time, "datetime": datetime, "print": lambda *a, **k: None, "_t": lambda a, b: a, "ARAYUZ_DILI": "tr", "AYAR": {}, "BASE": T}
@@ -159,7 +146,7 @@ ok("üslup ve durum metninde yardımcının yasak sözcüğü yok", not any(y in
 p = re.search(r"\n---\s*\n?(.*)\Z", open(os.path.join(KOD, "sablon", "kisilik-ornek.md"), encoding="utf-8").read(), re.S)
 ok("şablon kişilik: sen, dost, uslup_birebir; yasak sözcük yok", all(x in open(os.path.join(KOD, "sablon", "kisilik-ornek.md"), encoding="utf-8").read() for x in ("hitap_bicimi: sen", "dost: evet", "uslup_birebir:")) and not any(y in p.group(1) for y in YASAK))
 
-# 13) beta paketi ve teşhis: duygu verisi girmez
+# 12) beta paketi ve teşhis: duygu verisi girmez
 bv = open(os.path.join(KOD, "aktarici", "beta-veri.py"), encoding="utf-8").read() + open(os.path.join(KOD, "kullanim.py"), encoding="utf-8").read()
 ok("beta paketi/kullanım duygu verisini okumaz", not re.search(r"duygu\.json|duygu_(durum|blogu|ses|metin)|_DUY\b", bv))
 te = open(os.path.join(KOD, "teshis.py"), encoding="utf-8").read()

@@ -190,6 +190,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     hedef = int(AYAR.get("dokum_kontrol_satir") or DK_HEDEF); sec = {s["d"] for s in sirali[:hedef]}
     tahmin = lambda L: round(sum(s["n"] / DK_HIZ + DK_KARAR_SN for s in L) / 60, 1)
     tam = any(f.startswith("tam") and f.endswith((".m4a", ".wav")) for f in os.listdir(kl))
+    if not tam and "_tp_tam_json" in globals(): tam = bool(_tp_tam_json(md[:-3])) or os.path.isfile(_tp_m4a(md[:-3]))  # 12 Aralık: tam kayıt canli/toplantilar/<id>/ altında (toplantilar.py kaynak bulucu)
     plan = {"surum": DK_SURUM, "toplanti": md, "t0": T0, "uretildi": datetime.datetime.now().isoformat(timespec="seconds"), "hakem": bool(hson), "teams": bool(alt), "tam": tam,
             "satirlar": sat, "oncelikli": [s["d"] for s in sat if s["d"] in sec], "tahmin_dk": {"oncelikli": tahmin([s for s in sat if s["d"] in sec]), "tumu": tahmin(sat)}}
     if kaydet: _so_yaz(os.path.join(kl, DK_PLAN), json.dumps(plan, ensure_ascii=False), 0o600)

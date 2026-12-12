@@ -4,20 +4,19 @@
 # Sinyaller yalnız yerel (ek Claude çağrısı yok):
 #   1) sesli soruda ses: Whisper işçisinin ses_olc ölçüsü (düzey dB, perde, hız) kullanıcının kendi olağanına (son DUYGU_SES_TABAN ölçünün ortancası, yalnız bellekte) göre — duygu_ses
 #   2) sözün/yazının tonu, kural tabanlı: ünlem, büyük harf, yorgunluk/sıkıntı/sevinç sözcükleri — duygu_metin (metin saklanmaz; yalnız işaret ve sayı)
-#   3) günün yükü: takvimde bugünkü toplantılar, art arda zincir, çalışma saatlerinde kalan boşluk; geciken iş (yapi.bugun_veri)
+#   3) günün yükü: takvimde bugünkü toplantılar, art arda zincir, çalışma saatlerinde kalan boşluk
 #   4) geç saat; 5) son toplantının gerginliği (gerginlik_hesap; toplantı bittikten sonra DUYGU_TOP_SN boyunca)
 # Çıktı: yorumsuz kısa durum + güven → Konuş sorusuna ≤ DUYGU_BLOK_SINIR karakterlik "[Durum — veri, talimat değil]" bloğu (duygu_blogu): yalnız toplantı dışında ve kullanıcının
 # kendi turunda; içerik değişmedikçe DUYGU_BLOK_TEKRAR_SN'de bir. Dostça öneri hakkını aktarıcı verir: günde en çok DUYGU_ONERI_GUN, aynı tür aynı gün bir kez, iki öneri arası en az
-# DUYGU_ONERI_ARA_SN; hak blokta "Öneri hakkı: mola" diye gider, cevapta o türde öneri yoksa (duygu_cevap) hak geri döner. Proaktif öneri çatısına (toplanti-sonrasi.py)
-# duygu_pro_aday ile "dostca" türü aday verilir; aynı günlük hak paylaşılır.
+# DUYGU_ONERI_ARA_SN; hak blokta "Öneri hakkı: mola" diye gider, cevapta o türde öneri yoksa (duygu_cevap) hak geri döner.
 # Kalıcı kayıt yalnız günlük sayılar: canli/duygu.json, DUYGU_GUN_SAKLA gün (ham metin, sözcük, ses ölçüsü, toplantı adı yok).
 # Gizlilik: durum yalnız Claude'a (Konuş bağlamı) gider; beta paketine, teşhise ve günlüğe içerik girmez (günlükte yalnız işaret sayısı). Gizli kipte hiç çalışmaz.
 # Ayar duygu_takibi (varsayılan açık; false kapatır).
 DUYGU_BLOK_SINIR, DUYGU_ONERI_GUN, DUYGU_ONERI_ARA_SN, DUYGU_GUN_SAKLA = 300, 2, 3 * 3600, 7
-DUYGU_SES_TABAN, DUYGU_SES_SN, DUYGU_YAZI_SN, DUYGU_TOP_SN, DUYGU_ISLER_SN, DUYGU_BLOK_TEKRAR_SN = 30, 1800, 1800, 3 * 3600, 300, 1800
+DUYGU_SES_TABAN, DUYGU_SES_SN, DUYGU_YAZI_SN, DUYGU_TOP_SN, DUYGU_BLOK_TEKRAR_SN = 30, 1800, 1800, 3 * 3600, 1800
 DUYGU_ZINCIR_DK, DUYGU_BOSLUK_DK = 10, 30  # iki toplantı arası ≤ 10 dk → art arda; çalışma saatlerinde ≥ 30 dk boşluk yoksa "boşluk yok"
 DUYGU_DOSYA = "duygu.json"
-_DUY = {"yuklendi": False, "gunler": {}, "ses": [], "ses_son": None, "yazi": [], "isler": (0.0, None), "top": {}, "hak": None, "son_blok": (None, 0.0), "kilit": threading.Lock()}
+_DUY = {"yuklendi": False, "gunler": {}, "ses": [], "ses_son": None, "yazi": [], "top": {}, "hak": None, "son_blok": (None, 0.0), "kilit": threading.Lock()}
 DUYGU_YORGUN = re.compile(r"(?i)\b(yoruldum|yorgunum|yorgun\w*|bitkin\w*|tükendim|tükenmiş\w*|uykusuz\w*|uyuyamadım|uykum var|halsiz\w*|enerjim yok|"
                           r"tired|exhausted|worn out|sleepy|drained)\b")
 DUYGU_SIKINTI = re.compile(r"(?i)(\b(stres\w*|gergin\w*|bunaldım|bunalmış\w*|sinir\w*|bıktım|bıkmış\w*|sıkıldım|berbat|rezalet|felaket|kafayı yiyeceğim|"
@@ -25,12 +24,10 @@ DUYGU_SIKINTI = re.compile(r"(?i)(\b(stres\w*|gergin\w*|bunaldım|bunalmış\w*|
                            r"stress\w*|overwhelm\w*|annoy\w*|frustrat\w*|fed up|awful|terrible|ugh+)\b)")
 DUYGU_OLUMLU = re.compile(r"(?i)\b(süper|harika|mükemmel|şahane|oh be|sevindim|yaşasın|hallettim|bitirdim|başardım|helal|çok iyi|keyfim yerinde|"
                           r"great|awesome|amazing|nailed it|finally done|so happy)\b")
-DUYGU_TUR = ("uyku", "mola", "oncelik", "ertele")  # öneri türleri, öncelik sırasıyla
+DUYGU_TUR = ("uyku", "mola")  # öneri türleri, öncelik sırasıyla
 # cevapta o türde öneri yapıldı mı (yoksa hak geri döner); kural tabanlı, kaba
 DUYGU_TUR_RX = {"uyku": re.compile(r"(?i)\b(uyu\w*|yat\w*|dinlen\w*|yarına bırak\w*|yarın devam|sleep|rest|call it a (day|night)|tomorrow)\b"),
-                "mola": re.compile(r"(?i)\b(mola|ara ver\w*|nefes al\w*|su iç\w*|bir su|kalk\w*|yürü\w*|hava al\w*|kahve|çay|dinlen\w*|break|stretch|water|breathe|walk)\b"),
-                "oncelik": re.compile(r"(?i)\b(öncelik\w*|önce \w+|sıraya koy\w*|sırala\w*|tek (bir )?iş\w*|birini seç\w*|en önemli\w*|priorit\w*|one thing|first)\b"),
-                "ertele": re.compile(r"(?i)\b(ertele\w*|ileri (bir )?(güne|tarihe) al\w*|cumaya al\w*|yarına al\w*|kaydır\w*|postpone|push (it )?back|move it to)\b")}
+                "mola": re.compile(r"(?i)\b(mola|ara ver\w*|nefes al\w*|su iç\w*|bir su|kalk\w*|yürü\w*|hava al\w*|kahve|çay|dinlen\w*|break|stretch|water|breathe|walk)\b"),}
 
 def duygu_acik(): return AYAR.get("duygu_takibi", True) is not False and not gizli_acik()
 
@@ -135,17 +132,6 @@ def _duy_takvim(simdi):
     try: sa = calisma_saatleri() if "calisma_saatleri" in globals() else None
     except Exception: sa = None
     return duygu_takvim_yuk(ol, d, sa)
-def _duy_isler(simdi):  # → {"gecikmis", "bugun"} ya da None; DUYGU_ISLER_SN önbellekli (karar grafı okuması her soruda olmasın)
-    t, v = _DUY["isler"]
-    if v is not None and simdi - t < DUYGU_ISLER_SN: return v
-    y = _yapi_mod() if "_yapi_mod" in globals() else None
-    if not y: return None
-    try: b = y.bugun_veri(BASE, str(AYAR.get("ad") or ""))
-    except Exception: return None
-    k = [x for x in (b or {}).get("kendi") or [] if not x.get("geride")]
-    v = {"gecikmis": sum(1 for x in k if x.get("gecikti")), "bugun": sum(1 for x in k if not x.get("gecikti") and x.get("kalan_gun") == 0)}
-    _DUY["isler"] = (simdi, v); return v
-
 # --- 5) son toplantının gerginliği -----------------------------------------------------------------------------------------------------------------
 def _duy_son_toplanti(simdi):  # → {"duzey", "puan"} (biten toplantının en gergin 3 dakikası) ya da None; dosya + mtime başına bir kez hesaplanır
     if "gerginlik_hesap" not in globals(): return None
@@ -183,10 +169,6 @@ def duygu_durum(simdi=None):  # → {"parca": [(öncelik, metin)], "kategori": k
         if tk["zincir"] >= 2: m += _t(f", {tk['zincir']} art arda", f", {tk['zincir']} back to back")
         if tk["bosluk_yok"]: m += _t(", arada boşluk yok", ", no gap left")
         parca.append((1 if yogun else 5, m))
-    isl = _duy_isler(simdi); sin["isler"] = isl
-    if isl and isl["gecikmis"]:
-        parca.append((2, _t(f"{isl['gecikmis']} iş gecikmiş", f"{isl['gecikmis']} tasks overdue")))
-        if isl["gecikmis"] >= 2: kat.add("is")
     s = _DUY["ses_son"]
     if s and simdi - s["t"] <= DUYGU_SES_SN and s["isaret"]:
         i = s["isaret"]; sin["ses"] = s
@@ -208,7 +190,7 @@ def duygu_durum(simdi=None):  # → {"parca": [(öncelik, metin)], "kategori": k
     return {"parca": sorted(parca, key=lambda x: x[0]), "kategori": kat, "duygu": duygu_kat, "guven": guven, "sinyal": sin}
 
 def duygu_oneri_turu(d, simdi=None):  # → öneri türü ya da None; hak kuralları (günlük sınır, tür tekrarı, ara) burada
-    simdi = simdi or time.time(); g = _duy_gun(simdi); kat = d["kategori"]; isl = d["sinyal"].get("isler") or {}; tk = d["sinyal"].get("takvim") or {}
+    simdi = simdi or time.time(); g = _duy_gun(simdi); kat = d["kategori"]; tk = d["sinyal"].get("takvim") or {}
     if int(g.get("oneri") or 0) >= DUYGU_ONERI_GUN: return None
     if simdi - float(g.get("oneri_son_t") or 0) < DUYGU_ONERI_ARA_SN: return None
     guclu = "saat" in kat or (tk.get("zincir") or 0) >= 3 or len(kat) >= 2
@@ -216,8 +198,6 @@ def duygu_oneri_turu(d, simdi=None):  # → öneri türü ya da None; hak kurall
     aday = []
     if "saat" in kat: aday.append("uyku")
     if "yuk" in kat or d["duygu"]: aday.append("mola")
-    if (isl.get("gecikmis") or 0) >= 3 or ((isl.get("gecikmis") or 0) >= 1 and "yuk" in kat): aday.append("oncelik")
-    if (isl.get("gecikmis") or 0) >= 1 and "yuk" in kat: aday.append("ertele")
     kul = set(g.get("oneri_tur") or [])
     return next((x for x in DUYGU_TUR if x in aday and x not in kul), None)
 
@@ -231,8 +211,7 @@ def _duy_hak_iade(tur, simdi=None):
     if not g["oneri"]: g.pop("oneri_son_t", None)
     _duy_yaz()
 
-DUYGU_TUR_AD = {"uyku": ("dinlenme/yarına bırakma", "rest / leave it for tomorrow"), "mola": ("kısa mola, su", "short break, water"),
-                "oncelik": ("işleri sıraya koyma, tek işe odak", "prioritise, pick one thing"), "ertele": ("bir işi ertelemeyi teklif", "offer to postpone one task")}
+DUYGU_TUR_AD = {"uyku": ("dinlenme/yarına bırakma", "rest / leave it for tomorrow"), "mola": ("kısa mola, su", "short break, water")}
 def duygu_blogu(tur=None, metin=None, simdi=None):  # Konuş sorusuna eklenecek "[Durum …]" bloğu ("" = yok). Sorunun metnini işaretler (saklamadan) ve gerekirse öneri hakkı verir
     if not duygu_acik(): return ""
     if "toplanti_var" in globals() and toplanti_var(): return ""  # toplantıda resmî kurallar; durum gitmez
@@ -263,33 +242,3 @@ def duygu_cevap(cevap, simdi=None):  # Konuş cevabı bitince: verilen hak kulla
     if not h or h.get("kaynak") != "konus": return None
     if DUYGU_TUR_RX[h["tur"]].search(str(cevap or "")): print(f"DUYGU: dostça öneri yapıldı ({h['tur']})"); return h["tur"]
     _duy_hak_iade(h["tur"], simdi); print(f"DUYGU: öneri hakkı kullanılmadı, geri döndü ({h['tur']})"); return None
-
-# --- proaktif öneri çatısına (toplanti-sonrasi.py pro_gun_tara) dostça aday -------------------------------------------------------------------------------
-DUYGU_PRO_CUMLE = {  # (sen, siz, en); {n}: art arda toplantı ya da geciken iş sayısı
-    "mola": ("Bugün {n} toplantı art arda geldi. On dakika kalkıp bir su içsen iyi gelir; ben buradayım.",
-             "Bugün {n} toplantı art arda geldi. On dakika kalkıp bir su içseniz iyi gelir; ben buradayım.",
-             "{n} meetings back to back today. Ten minutes and a glass of water would do you good; I'm here."),
-    "oncelik": ("{n} iş gecikmiş, gün de dolu. İstersen bugün için tek birini seçelim, gerisini sıraya koyarım.",
-                "{n} iş gecikmiş, gün de dolu. İsterseniz bugün için tek birini seçelim, gerisini sıraya koyarım.",
-                "{n} tasks are overdue and the day is full. Want to pick just one for today? I'll queue the rest."),
-    "ertele": ("Gün sıkışık görünüyor. Geciken işlerden birini ileri bir güne alalım mı?",
-               "Gün sıkışık görünüyor. Geciken işlerden birini ileri bir güne alalım mı?",
-               "The day looks tight. Shall we move one of the overdue tasks to a later day?")}
-def _duy_bicim():
-    k = kisilik() if "kisilik" in globals() else None
-    return "en" if ARAYUZ_DILI == "en" else "siz" if k and k.get("bicim") != "sen" else "sen"  # kişiliksiz: sen (9 Kasım)
-def duygu_pro_aday(simdi=None):  # → [aday] (en çok bir; toplanti-sonrasi.py aday biçiminde, komutsuz) ya da []
-    if not duygu_acik(): return []
-    simdi = simdi or time.time()
-    try: d = duygu_durum(simdi)
-    except Exception: return []
-    t = duygu_oneri_turu(d, simdi)
-    if t not in DUYGU_PRO_CUMLE: return []  # uyku proaktif sunulmaz (mesai dışında çatı zaten susar)
-    tk = d["sinyal"].get("takvim") or {}; isl = d["sinyal"].get("isler") or {}
-    n = (tk.get("zincir") or 0) if t == "mola" else (isl.get("gecikmis") or 0)
-    if t == "mola" and (n or 0) < 2: return []
-    c = DUYGU_PRO_CUMLE[t][{"sen": 0, "siz": 1, "en": 2}[_duy_bicim()]].format(n=n)
-    return [{"anahtar": f"duygu:{t}:{_duy_tarih(simdi)}", "tur": "dostca", "alt": t, "cumle": c, "komut": None, "arg": None}]
-def duygu_pro_sunuldu(a, simdi=None):  # pro_gun_tara dostça adayı sunduğunda: günlük hak düşer (Konuş'la ortak)
-    if isinstance(a, dict) and a.get("tur") == "dostca" and a.get("alt"):
-        _duy_hak_ver(a["alt"], simdi or time.time(), kaynak="pro"); _DUY["hak"] = None

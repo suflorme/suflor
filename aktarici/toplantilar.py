@@ -187,13 +187,19 @@ def _tp_ekran_sayisi(i):
     try: return sum(1 for f in os.listdir(os.path.join(KANIT_DIR, i)) if f.endswith(".png"))
     except OSError: return 0
 
-def _tp_ses_kaynak(i):  # ses arşivindeki tam kaydın ilk bölümü (tam.json + tam-ben/karsi .wav ya da .m4a) → {"kl", "json"} | None
-    kl = os.path.join(_sa_kok(), i)
-    try: j = json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8"))
-    except (OSError, ValueError): return None
-    if not isinstance(j, dict) or "bitis" not in j: return None  # kayıt sürüyor (tam.json kapanışta "bitis" alır): yarım dosya karıştırılmaz
-    if not any(os.path.isfile(os.path.join(kl, f"tam-{k}.{u}")) for k in ("ben", "karsi") for u in ("wav", "m4a")): return None
-    return {"kl": kl, "json": j}
+def _tp_tam_json(i):  # tam.json (t0, sn, bitis): önce toplantilar/<id>/ (12 Aralık, ses karışımdan sonra kanal dosyası kalmaz), yoksa eski ses arşivi → dict | None
+    for kl in (_tp_klasor(i), os.path.join(_sa_kok(), i)):
+        try: j = json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8"))
+        except (OSError, ValueError): continue
+        if isinstance(j, dict) and "bitis" in j: return j  # kayıt sürüyor (tam.json kapanışta "bitis" alır): yarım dosya sayılmaz
+    return None
+def _tp_ses_kaynak(i):  # karıştırılabilir tam kayıt (tam.json + tam-ben/karsi .wav ya da .m4a; toplantilar/<id>/ ya da eski ses arşivi) → {"kl", "json"} | None
+    for kl in (_tp_klasor(i), os.path.join(_sa_kok(), i)):
+        try: j = json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8"))
+        except (OSError, ValueError): continue
+        if not isinstance(j, dict) or "bitis" not in j: continue  # kayıt sürüyor: yarım dosya karıştırılmaz
+        if any(os.path.isfile(os.path.join(kl, f"tam-{k}.{u}")) for k in ("ben", "karsi") for u in ("wav", "m4a")): return {"kl": kl, "json": j}
+    return None
 def _tp_ses_durum(i):  # hazir (toplanti.m4a var) | hazirlaniyor | kaynak (üretilebilir) | None
     if os.path.isfile(_tp_m4a(i)): return "hazir"
     if i in _TP["uretim"]: return "hazirlaniyor"
@@ -363,6 +369,64 @@ def _tp_ses_uret(i):  # arka planda, toplantı başına tek iş
             with _TP_LOCK: _TP["uretim"].discard(i)
     threading.Thread(target=is_, daemon=True, name="toplanti-sesi").start()
 
+# Ses saklama (12 Aralık): toplantı sesi (toplanti.m4a, kalan tam-*.wav/m4a) toplanti_sesi_gun (60) günden eskiyse ya da toplam toplanti_sesi_gb (15) GB'ı aşıyorsa en eski toplantıdan
+# başlayarak silinir. YALNIZ ses gider: döküm, rapor, ekranlar, zarf.json, tam.json kalır. Kayıt sürerken (tam*.json'da "bitis" yok ve ses dosyası son 6 saatte değişmiş) dokunulmaz.
+# Eski ses arşivi klasörleri bu temizliğe girmez (kendi kuralı whisper-hat.py ses arşivi bloğunda). Günde bir (açılıştan 2 dk sonra, sonra 24 saatte bir) çalışır; silinen her toplantı günlüğe yazılır.
+TP_SES_RX = re.compile(r"^(toplanti\.m4a|tam(-\d+)?-(ben|karsi)\.(wav|m4a))$")
+def _tp_ses_dosyalari(kl):  # → [(yol, bayt, mtime)]
+    out = []
+    try:
+        for f in os.listdir(kl):
+            y = os.path.join(kl, f)
+            if TP_SES_RX.match(f) and os.path.isfile(y) and not os.path.islink(y): st = os.stat(y); out.append((y, st.st_size, st.st_mtime))
+    except OSError: pass
+    return out
+def _tp_kayit_suruyor(kl, dosyalar, simdi):  # tam*.json'da bitis yok ve ses son 6 saatte değişmiş
+    try: js = [f for f in os.listdir(kl) if re.match(r"^tam(-\d+)?\.json$", f)]
+    except OSError: return False
+    acik = False
+    for f in js:
+        try: j = json.load(open(os.path.join(kl, f), encoding="utf-8"))
+        except (OSError, ValueError): j = {}
+        if not isinstance(j, dict) or "bitis" not in j: acik = True
+    return acik and any(simdi - m < 6 * 3600 for _, _, m in dosyalar)
+def ses_saklama_temizle(gun=None, sinir_bayt=None, kok=None, simdi=None):  # → silinen toplantı sayısı (yalnız ses dosyaları)
+    try:
+        kok = os.path.realpath(kok or TOPLANTILAR_DIR); simdi = simdi or time.time()
+        gun = float(gun if gun is not None else AYAR.get("toplanti_sesi_gun") or 60)
+        sinir = sinir_bayt if sinir_bayt is not None else float(AYAR.get("toplanti_sesi_gb") or 15) * 1024 ** 3
+        if not os.path.isdir(kok): return 0
+        ds = []
+        for ad in os.listdir(kok):
+            kl = os.path.join(kok, ad)
+            if os.path.islink(kl) or not os.path.isdir(kl) or os.path.dirname(os.path.realpath(kl)) != kok: continue
+            fs = _tp_ses_dosyalari(kl)
+            if not fs or _tp_kayit_suruyor(kl, fs, simdi): continue
+            try: bitis = float(json.load(open(os.path.join(kl, "tam.json"), encoding="utf-8")).get("bitis"))
+            except (OSError, ValueError, TypeError, AttributeError): bitis = max(m for _, _, m in fs)
+            ds.append((bitis, ad, kl, fs, sum(b for _, b, _ in fs)))
+        ds.sort(key=lambda x: x[0]); n = 0
+        def sil(x, neden):
+            nonlocal n
+            for y, _, _ in x[3]:
+                try: os.remove(y)
+                except OSError: pass
+            n += 1; print(f"TOPLANTI SESİ: silindi ({neden}) — {x[1]}: {len(x[3])} ses dosyası, {x[4] // (1024 * 1024)} MB")
+        for x in list(ds):
+            if simdi - x[0] > gun * 86400: sil(x, f"{gun:g} günden eski"); ds.remove(x)
+        top = sum(x[4] for x in ds)
+        while top > sinir and ds: x = ds.pop(0); sil(x, "toplam sınır aşıldı"); top -= x[4]
+        return n
+    except Exception as e: print(f"TOPLANTI SESİ: saklama temizliği yapılamadı ({e.__class__.__name__})"); return 0
+def _tp_saklama_dongu():
+    time.sleep(120)
+    while True:
+        ses_saklama_temizle(); time.sleep(86400)
+def tp_saklama_baslat():
+    if os.environ.get("SUFLOR_TEST_SAKLAMA_YOK"): return
+    threading.Thread(target=_tp_saklama_dongu, daemon=True, name="ses-saklama").start()
+tp_saklama_baslat()
+
 def tp_bilet_ver(i):  # POST /toplantilar/ses-bilet {id} (pano, anahtarlı)
     i = _tp_id(i)
     if not i: return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
@@ -438,8 +502,8 @@ def tp_rapor(i):  # GET /toplantilar/rapor?id= — rapor.json varsa o, yoksa esk
         try:
             with open(str(oz["kopya"]), encoding="utf-8", errors="replace") as fh: om = fh.read(300000)
         except OSError: om = None
-    k = _tp_ses_kaynak(i)
-    v = _tp_mod()["eski_gorunum"](_tp_meta(i, d), d["satirlar"], _tp_ekranlar(i), k and k["json"], om, oz.get("id") if om else None)
+    k = _tp_tam_json(i)
+    v = _tp_mod()["eski_gorunum"](_tp_meta(i, d), d["satirlar"], _tp_ekranlar(i), k, om, oz.get("id") if om else None)
     return dict(v, ok=True, ses=dict(v["ses"], var=bool(sd)), ses_durum=sd)
 def toplanti_rapor_yaz(p):  # POST /toplanti-rapor {id, taslak[, katilimcilar]} (pano ya da toplanti-claude.py, anahtarlı) → {ok, id, yeni, uyarilar}
     i = _tp_id(p.get("id"))
@@ -447,8 +511,8 @@ def toplanti_rapor_yaz(p):  # POST /toplanti-rapor {id, taslak[, katilimcilar]} 
     if not isinstance(p.get("taslak"), dict): return {"ok": False, "err": _t("taslak yok", "no draft")}
     d = _ar_oku(i + ".md")
     if not d: return {"ok": False, "err": _t("döküm yok", "no transcript")}
-    k = _tp_ses_kaynak(i)
-    r, hatalar = _tp_mod()["rapor_kur"](p["taslak"], d["satirlar"], _tp_ekranlar(i), k and k["json"], p.get("katilimcilar") if isinstance(p.get("katilimcilar"), list) else None,
+    k = _tp_tam_json(i)
+    r, hatalar = _tp_mod()["rapor_kur"](p["taslak"], d["satirlar"], _tp_ekranlar(i), k, p.get("katilimcilar") if isinstance(p.get("katilimcilar"), list) else None,
                                         _tp_meta(i, d), datetime.datetime.now())
     fp = os.path.join(_tp_klasor(i), "rapor.json")
     with _TP_LOCK:  # aynı toplantı için iki eşzamanlı yazım: ikincisi birincinin sonucunu görür (yeni: false)

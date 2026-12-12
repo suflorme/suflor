@@ -24,9 +24,9 @@ _BILDIRIM_YEREL = globals().get("_BILDIRIM_YEREL") or threading.local()  # relay
 SOZ_SAAT = globals().get("SOZ_SAAT") or time.time  # testlerde sahte saat (önceden tanımlıysa korunur)
 SOZ_SONUCLAR = ("kabul", "ret", "ertele", "yoksay")
 SOZ_DONGU_SN, SOZ_GECERLI_SN, SOZ_YOKSAY_VARSAYILAN = 60, 4 * 3600, 4 * 3600
-SOZ_YOKSAY_SN = {"gun_ici": 1800, "toplanti_sonrasi": 3600, "toplanti_hatirlat": 900, "toplanti_cikis": 3600, "gun_plani": 6 * 3600, "eposta": 8 * 3600, "kisisel_tarih": 12 * 3600, "sistem": 3600}  # kaynağın kendi süresi: sonuç gelmezse otomatik yoksay
-SOZ_BASLIK = {"gun_ici": ("Öneri", "Suggestion"), "toplanti_sonrasi": ("Açık uçlar", "Open items"), "toplanti_hatirlat": ("Toplantı yaklaşıyor", "Meeting coming up"), "toplanti_cikis": ("Toplantı özeti", "Meeting summary"), "gun_plani": ("Günün planı hazır", "Today's plan is ready"),
-              "eposta": ("E-posta", "Email"), "kisisel_tarih": ("Kişisel tarih", "Personal date")}
+SOZ_YOKSAY_SN = {"toplanti_hatirlat": 900, "toplanti_cikis": 3600, "kisisel_tarih": 12 * 3600, "sistem": 3600}  # kaynağın kendi süresi: sonuç gelmezse otomatik yoksay
+SOZ_BASLIK = {"toplanti_hatirlat": ("Toplantı yaklaşıyor", "Meeting coming up"), "toplanti_cikis": ("Toplantı özeti", "Meeting summary"),
+              "kisisel_tarih": ("Kişisel tarih", "Personal date")}
 
 def _soz_say(ad, v, lo, hi):
     try: x = float(AYAR.get(ad, v))
@@ -114,7 +114,7 @@ def _soz_son_tut(r):
         for k in sorted(SOZK["son"], key=lambda i: SOZK["son"][i]["t"])[:50]: SOZK["son"].pop(k, None)
 
 def soz_aday(kaynak, metin, *, anahtar, oncelik=1, kip="bildir", teslim=None, gecerli_sn=None, ek=None, simdi=None, dogrula=None):
-    # kaynak: "gun_ici" | "toplanti_sonrasi" | "toplanti_hatirlat" | "eposta" | "kisisel_tarih" | "sistem" … · teslim: bugünkü teslim işlevi (bildirim/ses/pano durumu; argümansız) · simdi: yalnız testler
+    # kaynak: "toplanti_hatirlat" | "toplanti_cikis" | "kisisel_tarih" | "sistem" … · teslim: bugünkü teslim işlevi (bildirim/ses/pano durumu; argümansız) · simdi: yalnız testler
     # dogrula: isteğe bağlı, argümansız; teslimden hemen önce "bu söz hâlâ doğru mu" (False → bastırıldı: bayat; hata/None → teslim)
     # → {"id", "karar": "simdi" | "sonra" | "bastirildi", "neden"}; "simdi"de teslim bu çağrıda çalıştı
     simdi = float(simdi) if simdi else float(SOZ_SAAT())

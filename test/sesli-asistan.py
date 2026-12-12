@@ -5,7 +5,6 @@
 # brifing-ses.py (soru_*, sesli_cevap, kayit_sonuc_sesle), bas-konus.py (_konus_cumle, DEVAM, konus_yerel_komut, konus_devam_pencere), sohbet.py, izin.py değişince koştur:
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/sesli-asistan.py      (~1 dk; kaldı → çıkış 1)
 import importlib.util as u, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
-os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8791)
 T = os.path.realpath(tempfile.mkdtemp(prefix="sesli-as-")); HATA = []
@@ -73,14 +72,14 @@ yz = {"kaynak": "yazili", "sesli": False, "metin": "Yazılı bir cevap. İkinci 
 ok("yazılı tur: hiçbir şey okunmamıştı, 'devamını oku' baştan okur", m.DEVAM["i"] == 0 and (m.konus_yerel_komut("devamını oku", {"kaynak": "bas"}), sess())[1] == ["Yazılı bir cevap. İkinci cümle. Ayrıntı satırı."])
 # -- 5: panoyu aç
 nb = []; m.STATE["_menu_yokluyor"] = time.time()
-for soz, bolum in (("Panoyu aç.", None), ("Kararları göster.", "kararlar"), ("Kararlar ve işleri göster", "kararlar"), ("Takvimi göster", "takvim"), ("Peki, panoyu göster", None), ("Show the calendar", "takvim"), ("Open the panel", None)):
+for soz, bolum in (("Panoyu aç.", None), ("Takvimi göster", "takvim"), ("Peki, panoyu göster", None), ("Show the calendar", "takvim"), ("Open the panel", None)):
     c = m.konus_yerel_komut(soz, {"kaynak": "bas"}); pa = m.STATE.get("pano_ac") or {}
     ok(f"{soz!r} → pano açma isteği, bölüm {bolum}: {c}", bool(c) and pa.get("bolum") == bolum and time.time() - pa.get("t", 0) < 2); m.STATE.pop("pano_ac", None); sess()
 m.STATE.pop("_menu_yokluyor", None)
 ok("menü uygulaması yoksa tarayıcıda açma yolu (deneme: günlüğe yazılır), cümle söylenir", bool(m.konus_yerel_komut("takvimi göster", {"kaynak": "bas"})) and " ".join(sess()) in ("Panoyu takvimde açtım.", "Takvim açık."))  # v0.212.0: dönüşümlü kısa cümle
-ok("pano komutu olmayan söz Claude'a gider", all(m.konus_yerel_komut(x, {"kaynak": "bas"}) is None for x in ("Takvimimde ne var?", "Panoyu neden açtın", "Kararları özetle")))
-cv = m.cards_view(); m.STATE["pano_ac"] = {"id": "p1", "t": time.time(), "bolum": "kararlar"}
-ok("cards_view pano_ac'ta bölüm gider (menü/pano ileride okur)", m.cards_view()["pano_ac"] == {"id": "p1", "bolum": "kararlar"}); m.STATE.pop("pano_ac", None)
+ok("pano komutu olmayan söz Claude'a gider", all(m.konus_yerel_komut(x, {"kaynak": "bas"}) is None for x in ("Takvimimde ne var?", "Panoyu neden açtın", "Kararları özetle", "Kararları göster")))
+cv = m.cards_view(); m.STATE["pano_ac"] = {"id": "p1", "t": time.time(), "bolum": "takvim"}
+ok("cards_view pano_ac'ta bölüm gider (menü/pano ileride okur)", m.cards_view()["pano_ac"] == {"id": "p1", "bolum": "takvim"}); m.STATE.pop("pano_ac", None)
 # -- devam penceresi göstergesi: /status konus.sohbet.devam = kalan sn (pano ve mini pano "Dinliyorum… N sn")
 _so = {k: m.SOHBET.get(k) for k in ("acik", "devam", "t_ses", "t_mesgul")}
 m.SOHBET.update(acik=True, devam={"sn": 12.0, "t": time.time()}, t_ses=time.time() - 3, t_mesgul=0.0); sv = m.sohbet_view()
@@ -148,13 +147,7 @@ for l in sys.stdin:
     pr({"type": "result", "duration_api_ms": 100, "total_cost_usd": 0.01 * n, "num_turns": n, "usage": {"input_tokens": 5, "cache_read_input_tokens": 95}})
 '''.replace("@P@", str(P)))
 os.chmod(sahte, 0o755)
-sys.path.insert(0, T); import yapi
 from ortak_yol import ORTAK as ORTAK_YOL
-A_ = "2026-11-04-1000-Plan-Toplantisi"; c_ = yapi._db(d)
-with c_:
-    c_.execute("INSERT INTO kayit (id, toplanti, baslik, tarih, tur, sahip, metin, durum) VALUES (?,?,?,?,?,?,?,?)", (3, A_ + ".md", "Deneme toplantısı", "2026-11-04", "is", "Deniz T", "Raporu hazırla", "acik"))
-c_.close()
-open(os.path.join(d, "son-toplantilar.jsonl"), "w", encoding="utf-8").write(json.dumps({"id": "s1", "at": "2026-11-04T11:00:00", "dosya": A_ + ".md", "baslik": "Deneme toplantısı", "ozet": "", "kopya": ""}) + "\n")
 yol = os.path.join(T, "ayar.json"); json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT, "uygulama": T, "proje": proje, "ortak": ORTAK_YOL, "claude": sahte, "konus_zaman_asimi_sn": 0, "konus_bekle_sn": 0,
     "konus_ara_sn": 0, "konus_on_ac": False, "konus_devam_sn": 3, "pocket_python": "/yok/python", "pocket_hf": "/yok"}, open(yol, "w"))
 P = None
@@ -182,9 +175,7 @@ try:
         if os.path.exists(os.path.join(d, "kart-anahtari.txt")): break
         time.sleep(0.2)
     time.sleep(1); uc = Uc(PORT, open(os.path.join(d, "kart-anahtari.txt")).read().strip()); log = lambda: open(os.path.join(T, "relay.log"), encoding="utf-8").read()
-    db = lambda sql: (lambda c: (lambda r: (c.close(), r)[1])(c.execute(sql).fetchall()))(sqlite3.connect(os.path.join(d, "karar-grafi.sqlite")))
     ses = lambda: [l.split("SES (deneme):", 1)[1].split(" · ", 1)[1] for l in log().splitlines() if "SES (deneme):" in l and " · " in l]
-    E = "ETIKET:" + json.dumps({"komut": "is_durum", "arg": {"id": "s3", "durum": "yapildi"}, "neden": "Kullanıcı istedi"}, ensure_ascii=False)
     # liste okuma, uçtan uca
     r0 = uc.post("/bas-konus", {"metin": "bana LISTEYE göre say"}); uc.bekle("LISTEYE"); time.sleep(0.5); L = log()
     if os.environ.get("HATA_AYIKLA"): print(r0, uc.status()["konus"], log()[-1500:])
@@ -204,20 +195,8 @@ try:
     s_ = ses()
     ok(f"ayrıntı ('---' sonrası) Markdown'sız parçayla okunur, tekrar oku aynısını yineler: {s_[-2:]}", s_[-2] == " ".join(NUM[EN:] + ["Ayrıntı.", "Kalın madde bir.", "Son cümle burada."]) and s_[-1] == s_[-2] and "**" not in s_[-1] and "#" not in s_[-1])
     # panoyu aç
-    uc.post("/bas-konus", {"metin": "Kararları göster."}); time.sleep(0.4)
-    ok("'kararları göster' yerelde (menü yoksa tarayıcı yolu: deneme günlüğü), Claude'a gitmez", "AÇ (deneme): pano #kararlar" in log() and re.search(r"(Panoyu açtım|Açtım)[,;] kararlar ve işler", "\n".join(ses())) is not None)
-    # KAYIT sesli onay, uçtan uca (kota yok)
-    uc.kosul(lambda: pen().get("acik") is False, 15); n0 = len(ses()); p0 = log().count("devam penceresi açıldı")
-    uc.post("/bas-konus", {"metin": "s3 işini yapıldı işaretle " + E}); uc.bekle("s3 işini"); time.sleep(0.6)
-    ok(f"KAYIT kartı sesle soruldu: {ses()[n0:]}", any(x.startswith("Deniz, Kullanıcı istedi.") and x.endswith("Kayda yazayım mı?") for x in ses()[n0:]) and "SES: yazayım mı?" in log())
-    time.sleep(6); ok("kayıt sorusu beklerken devam penceresi açılmadı (cevap kartta)", log().count("devam penceresi açıldı") == p0 and not pen().get("acik"))
-    uc.post("/bas-konus", {"metin": "Evet."}); time.sleep(0.5); e0 = db("SELECT durum FROM kayit WHERE id = 3")[0][0]
-    ok(f"'Evet' Claude'a gitmedi, 'Yazıyorum.' söylendi, Geri al süresi dolmadan yazılmadı ({e0})", "Yazıyorum." in ses() and e0 == "acik" and "Merhaba, buradayım" not in "\n".join(ses()[n0:]))
-    ok("Geri al süresi sonunda iş yazıldı ve 'Yazıldı.' okundu", uc.kosul(lambda: db("SELECT durum FROM kayit WHERE id = 3")[0][0] != "acik", 20) and uc.kosul(lambda: "Yazıldı." in ses(), 5))
-    # reddet
-    uc.post("/bas-konus", {"metin": "s3 işini tekrar açık yap " + E.replace("yapildi", "acik")}); uc.bekle("tekrar açık"); time.sleep(0.6)
-    uc.post("/bas-konus", {"metin": "Hayır."}); time.sleep(0.4)
-    ok("'Hayır' → 'Peki, yazmıyorum.'", ses()[-1] == "Peki, yazmıyorum." or "Peki, yazmıyorum." in ses()[-2:])
+    uc.post("/bas-konus", {"metin": "Takvimi göster"}); time.sleep(0.4)
+    ok("'takvimi göster' yerelde (menü yoksa tarayıcı yolu: deneme günlüğü), Claude'a gitmez", "AÇ (deneme): pano #takvim" in log() and "Merhaba, buradayım" not in "\n".join(ses()[-2:]))
     ok("aktarıcıda hata yok", "Traceback" not in log())
 finally:
     if P: P.terminate(); P.wait(5)
