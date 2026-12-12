@@ -1711,7 +1711,7 @@ func temaAyarla(_ t: String?) {
     NSApp.appearance = t == "koyu" ? NSAppearance(named: .darkAqua) : t == "acik" ? NSAppearance(named: .aqua) : nil
 }
 func yerelKoken(_ o: WKSecurityOrigin) -> Bool { o.host == "127.0.0.1" && o.port == PORT }
-let ISARET_SVG = ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#175E46"/><g transform="translate(0 -3.3)"><path fill="#F1E6CF" d="M23.50 37.60A7.60 7.60 0 1 1 31.10 30.38C31.48 39.50 26.16 45.58 18.56 48.24C23.65 44.44 25.17 40.79 23.50 37.60Z"/><path fill="#C9973A" d="M42.50 37.60A7.60 7.60 0 1 1 50.10 30.38C50.48 39.50 45.16 45.58 37.56 48.24C42.65 44.44 44.17 40.79 42.50 37.60Z"/></g></svg>"##
+let ISARET_SVG = ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14.4" fill="#0F1216"/><rect x="0.12" y="0.12" width="63.76" height="63.76" rx="14.28" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="0.24"/><g transform="translate(32 32) scale(0.9414) translate(-37.35 -35.30)"><path fill="#FBFBFC" d="M23.50 37.60A7.60 7.60 0 1 1 31.10 30.38C31.48 39.50 26.16 45.58 18.56 48.24C23.65 44.44 25.17 40.79 23.50 37.60Z"/><path fill="#FBFBFC" d="M42.50 37.60A7.60 7.60 0 1 1 50.10 30.38C50.48 39.50 45.16 45.58 37.56 48.24C42.65 44.44 44.17 40.79 42.50 37.60Z"/><circle cx="55.4" cy="23.8" r="3.4" fill="#FF5335"/></g></svg>"##
 let suflorSimge: NSImage? = {  // Dock ve Hakkında için: Mac simgeleri gibi kenarda boşluk (marka/suflor-isaret.svg ile aynı çizim)
     guard let svg = NSImage(data: Data(ISARET_SVG.utf8)) else { return nil }
     let r = NSImage(size: NSSize(width: 512, height: 512)); r.lockFocus(); svg.draw(in: NSRect(x: 50, y: 50, width: 412, height: 412)); r.unlockFocus(); return r
