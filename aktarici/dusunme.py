@@ -102,7 +102,7 @@ DUS_SAAT_RX = _dre.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 DUS_AY = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
 DUS_GUN = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
 
-def dus_acik(): return AYAR.get("dusunme") is not False
+def dus_acik(): return AYAR.get("dusunme") is not False and defter_acik()  # v0.261.0 (Söküm 1): gece düşünme turu defterle birlikte kapanır
 def dus_model(): return str(AYAR.get("dusunme_model") or "opus").strip() or "opus"
 def dus_pencere():  # ayar dusunme_saat "03:00-06:00" → (başlangıç dk, bitiş dk); bozuksa varsayılan
     m = _dre.match(r"^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$", str(AYAR.get("dusunme_saat") or "03:00-06:00"))

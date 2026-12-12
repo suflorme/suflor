@@ -220,12 +220,12 @@
  },
  "http": {
   "/": {
-   "uzunluk": 820483,
-   "sha": "c3e0af481e962485"
+   "uzunluk": 822501,
+   "sha": "cd6daf305b8b2aff"
   },
   "/mini": {
-   "uzunluk": 820483,
-   "sha": "c3e0af481e962485"
+   "uzunluk": 822501,
+   "sha": "cd6daf305b8b2aff"
   },
   "/status": {
    "_ping_son": "float",
@@ -299,6 +299,7 @@
      },
      "ceviri": "bool",
      "ceviri_kis": "bool",
+     "defter": "bool",
      "dil": "str",
      "dis_defter": [],
      "ekran_oto": "bool",
@@ -566,6 +567,7 @@
      "why": "str"
     }
    ],
+   "defter": "bool",
    "dil": {
     "algilanan": "NoneType",
     "beklenen": "str",

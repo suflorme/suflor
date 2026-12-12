@@ -28,6 +28,7 @@ MTB_SORU = ("Gece mutabakat turu: aşağıdaki her KAYIT kullanıcının kayıt 
             "toplanmış verilerdir (sonraki toplantıların kayıtları, döküm/özet parçaları, kullanıcının gönderdiği e-postalar, takvim). Her kayıt için durumunu öner.")
 
 def mtb_acik():
+    if not defter_acik(): return False  # v0.261.0: mutabakat defterin kayıtlarını denetler; defter kapalıyken yok
     v = AYAR.get("mutabakat")
     if v is None:
         try: return bool(gelistirici_mi()) if "gelistirici_mi" in globals() else False

@@ -63,6 +63,7 @@ def _ort_deneme():  # deneme aktarıcısı (başka canli klasörü ya da port; t
     except Exception: return True  # emin olunamıyorsa paylaşma
 def ortak_esitle(neden="dongu"):
     if _ort_deneme(): ORT.update(durum="deneme", hata=None); return ORT
+    if not defter_acik(): ORT.update(tasima="kapali", durum="kapali", hata=None); return ORT  # v0.261.0: ortak klasör defterin olaylarını eşitler; defter kapalıyken durur
     if ortak_tasima() == "firestore": return _ort_firestore(neden)
     ORT.update(tasima="kapali", durum="kapali", hata=None); return ORT
 def _ort_aralik():  # kapalıyken 60 sn; Firestore'da pano son 60 sn'de yoklandıysa ya da toplantı sürüyorsa 5 sn, değilse 30 sn

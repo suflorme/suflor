@@ -5,6 +5,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/degerlendir.py      (kaldı → çıkış 1)
 from esz_yardim import ESZ  # relay.py dosya_yaz_esz (bölüm ad alanı elle kurulduğu için)
 import datetime, importlib.util, json, os, re, shutil, stat, sys, tempfile, threading, time
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 EP = "@"  # örnek adresler parçalı: açık depo taraması e-posta biçimini yakalar
 sys.dont_write_bytecode = True; os.environ["SUFLOR_TEST_SOZ_DONGU_YOK"] = "1"
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

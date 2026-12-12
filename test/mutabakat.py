@@ -7,6 +7,7 @@
 # (g) model hatası, günlük tavan, gizli kip, ayar (beta'da kapalı), günde bir gece turu.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/mutabakat.py      (kaldı → çıkış 1)
 import datetime, json, os, re, stat, sys, tempfile, threading, time
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 T = tempfile.mkdtemp(prefix="mutabakat-"); AY = os.path.join(T, "ayar.json"); json.dump({"ad": "Ece Deneme"}, open(AY, "w")); os.environ["SUFLOR_AYAR"] = AY
@@ -37,7 +38,7 @@ def ns_kur(ad, ayar=None, gelistirici=True):
     def write(pairs):
         for yol, metin in pairs:
             with open(yol, "a", encoding="utf-8") as f: f.write(metin)
-    ns = {"os": os, "re": re, "json": json, "time": time, "datetime": datetime, "threading": threading, "AYAR": dict({"ad": "Ece Deneme", "eposta_oku": True}, **(ayar or {})), "BASE": C,
+    ns = {"defter_acik": lambda: True, "os": os, "re": re, "json": json, "time": time, "datetime": datetime, "threading": threading, "AYAR": dict({"ad": "Ece Deneme", "eposta_oku": True}, **(ayar or {})), "BASE": C,
           "LOCK": threading.Lock(), "write": write, "gizli_acik": lambda: durum["gizli"], "gizli_red": lambda: {"ok": False, "gizli": True}, "_yapi_mod": lambda: yapi, "eylem_model": m.cagri,
           "print": lambda *a, **k: log.append(" ".join(str(x) for x in a)), "DG_SAAT": lambda: SAAT["t"], "MTB_SAAT": lambda: SAAT["t"], "gelistirici_mi": lambda: gelistirici,
           "_onara_mod": lambda: arama, "POSTA": posta, "posta_acik": lambda: True, "_t": lambda tr, en: tr,

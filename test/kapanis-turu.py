@@ -6,6 +6,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/kapanis-turu.py      (kaldı → çıkış 1)
 AT = "@"  # e-posta biçimi kaynakta geçmesin (açık depo taraması)
 import datetime, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)
 import yapi; from bosport import bos_port
 from ortak_yol import ORTAK as ORTAK_YOL

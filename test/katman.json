@@ -51,6 +51,10 @@
   "sure": 0.2,
   "katman": "A"
  },
+ "test/defter-kapali.py": {
+  "sure": 5.0,
+  "katman": "A"
+ },
  "test/defter.py": {
   "sure": 0.1,
   "katman": "A"

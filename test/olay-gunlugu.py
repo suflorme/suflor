@@ -8,7 +8,7 @@
 import datetime, importlib.util, json, os, shutil, sqlite3, subprocess, sys, tempfile
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 T = tempfile.mkdtemp(prefix="suflor-olay-"); AY = os.path.join(T, "ayar.json")
-json.dump({"ad": "Ayşe Deneme"}, open(AY, "w")); os.environ["SUFLOR_AYAR"] = AY  # yazan = "ad:Ayşe Deneme" (gerçek ayar okunmaz)
+json.dump({"ad": "Ayşe Deneme"}, open(AY, "w")); os.environ["SUFLOR_AYAR"] = AY; os.environ["SUFLOR_DEFTER"] = "1"  # defter işlevini sınar (v0.261.0: varsayılan kapalı)  # yazan = "ad:Ayşe Deneme" (gerçek ayar okunmaz)
 import yapi
 hata = []
 def bak(ad, k):

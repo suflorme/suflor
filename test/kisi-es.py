@@ -3,6 +3,7 @@
 # yazarken (graf_yaz, soz_ekle), mevcut veriyi düzeltme (kuru/uygula/yedek), sözlük bağlantısı, komut satırı. Kurgu adlarla.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/kisi-es.py      (kaldı → çıkış 1)
 import datetime, glob, json, os, shutil, sqlite3, subprocess, sys, tempfile
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 import yapi
 hata = []

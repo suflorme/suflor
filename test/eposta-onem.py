@@ -36,7 +36,7 @@ def sahte_model(istem, amac=None, soru=None, maske=None):  # zincir bloklarını
         else: d, a = "bilgi", 0
         out.append({"id": zid, "durum": d, "aciliyet": a, "neden": f"Somut istek var ({d})"})
     return json.dumps(out), None
-AYAR = {"soz_gece": False, "eposta_oku": True, "ad": "Deniz T", "eposta_adres": BEN, "eposta_claude_siralama": False}
+AYAR = {"soz_gece": False, "eposta_oku": True, "eposta_takip": True, "ad": "Deniz T", "eposta_adres": BEN, "eposta_claude_siralama": False}
 def ayar_yaz(deg):  # relay'in ayar_yaz'ının yerine: bellekteki AYAR'a yazar, çağrıyı kaydeder
     for k, v in deg.items(): AYAR[k] = list(v); KAYITLI[k] = list(v)
     return {"ok": True}

@@ -16,8 +16,8 @@ const KOMUT={
   bugun:{ad:()=>L('Bugün'),i:'gun',g:()=>L('Git'),yap:()=>git('bugun')},
   takvim:{ad:()=>L('Takvim'),i:'takvim',g:()=>L('Git'),ara:()=>L('hafta ay gün'),yap:()=>git('takvim')},
   saatler:{ad:()=>L('Saatler'),i:'saatDunya',g:()=>L('Takvim'),ara:()=>L('saat dilimi şehir'),yap:()=>git('takvim','saat')},
-  kayit:{ad:()=>L('Kararlar ve işler'),i:'isler',g:()=>L('Git'),yap:()=>git('kayit')},
-  ekip:{ad:()=>L('Ekip'),i:'ekip',g:()=>L('Git'),ara:()=>L('izleme başkaları kimde bekliyor'),yap:()=>git('ekip')},
+  kayit:{df:1,ad:()=>L('Kararlar ve işler'),i:'isler',g:()=>L('Git'),yap:()=>git('kayit')},
+  ekip:{df:1,ad:()=>L('Ekip'),i:'ekip',g:()=>L('Git'),ara:()=>L('izleme başkaları kimde bekliyor'),yap:()=>git('ekip')},
   toplantilar:{ad:()=>L('Toplantılar'),i:'dalga',g:()=>L('Git'),ara:()=>L('geçmiş arşiv döküm kayıt ses rapor'),yap:()=>git('toplantilar')},
   ara:{ad:()=>L('Toplantılarda ara'),i:'ara',g:()=>L('Toplantılar'),ara:()=>L('arşiv döküm'),yap:q=>git('toplantilar',{q:q||''})},
   gecmis:{ad:()=>L('Araştırmalar ve çıktılar'),i:'dosya',g:()=>L('Toplantılar'),ara:()=>L('son toplantılar özet harita araştırmalar'),yap:()=>git('gecmis')},
@@ -26,14 +26,15 @@ const KOMUT={
   yeniis:{ad:()=>L('Yeni iş'),i:'kalem',g:()=>L('Eylem'),ara:()=>L('görev ekle'),yap:()=>kutuYaz(L('Bana iş ekle: '))},
   prova:{ad:()=>L('Prova odası'),i:'sohbet',g:()=>L('Eylem'),ara:()=>L('karar sunum sına'),yap:()=>provaAc()},
   tkyenile:{ad:()=>L('Takvimi yenile'),i:'yenile',g:()=>L('Eylem'),yap:()=>{document.getElementById('tky').click();bnBildir(L('takvim yenileniyor…'));setTimeout(()=>{bnYukle(true);if(hfAcik)hfYukle(false)},2000)}},
-  tarihsiz:{ad:()=>knSuz.durum==='tarihsiz'?L('Tüm işleri göster'):L('Yalnız tarihsiz işler'),i:'liste',g:()=>L('Kararlar ve işler'),ara:()=>L('süzgeç vade'),yap:()=>{knSuz.durum=knSuz.durum==='tarihsiz'?'':'tarihsiz';git('kayit')}},
-  'disa-csv':{ad:()=>L('Kararları ve işleri dışa aktar (CSV)'),i:'dosya',g:()=>L('Eylem'),yap:()=>disaAktar('csv')},
-  'disa-json':{ad:()=>L('Kararları ve işleri dışa aktar (JSON)'),i:'dosya',g:()=>L('Eylem'),yap:()=>disaAktar('json')},
+  tarihsiz:{df:1,ad:()=>knSuz.durum==='tarihsiz'?L('Tüm işleri göster'):L('Yalnız tarihsiz işler'),i:'liste',g:()=>L('Kararlar ve işler'),ara:()=>L('süzgeç vade'),yap:()=>{knSuz.durum=knSuz.durum==='tarihsiz'?'':'tarihsiz';git('kayit')}},
+  'disa-csv':{df:1,ad:()=>L('Kararları ve işleri dışa aktar (CSV)'),i:'dosya',g:()=>L('Eylem'),yap:()=>disaAktar('csv')},
+  'disa-json':{df:1,ad:()=>L('Kararları ve işleri dışa aktar (JSON)'),i:'dosya',g:()=>L('Eylem'),yap:()=>disaAktar('json')},
   sohbet:{ad:()=>L('{ad} paneli',{ad:asGor((last||{}).konus)}),i:'sohbet',g:()=>L('Uygulama'),ara:()=>L('asistan sohbet konuş'),yap:()=>shAc(true,true)},  // 19 Kasım (Y1): başlıktaki panel düğmesi kalktı; kutudaki düğme ve ⌘K
   ayar:{ad:()=>L('Ayarlar'),i:'gear',g:()=>L('Uygulama'),yap:()=>ayarAc()},
   izayar:{ad:()=>L('İzleme ayarı'),i:'gear',g:()=>L('Uygulama'),ara:()=>L('monitör dosya'),yap:()=>ayarAc('izleme_dosyasi')},
   yardim:{ad:()=>L('Yardım ve sık sorulanlar'),i:'liste',g:()=>L('Uygulama'),yap:()=>yardimAc()},
   geri:{ad:()=>L('Geri bildirim gönder'),i:'chat',g:()=>L('Uygulama'),yap:()=>document.getElementById('gb').click()}}
+// df:1 = defter komutu (v0.261.0): defter kapalıyken komut penceresinde yok
 const SM={bugun:['elle','prova'],takvim:['elle','tkyenile'],kayit:['tarihsiz','disa-csv','disa-json'],ekip:['izayar'],gecmis:['konusma']}
 let smAcik=null
 function sayfaMenu(y){const ls=SM[y]||[];if(!ls.length)return'';const ac=smAcik===y
@@ -45,7 +46,7 @@ let kpI=0,kpLs=[]
 {document.body.insertAdjacentHTML('beforeend',`<dialog id=kpd aria-label="${L('Komut penceresi')}"><input id=kpq type=search autocomplete=off spellcheck=false placeholder="${L('Ara ya da komut ver')}" aria-label="${L('Ara ya da komut ver')}" aria-controls=kpl role=combobox aria-expanded=true><div id=kpl role=listbox></div><div class=kpa><span><kbd>↑</kbd><kbd>↓</kbd> ${L('seç')}</span><span><kbd>↵</kbd> ${L('aç')}</span><span><kbd>esc</kbd> ${L('kapat')}</span></div></dialog>`)}
 const kpNorm=t=>String(t||'').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ı/g,'i')
 function kpSuz(){const q=document.getElementById('kpq').value.trim(),p=kpNorm(q).split(/\s+/).filter(Boolean)
-  const ls=Object.entries(KOMUT).filter(([k,c])=>!p.length||p.every(w=>kpNorm(c.ad()+' '+(c.ara?c.ara():'')+' '+c.g()).includes(w))).map(([k,c])=>({k,c,ad:c.ad(),i:c.i,g:c.g()}))
+  const ls=Object.entries(KOMUT).filter(([k,c])=>(!c.df||dfAcik())&&(!p.length||p.every(w=>kpNorm(c.ad()+' '+(c.ara?c.ara():'')+' '+c.g()).includes(w)))).map(([k,c])=>({k,c,ad:c.ad(),i:c.i,g:c.g()}))
   if(q){ls.push({k:'ara',c:KOMUT.ara,q,ad:L('Toplantılarda ara: {q}',{q}),i:'ara',g:L('Toplantılar')});ls.push({k:'kutu',q,ad:L('Kutuya yaz: {q}',{q}),i:'sohbet',g:L('Asistan')})}
   kpLs=ls;kpI=Math.max(0,Math.min(kpI,ls.length-1));kpCiz()}
 function kpCiz(){const l=document.getElementById('kpl');l.innerHTML=kpLs.map((x,i)=>`<button type=button role=option id=kpi${i} class="kpi${i===kpI?' sec':''}" aria-selected="${i===kpI}" data-i=${i}>${ic(x.i)}<span class=kad>${esc(x.ad)}</span><small>${esc(x.g)}</small></button>`).join('')||`<p class=kpb>${L('Sonuç yok')}</p>`
@@ -147,6 +148,7 @@ async function bnTik(ev){{const ak=ev.target.closest('#bgn .akp button[data-ak],
     const so=ev.target.closest('#bgn .akp [data-son]');if(so){gcAk=null;if(last)bnCiz(last);sonIs(so.dataset.son,so.dataset.tur||'',!!so.dataset.posta);return}}  // Geçmiş satırının dışa aktar menüsü, yan paneldeki brifing dışa aktarma
   const b=ev.target.closest('[data-bn]');if(!b)return;const a=b.dataset.bn,id=b.dataset.id
   if(a==='git')return git(b.dataset.g,b.dataset.m)
+  if(a==='tpac')return git('toplantilar',{id:b.dataset.id})  // v0.261.0: Bugün'deki son toplantı satırı → Toplantılar'da o toplantı
   if(a==='komut')return kpAc()
   if(a==='smenu'){smAcik=smAcik===b.dataset.y?null:b.dataset.y;return smYeniden()}
   if(a==='kmk'){smAcik=null;smYeniden();const c=KOMUT[b.dataset.k];if(c)c.yap();return}

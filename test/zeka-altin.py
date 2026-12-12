@@ -8,6 +8,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/zeka-altin.py [--klasor YOL] [--kaydet CANLI_YOLU]   (kalan kontrol → çıkış 1)
 #   --kaydet: sonucu <canli>/altin-sonuc.json'a yazar (yalnız sayı; zeka.py karnesi "Altın set" ölçütü bunu okur). Varsayılan: yazmaz.
 import datetime, glob, json, os, re, shutil, sys, tempfile, collections, threading, time
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 ARG = sys.argv[1:]
 def arg(ad):

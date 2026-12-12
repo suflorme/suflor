@@ -7,6 +7,7 @@
 # Sahte "claude" (kota yok), Brifing.app açık süreç kipi (swiftc ile derlenir). aktarici/notlar.py (kayit_*), bas-konus.py (KAYIT_*) değişince koştur:
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/asistan-yazma.py      (kaldı → çıkış 1)
 import hashlib, hmac, json, os, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8793)
 T = os.path.realpath(tempfile.mkdtemp(prefix="yazma-")); proje = os.path.join(T, "proje"); os.makedirs(proje); d = os.path.join(T, "canli"); os.makedirs(os.path.join(d, "ozetler"))
@@ -317,7 +318,7 @@ try:
     ok("bilinmeyen komut ve gövdede fazla alan reddedilir", rc == 3 and rc2 == 3 and os.path.exists(asilB))
     import re as _re, threading as _th, datetime as _dt
     import baglayici as _bag  # A1: yazma ayarı ve doğrulama bağlayıcıda (T kopyası)
-    ns = {"gizli_acik": lambda: False, "_baglayici_mod": lambda: _bag, "AYAR": {},  # gizli_acik: 19 Kasım fail-closed denetim
+    ns = {"defter_acik": lambda: True, "gizli_acik": lambda: False, "_baglayici_mod": lambda: _bag, "AYAR": {},  # gizli_acik: 19 Kasım fail-closed denetim
           "_t": lambda a, b: a, "re": _re, "os": os, "json": json, "time": time, "datetime": _dt, "threading": _th, "BASE": d, "LOCK": _th.Lock()}
     exec(open(os.path.join(KOD, "aktarici", "notlar.py"), encoding="utf-8").read(), ns)
     # yeni komutlar işlev düzeyinde: izin listesi, kural metni, belirsiz kişi, onaydan sonra değişen son olay, gizli kip

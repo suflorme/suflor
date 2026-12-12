@@ -176,8 +176,21 @@ def _kayit_bag():  # A1: yazma ayarı geçerli kayıt veritabanı bağlayıcıs�
 def proje_kayit_ayar():  # → {"komut", "alt", "bayrak", "sure"} ya da None (ayar yoksa proje_kayit hiç yok)
     b = _kayit_bag(); return b.yazma_ayari() if b else None
 
+# v0.261.0 (Söküm 1): defter kapalıyken Suflor'un kayıtlarına dokunan komutlar reddedilir (tek kapı kayit_dogrula); kalanlar: e-posta taslağı, özet düzeltme, toplantı başlat/bitir, proje kaydı
+DEFTER_KOMUTLARI = frozenset(KAYIT_KOMUTLAR) - {"eposta_taslak", "ozet_duzelt", "toplanti_baslat", "toplanti_bitir"}
+KAYIT_KAPALI_KURAL = {"tr": ("[Kararlar ve işler] Suflor defter tutmaz: kararlar, işler ve görevler ilgili projede takip edilir. Kayıt onayı, iş durumu, iş ekleme önerme; "
+                             "kullanıcı bunları sorarsa son toplantı raporlarına ve projenin kendi kaydına yönlendir. Toplantı özetinde yanlış bir ifadeyi düzeltmek için cevabın sonuna ayrı satırda "
+                             "[KAYIT: {\"komut\": \"ozet_duzelt\", \"arg\": {\"ozet\": \"özet listesindeki toplantı adı\", \"eski\": \"özetteki birebir metin\", \"yeni\": \"doğrusu\"}, \"neden\": \"kısa cümle\"}] koy. "
+                             "Kullanıcı «toplantıyı başlat/bitir» derse toplanti_baslat {konu: isteğe bağlı} · toplanti_bitir {} öner; bitirmeden önce sesli onay beklenir, «bitirdim» deme. "
+                             "Kullanıcı her öneriyi panoda tek tıkla onaylar; yapılmış gibi konuşma. Etiket görünmez."),
+                      "en": ("[Decisions and tasks] Suflor doesn't keep a decision log: decisions, tasks and to-dos are tracked in the relevant project. Don't propose confirmations, task status or new tasks; "
+                             "if the user asks about them, point to recent meeting reports and the project's own records. To fix a wrong phrase in a meeting summary end your answer with, on its own line, "
+                             "[KAYIT: {\"komut\": \"ozet_duzelt\", \"arg\": {\"ozet\": \"meeting name from the summary list\", \"eski\": \"exact text in the summary\", \"yeni\": \"the correct text\"}, \"neden\": \"short sentence\"}]. "
+                             "If the user says «start/end the meeting» propose toplanti_baslat {konu: optional} · toplanti_bitir {}; ending waits for a spoken yes, don't say «ended». "
+                             "The user approves each proposal with one click on the panel; don't talk as if it were done. The tag isn't shown.")}
 def kayit_kural():  # asistanın kayıt kuralı; proje kayıt betiği ayarlıysa izinli alt komutlarıyla
-    m = _t(KAYIT_KURAL["tr"], KAYIT_KURAL["en"]) + " " + _t(TASLAK_KURAL["tr"], TASLAK_KURAL["en"]) + " " + _t(IKINCI_KURAL["tr"], IKINCI_KURAL["en"]); pk = proje_kayit_ayar()
+    ac = defter_acik()
+    m = (_t(KAYIT_KURAL["tr"], KAYIT_KURAL["en"]) if ac else _t(KAYIT_KAPALI_KURAL["tr"], KAYIT_KAPALI_KURAL["en"])) + " " + _t(TASLAK_KURAL["tr"], TASLAK_KURAL["en"]) + (" " + _t(IKINCI_KURAL["tr"], IKINCI_KURAL["en"]) if ac else ""); pk = proje_kayit_ayar()
     if not pk: return m
     betik = os.path.expanduser(pk["komut"][1]); bay = ", ".join(pk["bayrak"]) or _t("yok", "none")
     return m + _t(f" Projenin kendi kayıt aracı da var ({betik}): proje_kayit {{alt: {' | '.join(pk['alt'])}, argumanlar: [metin, …]}}. Yalnız bu alt komutlar; «-» ile başlayan argüman "
@@ -329,6 +342,7 @@ TASLAK_ACICI = []  # yalnız deneme kipi
 
 def kayit_dogrula(komut, arg, gevsek=False):  # → (hazır iş sözlüğü, None) ya da (None, hata metni). Uygulamadan hemen önce de yeniden çağrılır (gevsek: toplu onayda artık onay beklemeyenler atlanır).
     if (kapi_gizli() if "kapi_gizli" in globals() else "gizli_acik" not in globals() or gizli_acik()) and komut not in KAYIT_GIZLI_SERBEST: return None, _t("gizli kip açık", "private mode is on")
+    if komut in DEFTER_KOMUTLARI and not defter_acik(): return None, _t("defter kapalı: kararlar ve işler ilgili projede tutuluyor", "the decision log is off: decisions and tasks are kept in the relevant project")
     if komut == "kayit_taslak": return _kayit_taslak_dogrula(arg)
     if komut == "gundem_ekle": return _gundem_dogrula(arg)
     if komut == "toplanti_bitir": return _toplanti_bitir_dogrula(arg)

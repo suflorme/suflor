@@ -19,7 +19,7 @@ IK_GECICI = ("son çağrı başarısız", "tur sınırı", "günlük tavan", "ç
 IK_YASAK = re.compile(r"[\[\]<>{}]|KAYIT", re.I)
 IK_SORU = ("Bu iki açık iş (aynı sahip, farklı toplantı ya da kaynak) aynı iş mi? Aynı iş = aynı çıktı/teslim ve aynı kişi; yalnızca konu benzerliği yetmez. "
            "Aynıysa YENİ kayıt kalır, ESKİ kapanır. Adaylar zaten aynı sahibe ait; sahip farkını (ad yazımı dahil) gerekçe yapma.")
-def ik_acik(): return AYAR.get("is_kopya") is not False
+def ik_acik(): return AYAR.get("is_kopya") is not False and defter_acik()  # v0.261.0: defter kapalıyken tarama yok
 def _ik_yol(): return os.path.join(BASE, IK_DOSYA)
 def ik_oku():
     try:

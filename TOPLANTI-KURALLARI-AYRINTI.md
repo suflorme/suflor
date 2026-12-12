@@ -37,7 +37,7 @@ Konuş'a basılı tutup söylenen iş talimatı dökümde `NOT (<kullanıcı>): 
 - `KATILIMCILAR (güncellendi): …`: katılımcı listesi değişti (yeni konuşmacı). Açılışta ilk iletideki `KATILIMCILAR` bloğu aynı kaynaktır: takvim davetindeki adresler ve
   toplantıda görülenler, kişi kayıtlarıyla eşleştirilmiş (bir kişinin birden çok adresi tek satır; "EŞLEŞMEDİ" = kayıtta yok ya da ayırt edilemedi). Kimler var, kaç kişi, kimin adresi
   sorulunca bu bloğu kullan: kişi sayısını adres sayısından değil listeden say, eşleşmeyeni uydurma; yeniden almak için `toplanti-claude.py katilimcilar`. Sohbete yazma.
-- Açılışta ilk iletide `[Kapanış turu …]` bloğu olabilir: bu toplantının dizisinden ve katılımcılarından açık işler (vadesi geçen önce) ve teyit bekleyen kararlar.
+- Açılışta ilk iletide `[Kapanış turu …]` bloğu olabilir (yalnız defter açık kurulumda; varsayılan kapalı, blok gelmez): bu toplantının dizisinden ve katılımcılarından açık işler (vadesi geçen önce) ve teyit bekleyen kararlar.
   Uygun anda (açılış sessizliği ya da ilgili konu açılınca) tek NOT kartıyla kısaca hatırlatabilirsin ("Geçen toplantılardan açık 4 iş var, 2'sinin vadesi geçmiş");
   `katilimci`/`dinleyici` rolde yalnız kullanıcının kendi işleri için. Kaydı kendiliğinden kapatma, erteleme, onaylama: bunu kullanıcı yapar.
   Her madde için ayrı kart yazma; yeniden almak için `toplanti-claude.py kapanis`.

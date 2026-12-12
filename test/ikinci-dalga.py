@@ -5,6 +5,7 @@
 # aktarici/notlar.py (kayit_taslak, gundem_ekle, toplanti_*), izin.py (izin_iste), brifing-ses.py (soru_baslat, KAYIT_FIIL_OZEL) değişince koştur:
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/ikinci-dalga.py      (kaldı → çıkış 1)
 import datetime, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 T = os.path.realpath(tempfile.mkdtemp(prefix="dalga-")); d = os.path.join(T, "canli"); os.makedirs(d); HATA = []; AT = chr(64)
@@ -31,7 +32,7 @@ AYLA = "ayla.kurgu" + AT + "firma.test"
 KIM = {"Ayla Kurgu": {"eposta": AYLA}, "Can Örnek": {"eposta": "can.ornek" + AT + "firma.test"}}
 izin_iste_log, TOP = [], {"aktif": None}; karar_sira = ["onaylandi"]; kayit_log = {"bitir": [], "baslat": []}
 import threading as _th
-ns = {"gizli_acik": lambda: False,  # 19 Kasım: gizli kip denetimi fail-closed (işlev yoksa gizli sayılır)
+ns = {"defter_acik": lambda: True, "gizli_acik": lambda: False,  # 19 Kasım: gizli kip denetimi fail-closed (işlev yoksa gizli sayılır)
       "AYAR": {"ad": "Deniz T"}, "_t": lambda a, b: a, "re": re, "os": os, "json": json, "time": time, "datetime": datetime, "threading": _th, "subprocess": subprocess, "urllib": urllib, "BASE": d, "LOCK": _th.Lock(), "KONUS": {},
       "_yapi_mod": lambda: yapi, "_kem_takvim": lambda: TAKVIM, "_kem_kimlik": lambda ad, tam: KIM.get(ad, {"eposta": None}), "_izin_kayit": lambda o: None, "print": lambda *a, **k: None}
 import baglayici as _bag; ns["_baglayici_mod"] = lambda: _bag

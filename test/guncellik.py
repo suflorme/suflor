@@ -4,6 +4,7 @@
 # Beklenen: davet gündemi omurga; bitmiş/bayat/ilgisiz açık diye çıkmaz; her aday için karne satırı (metin yok).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/guncellik.py      (kaldı → çıkış 1)
 import datetime, json, os, shutil, sys, tempfile
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 import yapi
 AT = "@"

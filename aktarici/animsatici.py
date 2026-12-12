@@ -19,7 +19,7 @@ ANIM_TUR_SN, ANIM_DURUL_SN, ANIM_BAKIS_SN, ANIM_ILK_SN = 300, 10, 15, 45
 if os.environ.get("SUFLOR_TEST_BASLAT") and os.environ.get("SUFLOR_ANIM_HIZLI"): ANIM_TUR_SN, ANIM_DURUL_SN, ANIM_BAKIS_SN, ANIM_ILK_SN = 4, 1, 1, 1  # yalnız deneme (test/animsatici.py)
 ANIM_ISARET = "Suflor.me · kayıt "
 ANIM = {"kilit": threading.Lock(), "son": None, "sonuc": None, "imza": None, "degisti_t": 0.0, "tur_t": 0.0, "hata": ""}
-def anim_acik(): return AYAR.get("animsatici") is True
+def anim_acik(): return AYAR.get("animsatici") is True and defter_acik()  # v0.261.0: iki yönlü eşitleme defterin kayıtlarıyla; defter kapalıyken durur (eski hatırlatıcılar silinmez)
 def anim_liste_adi(): return " ".join(str(AYAR.get("animsatici_liste") or "Suflor.me").split())[:60] or "Suflor.me"
 def _anim_yol(): return os.path.join(BASE, ANIM_DOSYA)
 def anim_oku():

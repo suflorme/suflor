@@ -3,6 +3,7 @@
 # Yapay veritabanı ve ayar (SUFLOR_AYAR); gerçek veritabanına dokunmaz.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/vt-sor.py
 import json, os, shutil, sqlite3, subprocess, sys, tempfile
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = tempfile.mkdtemp(prefix="vt-"); proje = os.path.join(T, "proje"); os.makedirs(proje); hata = []
 def ok(ad, k): print(("✓ " if k else "✗ ") + ad); hata.append(not k)

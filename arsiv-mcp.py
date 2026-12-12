@@ -231,6 +231,8 @@ ARACLAR = [
     ("karar_duzelt", "Bir kararın metnini düzeltir. Önce onay_gerekli döner; onayla: true ile uygulanır.",
      _sema({"id": S, "metin": S, **ONAY}, ["id", "metin"]), YAZ, t_karar_duzelt),
 ]
+DEFTER_ARACLARI = {"kararlar", "isler", "acik_sorular", "is_durumu", "karar_onayla", "karar_duzelt"}  # v0.261.0: defter araçları — defter kapalıyken listelenmez, çağrılamaz
+if not yapi.defter_acik(): ARACLAR = [a for a in ARACLAR if a[0] not in DEFTER_ARACLARI]
 TABLO = {a[0]: a for a in ARACLAR}
 
 # --- JSON-RPC (stdio, satır başına bir ileti) -------------------------------------------------------------------------

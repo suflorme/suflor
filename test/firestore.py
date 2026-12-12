@@ -8,6 +8,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/firestore.py      (kaldı → çıkış 1; ~60 sn)
 AT = "@"  # e-posta biçimi kaynakta geçmesin (açık depo taraması)
 import base64, http.server, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)  # kod önce: test/yapi.py adı çakışır
 import yapi; import ortak_bulut as ob; from bosport import bos_port
 hata = []

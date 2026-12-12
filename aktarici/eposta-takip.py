@@ -18,7 +18,7 @@
 # Hatırlatma: yeni bekleyen ileti ya da yeni dönüş-bekleyen konu → menü bildirimi (+ ayar eposta_hatirlat_sesli ile kısa sesli); sessiz saatte (ayar eposta_sessiz) ve
 # toplantı/gizli kipte ertelenir. İlk taramada (ve şema yükseltmesinde) mevcut liste sessizce "görüldü" sayılır.
 # Konuş: "önemli e-postam var mı", "kime cevap vermedim" → et_baglam (bas-konus.py bağlam kancası).
-# Ayarlar: eposta_takip (varsayılan açık; eposta_oku da açık olmalı), eposta_takip_dk (15), eposta_cevapsiz_gun (3), eposta_onem_duzeyi, eposta_onem_gun (14), eposta_vip (liste),
+# Ayarlar: eposta_takip (v0.261.0: varsayılan kapalı; eposta_oku ve defter de açık olmalı), eposta_takip_dk (15), eposta_cevapsiz_gun (3), eposta_onem_duzeyi, eposta_onem_gun (14), eposta_vip (liste),
 # eposta_onemsiz (liste), eposta_hatirlat, eposta_hatirlat_sesli (varsayılan kapalı), eposta_sessiz ("22:00-08:00"), eposta_claude_siralama.
 ET_DOSYA = "eposta-takip.json"
 ET = {"gorunum": None, "t": 0.0, "durum": None, "kayit_t": 0.0, "kayit": [], "idler": {}, "kilit": threading.Lock()}
@@ -33,7 +33,7 @@ _ET_ACIL = re.compile(r"(?i)(\bacil\w*|\bönemli\b|\bson tarih\w*|\ben geç\b|\b
 _ET_ONEK = re.compile(r"(?i)^\s*((re|fw|fwd|ynt|cvp|yan|ilt|aw|sv|tr|odp|rv)\s*(\[\d+\])?\s*[:：]\s*|\[[^\]]{1,30}\]\s*)+")
 _ET_KELIME = re.compile(r"[a-zçğıöşü]{5,}", re.I)
 _ET_DURAK = {"toplantı", "toplanti", "hakkında", "hakkinda", "konusu", "konusunda", "gelen", "olarak", "ilgili", "bilgi", "rica", "lütfen", "meeting", "about", "regarding", "update", "weekly", "haftalık"}
-ET_AYAR_VARSAYILAN = {"eposta_takip": True, "eposta_takip_dk": 15, "eposta_cevapsiz_gun": 3, "eposta_onem_duzeyi": "dengeli", "eposta_onem_gun": 14, "eposta_hatirlat": True, "eposta_hatirlat_sesli": False, "eposta_sessiz": "22:00-08:00", "eposta_claude_siralama": True}
+ET_AYAR_VARSAYILAN = {"eposta_takip": False, "eposta_takip_dk": 15, "eposta_cevapsiz_gun": 3, "eposta_onem_duzeyi": "dengeli", "eposta_onem_gun": 14, "eposta_hatirlat": True, "eposta_hatirlat_sesli": False, "eposta_sessiz": "22:00-08:00", "eposta_claude_siralama": True}
 
 def et_ayar(k):
     v = AYAR.get(k, ET_AYAR_VARSAYILAN[k]); return v
@@ -41,7 +41,7 @@ def et_ayar(k):
 def et_duzey():
     d = str(AYAR.get("eposta_onem_duzeyi") or "dengeli").lower(); return d if d in ("siki", "dengeli", "genis") else "dengeli"
 def et_gun_sinir(): return int(_et_sayi("eposta_onem_gun", 14, 3, 30))
-def et_acik(): return AYAR.get("eposta_oku") is True and et_ayar("eposta_takip") is not False
+def et_acik(): return AYAR.get("eposta_oku") is True and et_ayar("eposta_takip") is True and defter_acik()  # v0.261.0: varsayılan kapalı; defter kapalıyken ayar açık olsa da çalışmaz (hazırlıkta yazışma bulma posta.py ile, buna bağlı değil)
 def _et_sayi(k, vars_, lo, hi):
     try: return min(hi, max(lo, float(et_ayar(k))))
     except (TypeError, ValueError): return vars_

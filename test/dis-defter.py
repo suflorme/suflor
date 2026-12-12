@@ -3,6 +3,7 @@
 # sayılır ama listelenmez, bozuk/eksik dosya hata metniyle döner (çökmez), dışa aktarma alanları sabit ve gizli toplantının kaydı dışarıda kalır.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/dis-defter.py
 import csv, datetime, io, json, os, shutil, sys, tempfile
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 import yapi
 hata = []

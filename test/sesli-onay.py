@@ -6,6 +6,7 @@
 #  3) iş ayrıştırma tablosu + yalıtılmış aktarıcı: sesle iş → onay (toplantıda kart / dışında sesli soru) → karar grafında iş (sahip, vade); gizli/deneme toplantıda ortak klasöre gitmez
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/sesli-onay.py
 import ast, contextlib, datetime, glob, io, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8786)
 T = tempfile.mkdtemp(prefix="sesli-onay-"); canli = os.path.join(T, "canli"); os.makedirs(canli); HATA = []
@@ -21,7 +22,7 @@ EY = []; SOYLENEN = []; KONUS = []; KARAR = []; GUN = datetime.date.today()
 def _yama(x, **k): x.update(k)
 def ekle(p): x = dict(p, id="e1790000000%04dab" % len(EY), at=datetime.datetime.now().isoformat(timespec="seconds"), durum="bekliyor", file=None); EY.append(x); return x
 def karar(p, kaynak): x = next(x for x in EY if x["id"] == p["id"]); x["durum"] = p["durum"]; KARAR.append((p["id"], p["durum"], kaynak))
-ns = {"re": re, "os": os, "json": json, "time": time, "datetime": datetime, "subprocess": subprocess, "threading": threading, "urllib": urllib, "AYAR": {"ad": "Deniz T"}, "ARAYUZ_DILI": "tr", "_t": lambda a, b: a,
+ns = {"defter_acik": lambda: True, "re": re, "os": os, "json": json, "time": time, "datetime": datetime, "subprocess": subprocess, "threading": threading, "urllib": urllib, "AYAR": {"ad": "Deniz T"}, "ARAYUZ_DILI": "tr", "_t": lambda a, b: a,
       "BASE": tempfile.mkdtemp(), "LOCK": threading.RLock(), "EYLEMLER": EY, "_eylem_yama": _yama, "write": lambda x: None, "toplanti_var": lambda: False, "GERI_AL_SN": 0, "CARDS": [],
       "EYLEM_TUR": {"yapilacak": "Yapılacak", "takvim": "Takvim", "is": "İş", "oturum": "Oturuma talimat"}, "eylem_sonuc": lambda p: None, "soru_baslat": lambda ids: None,
       "seslendir": lambda m, *a, **k: SOYLENEN.append(m), "add_card": lambda c: None, "eylem_ekle": ekle, "eylem_gorunen": lambda: EY, "eylem_karar": karar,
@@ -91,7 +92,7 @@ ok("düzeltme sürerken 'evet' → onay yok, 'bir saniye'", x["durum"] == "bekli
 n2["AYAR"]["sesli_duzeltme"] = False; n2["SORU"]["deneme"] = 0; x = yeni("oturum", "Raporu ilet", {"hedef": "proje", "metin": "Raporu ilet"}); KARAR.clear(); sor(x, "Evet ama saat üçte olsun.")
 ok("ayar sesli_duzeltme: false → eski davranış (uzun cevap: yeniden sorar, onaylamaz)", x["durum"] == "bekliyor" and not KARAR and "emin olayım" in SOYLENEN[-1]); n2["AYAR"].pop("sesli_duzeltme")
 # 3) iş ayrıştırma
-nt = {"re": re, "os": os, "json": json, "time": time, "datetime": datetime, "AYAR": {"ad": "Deniz T"}, "_t": lambda a, b: a, "kisilik_hitap_bul": lambda m: (None, re.sub(r"^Atlas,\s*", "", m)), "toplanti_var": lambda: False}
+nt = {"defter_acik": lambda: True, "re": re, "os": os, "json": json, "time": time, "datetime": datetime, "AYAR": {"ad": "Deniz T"}, "_t": lambda a, b: a, "kisilik_hitap_bul": lambda m: (None, re.sub(r"^Atlas,\s*", "", m)), "toplanti_var": lambda: False}
 exec(ts[ts.index("TALIMAT_FIIL ="):ts.index("def _talimat_kayit")] + ts[ts.index("_SC_AY = ("):ts.index("_GOREV = {")] + ts[ts.index("IS_ATA_RX ="):ts.index("def _is_kaydet")], nt)
 for g, b in [("Bana bir iş ekle: Cuma'ya kadar teklif hazırla.", ("is", "Cuma'ya kadar teklif hazırla")), ("Atlas, yeni iş aç: tedarikçi sözleşmesini gözden geçir", ("is", "tedarikçi sözleşmesini gözden geçir")),
              ("Ali'ye iş ata: bütçe tablosunu güncelle.", ("is", "bütçe tablosunu güncelle")), ("Ayşe'ye bir iş ver, müşteri sunumunu hazırlasın.", ("is", "müşteri sunumunu hazırlasın")),

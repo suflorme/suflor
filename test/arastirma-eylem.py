@@ -5,6 +5,7 @@
 # aktarici/web-arastirma.py (kart eylemleri), relay.py /arastirma ya da pano Araştırmalar satırı değişince koştur:
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/arastirma-eylem.py      (kaldı → çıkış 1)
 import json, os, re, shutil, subprocess, sys, tempfile, threading, time, datetime, urllib.request, urllib.error, importlib.util
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 from ortak_yol import ORTAK as ORTAK_YOL
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD); T = tempfile.mkdtemp(prefix="areylem-"); HATA = []
@@ -26,7 +27,7 @@ def write(l):
     for y, m in l: open(y, "a", encoding="utf-8").write(m)
 KIS = [{"ad": "marvin", "gorunen_ad": "Marvin", "rol": "toplanti", "hitap": ["Marvin"]}, {"ad": "roxie", "gorunen_ad": "Roxie", "rol": "dis", "hitap": ["Roxie"]}]
 def konus_yazili(metin, kutu=False, sesli=False, ek=None, kayit=None): KY.append({"metin": metin, "ek": ek, "kayit": kayit}); return {"ok": True}
-ns = dict(os=os, json=json, time=time, datetime=datetime, threading=threading, subprocess=subprocess, re=re, AYAR=AYAR, BASE=BASE, LOCK=LOCK, write=write, _t=lambda tr, en: tr,
+ns = dict(defter_acik=lambda: True, os=os, json=json, time=time, datetime=datetime, threading=threading, subprocess=subprocess, re=re, AYAR=AYAR, BASE=BASE, LOCK=LOCK, write=write, _t=lambda tr, en: tr,
           gizli_acik=lambda: GIZLI["acik"], toplanti_var=lambda: False, kisilikler=lambda: KIS, kisilik_gorunen=lambda k: (k or {}).get("gorunen_ad") or (k or {}).get("ad"),
           kisilik_sec=lambda ad, neden="": SEC.append(ad), konus_yazili=konus_yazili, asistan_ad=lambda: "Marvin", deneme_aktarici=lambda: True, BEYIN=None, _yapi_mod=lambda: __import__("yapi"))
 exec(open(os.path.join(KOD, "aktarici", "talimat.py"), encoding="utf-8").read(), ns)

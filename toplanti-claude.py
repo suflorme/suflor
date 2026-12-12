@@ -541,7 +541,9 @@ def soz_satir(x):
 def sozler_graf(kim=None):
     Y = _yapi(); Y.sozler_tasi(A.dir); eylem_durum_esitle(Y); return Y.sozler(A.dir, kim)
 def soz_cmd():
-    Y = _yapi(); Y.sozler_tasi(A.dir); eylem_durum_esitle(Y)
+    Y = _yapi()
+    if not Y.defter_acik(): print("defter kapalı (ayar defter): sözler ve işler raporun isler listesine yazılır, projeye gider"); return
+    Y.sozler_tasi(A.dir); eylem_durum_esitle(Y)
     if A.islem == "ekle":
         if not A.deger or not A.kim: sys.exit("söz metni ve --kim gerekli")
         if A.tarih and not re.match(r"^\d{4}-\d{2}-\d{2}$", A.tarih): sys.exit("--tarih YYYY-MM-DD")
@@ -1099,7 +1101,7 @@ def vt_mcp_cmd():
         if yo == "initialize":
             yaz({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": (m.get("params") or {}).get("protocolVersion") or "2024-11-05",
                  "capabilities": {"tools": {}}, "serverInfo": {"name": "suflor-vt", "version": "1"}}})
-        elif yo == "tools/list": yaz({"jsonrpc": "2.0", "id": i, "result": {"tools": [a for a in VT_ARACLAR if not (os.environ.get("SUFLOR_VT_SEMA_YOK") and a["name"] == "vt_sema")]}})  # tablo yapısı istemde
+        elif yo == "tools/list": yaz({"jsonrpc": "2.0", "id": i, "result": {"tools": [a for a in VT_ARACLAR if not (os.environ.get("SUFLOR_VT_SEMA_YOK") and a["name"] == "vt_sema") and not (a["name"].startswith("kayit_") and not _yapi().defter_acik())]}})  # v0.261.0: defter kapalıyken kayıt araçları yok  # tablo yapısı istemde
         elif yo == "tools/call":
             p = m.get("params") or {}; ad = p.get("name"); ar = p.get("arguments") or {}
             try: metin, hata = (vt_sema_metin() if ad == "vt_sema" else vt_sor_metin(ar.get("sorgu")) if ad == "vt_sor" else None), False
@@ -1759,7 +1761,7 @@ def gercek_ad_coz(ad):
         es, Y = {}, None
         if os.path.exists(os.path.join(A.dir, "karar-grafi.sqlite")):
             try:
-                Y = _yapi(); c = Y._db(A.dir)
+                Y = _yapi(); c = Y._db(A.dir, kisi=True)  # kişi eş adları defterden bağımsız
                 try: es = Y.kisi_es_oku(c)
                 finally: c.close()
             except Exception: es = {}
@@ -2007,7 +2009,7 @@ def yapi_cmd():
     try: v = Y.oku(os.path.expanduser(A.json))
     except (OSError, ValueError) as e: sys.exit(f"yapı dosyası okunamadı: {e}")
     md = toplanti_dosyasi(A.dosya); kaynak = os.path.basename(md) if md else os.path.basename(A.json)
-    n = Y.graf_yaz(A.dir, v, kaynak)
+    n = Y.graf_yaz(A.dir, v, kaynak) if Y.defter_acik() else None  # v0.261.0: defter kapalıyken karar grafına yazılmaz (rapor projeye gider); görsel yine üretilir
     taban = os.path.expanduser(A.ozet)[:-3] if A.ozet and A.ozet.endswith(".md") else re.sub(r"(\.yapi)?\.json$", "", os.path.expanduser(A.json))
     hy = taban + "-zihin-haritasi.html"  # 5 Kasım: ad aynı kalır (pano, aktarıcı kopyası ve toplantı komutu bu adı okur); içerik türe göre
     dk = getattr(A, "dokum", None) and os.path.expanduser(A.dokum)
@@ -2015,7 +2017,8 @@ def yapi_cmd():
     tur, icerik = Y.gorsel_html(v, Y.dokum_saatleri(dk) if dk else None)
     with open(hy, "w", encoding="utf-8") as f: f.write(icerik)
     say = {t: sum(1 for m in v["maddeler"] for o in m["ogeler"] if o["tur"] == t) for t in Y.TURLER}
-    print(f"karar grafı: {n} kayıt ({', '.join(f'{Y.kucuk(Y.TURLER[t])} {k}' for t, k in say.items() if k)}) · kaynak {kaynak}")
+    if n is None: print("defter kapalı (ayar defter): kayıt yazılmadı — kararlar ve işler raporla projeye gider")
+    else: print(f"karar grafı: {n} kayıt ({', '.join(f'{Y.kucuk(Y.TURLER[t])} {k}' for t, k in say.items() if k)}) · kaynak {kaynak}")
     print(f"toplantı görseli: {hy} (tür: {Y.GORSEL_AD[tur].lower()}" + ("" if str(v.get("gorsel") or "").strip() in Y.GORSEL_AD else "; yapı dosyasında \"gorsel\" yok, öğelerden seçildi — özeti yazan Claude \"karar_is\" ya da \"harita\" yazsın") + ")")
     # özet ↔ yapı sayı denetimi: özetin "Toplantı çıktısı" sayıları yapı dosyasındakiyle tutmuyorsa uyarır (durdurmaz)
     try: oz = open(os.path.expanduser(A.ozet), encoding="utf-8").read() if A.ozet and os.path.exists(os.path.expanduser(A.ozet)) else ""
@@ -2024,7 +2027,9 @@ def yapi_cmd():
     if sd: print("UYARI: özet ile yapı dosyası sayıları tutmuyor — özetteki kararlar, sahipli işler ve açık kalanlar yapı dosyasına eksiksiz çıkarılmalı (açık kalan = konuşulmayan/kısmen gündem maddesi \"durum\" ile, cevapsız soru \"soru\" öğesiyle):\n" + "\n".join("  - " + x for x in sd))
     elif oz and ozet_cikti(oz)[0]: print("özet ↔ yapı sayıları tutuyor (karar, iş, açık)")
 def graf_cmd():
-    Y = _yapi(); eylem_durum_esitle(Y)
+    Y = _yapi()
+    if not Y.defter_acik(): print("defter kapalı (ayar defter): kararlar ve işler ilgili projede; var olan veritabanı yerinde, silinmez"); return
+    eylem_durum_esitle(Y)
     if A.hepsini_sil: Y.graf_sil(A.dir, hepsi=True); print("karar grafı silindi"); return
     if A.sil_toplanti: print(f"silindi: {Y.graf_sil(A.dir, A.sil_toplanti)} kayıt"); return
     rs = Y.graf_liste(A.dir, A.kim, A.n)
@@ -2805,7 +2810,7 @@ def kisi_cmd(): print(kisi_ara(" ".join(A.ad))[0])
 def kapanis_cmd():
     try: v = get("/kapanis-turu")
     except Exception as e: sys.exit(f"aktarıcıya ulaşılamadı: {e}")
-    print(v.get("blok") or ("kapanış turu kapalı (ayar kapanis_turu)" if v.get("kapali") else "kapanış turunda kayıt yok (bu toplantının dizisinden/katılımcılarından açık iş ya da teyit bekleyen karar yok)"))
+    print(v.get("blok") or ("kapanış turu kapalı (ayar kapanis_turu)" if v.get("kapali") else "defter kapalı (ayar defter): kapanış turu yok" if not _yapi().defter_acik() else "kapanış turunda kayıt yok (bu toplantının dizisinden/katılımcılarından açık iş ya da teyit bekleyen karar yok)"))
 def tazi_yukle(st=None):  # 11 Kasım; S321: Tazı ayrı hizmet, Suflor müşteri. → (çağrı işlevi ya da None, neden: "" | gizli | kapali | yok). İşlev: tz(islem, **girdi) → hizmetin JSON sözlüğü
     # (aktarici/tazi-istemci.py; hizmetin yeri ayar tazi_yol / ortam TAZI_HIZMET). Gizli toplantıda ve ayar tazi kapalıyken hizmet hiç çağrılmaz.
     if st is None:

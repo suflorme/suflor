@@ -3,6 +3,7 @@
 # gizli toplantı (hiçbir araçta dönmez), anahtarsız/yanlış anahtarlı ret. Yalıtılmış deneme aktarıcısı + yapay arşiv; gerçek _canli ve 8765'e dokunmaz.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/arsiv-mcp.py      (kaldı → çıkış 1; ~6 sn)
 import json, os, shutil, subprocess, sys, tempfile, time
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8793)
 sys.path.insert(0, KOD)

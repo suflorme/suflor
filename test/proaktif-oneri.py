@@ -6,6 +6,7 @@
 # Kurgu veri (gerçek kişi yok); gerçek claude çağrılmaz; canlı aktarıcıya dokunulmaz.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/proaktif-oneri.py      (kaldı → çıkış 1)
 import datetime, json, os, re, secrets, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 import yapi
@@ -26,7 +27,7 @@ OGELER = [{"tur": "is", "metin": "Tabloyu güncelle", "sahip": "Ayşe Deneme", "
 
 # ---------- 1) birim: aday kurma ve asistan bağlamı ----------
 def ns_kur(dosyalar, **ek):
-    ns = {"os": os, "re": re, "json": json, "time": time, "datetime": datetime, "threading": threading, "secrets": secrets, "AYAR": {}, "BASE": T, "print": lambda *a, **k: None,
+    ns = {"defter_acik": lambda: True, "os": os, "re": re, "json": json, "time": time, "datetime": datetime, "threading": threading, "secrets": secrets, "AYAR": {}, "BASE": T, "print": lambda *a, **k: None,
           "_t": lambda tr, en: tr, "gizli_acik": lambda: False, "bildirim": lambda *a, **k: None}
     ns.update(ek)
     for f in dosyalar: exec(compile(open(os.path.join(KOD, "aktarici", f), encoding="utf-8").read(), f, "exec"), ns)

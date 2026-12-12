@@ -3,6 +3,8 @@
 // Mac'te araç çubuğu ya da Command + Option + S gizler (kenarAcKapa); tarayıcıda dar ekranda başlıktaki menü düğmesi çekmece olarak açar. Toplantı listesi, arama ve dökümler Toplantılar'da;
 // Elle başlat, Prova odası, Dışa aktar komut penceresinde (Command + K) ve sayfa ⋯ menüsünde.
 let kcSec='tks',kcImza='',kcElle=false,kcTopOnce=false  // kcSec: kc (Şimdi) · tks (Bugün) · kr (Kararlar ve işler) · ekip · toplantilar · gecmis (Araştırmalar ve çıktılar) · tv (Takvim); kcElle: toplantıda kullanıcı bir sayfayı elle seçti
+// v0.261.0 (Söküm 1): defter ayarı (aktarıcı /status defter; varsayılan kapalı). Kapalıyken Kararlar ve işler ile Ekip menüde yok, git() bu sayfalara gitmez (kısayol, komut, derin bağlantı tek kapıdan)
+const dfAcik=()=>!!(last&&last.defter)
 function bnToplantida(){return kcElle&&['tks','kr','ekip','gecmis','toplantilar'].includes(kcSec)}
 // Tek göreli tarih yardımcısı (tasarım sistemi, 6 Kasım): "Bugün", "Yarın", "Dün", "3 gün sonra", "3 gün önce", vadeli işte "1 gün gecikti", 7 günden uzaksa "12 Kas" (başka yılda yıl da). Tam tarih title'da (goreliTam, goreliSpan).
 function goreliKok(t){let d;if(t instanceof Date)d=new Date(t);else{const s=String(t||''),m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s);d=m?new Date(+m[1],+m[2]-1,+m[3]):new Date(s)}if(!t||isNaN(d))return null;d.setHours(0,0,0,0);const b=new Date();b.setHours(0,0,0,0);return{g:Math.round((d-b)/864e5),d}}
@@ -19,7 +21,7 @@ function kenarCiz(s,top){const t=(document.getElementById('t').textContent||L('T
   const o=(id,ikon,ad,r,ek)=>`<button type=button class="ko${sec===id?' sec':''}" data-bn=git data-g="${id}"${sec===id?' aria-current=page':''}${ek||''}>${ikon}<span class=tx>${esc(ad)}</span>${r?`<span class=r>${esc(r)}</span>`:''}</button>`
   const h=`<div class=klogo>${REPLIKSVG}<b>Suflor.me</b></div>`
     +(top?`<div class=kb>${L('Şimdi')}</div>`+o('kc','<span class=nok></span>',t,su,' data-canli=1')+'<div class=kay></div>':'')
-    +o('bugun',ic('gun'),L('Bugün'))+o('takvim',ic('takvim'),L('Takvim'))+o('kayit',ic('isler'),L('Kararlar ve işler'),n?String(n):'',n?` title="${esc(L('Senden beklenen {n} kayıt',{n}))}"`:'')+o('ekip',ic('ekip'),L('Ekip'))+o('toplantilar',ic('dalga'),L('Toplantılar'))
+    +o('bugun',ic('gun'),L('Bugün'))+o('takvim',ic('takvim'),L('Takvim'))+(s.defter?o('kayit',ic('isler'),L('Kararlar ve işler'),n?String(n):'',n?` title="${esc(L('Senden beklenen {n} kayıt',{n}))}"`:'')+o('ekip',ic('ekip'),L('Ekip')):'')+o('toplantilar',ic('dalga'),L('Toplantılar'))
     +`<div class=kbos></div><button type=button class=kara data-bn=komut aria-keyshortcuts="Meta+K"><span>${L('Ara ya da komut ver')}</span><kbd>⌘K</kbd></button>`+o('ayar',ic('gear'),L('Ayarlar'))
     +`<div class=kalt><i class="dot ${dc?dc[1]:''}"></i><span>${esc(dm)}</span></div>`
   document.documentElement.dataset.gr=sec==='kc'?'kc':sec==='bugun'?'tks':sec==='kayit'?'kr':sec==='toplantilar'&&!TOP.acik?'gecmis':sec  // görünüm: CSS seçilmeyen bölümleri gizler
@@ -31,6 +33,7 @@ document.getElementById('kmenu').addEventListener('click',()=>kenarCekmece(!docu
 // gezinti: tek giriş noktası (kenar çubuğu, komut penceresi, sayfa içi bağlantılar). ek: Takvim'de görünüm (gun|hafta|ay|saat), Kararlar ve işler'de sekme (karar|is|soru),
 // Toplantılar'da {id, satir, q} (10-toplantilar.js: TOP.sayfa)
 function git(g,ek){const h=document.documentElement,top=h.classList.contains('toplantida');kenarCekmece(false);smAcik=null;gcAk=null;arAk=null
+  if((g==='kayit'||g==='ekip')&&last&&!last.defter)g='bugun'  // defter kapalı: bu sayfalar yok (ilk durumdan önce gelen derin bağlantıyı bnCiz düzeltir)
   if(g==='ayar'){ayarAc();return}
   if(g!=='toplantilar')TOP.sayfa(false)
   if(g==='toplantilar'){if(hfAcik)hfAc(false);if(stAcik)stAc(false);kcSec='toplantilar';kcElle=top;TOP.sayfa(true,ek)}
@@ -107,7 +110,7 @@ function ddSatir(x){x=x||{};const m=x.tur==='mcp'
 let yankiSoz=0  // 0: henüz gösterilmedi, 1: gösteriliyor, 2: kapatıldı (durum çubuğuna tıklayınca); 7 günde bir gösterim localStorage'da
 function yankiUyarGoster(){if(yankiSoz===2)return false;if(yankiSoz===1)return true;const K='suflor_yanki_uyari',now=Date.now();try{const t=Number(localStorage.getItem(K)||0);if(t&&now>=t&&now-t<7*864e5)return false;localStorage.setItem(K,String(now))}catch(e){}yankiSoz=1;return true}
 document.addEventListener('click',ev=>{if(yankiSoz===1&&ev.target.closest&&ev.target.closest('#durum')&&String((document.getElementById('durum')||{}).title||'').indexOf(L('Hoparlörden çıkan ses mikrofona'))>=0)yankiSoz=2})
-function ayCiz(){const a=(last&&last.ayarlar)||{deger:{}},d=a.deger,gel=!!a.gelistirici,gor=k=>AYG_GORUNUR.has(k)||gel,tah={gmail:'Gmail',outlook:'Outlook (web)',mailto:L("Mac'in posta uygulaması")}[(last&&last.eposta)||'mailto']
+function ayCiz(){const a=(last&&last.ayarlar)||{deger:{}},d=a.deger,gel=!!a.gelistirici,gor=k=>(AYG_GORUNUR.has(k)||gel)&&(dfAcik()||!AY_DEFTER.has(k)),tah={gmail:'Gmail',outlook:'Outlook (web)',mailto:L("Mac'in posta uygulaması")}[(last&&last.eposta)||'mailto']
   const AYR=[],GEL=AYH.length-1;AYH.forEach(([h,ks],gi)=>ks.map(k=>AYS[k]).filter(Boolean).map(([k,tur,ad,ac,sec])=>{if(!gor(k))return '';const tg=gel&&!AY_CEKIRDEK.has(k)?GEL:gi,v=d[k],kap=(['gemini_ses','gemini_model','gemini_kapsam'].includes(k)&&!a.gemini)||(['masaustu_mic','masaustu_kisiler','kisayollar','menu_cubugu'].includes(k)&&!a.menu),sk=o=>((k==='ses_motoru'||k==='toplanti_ses')&&((o==='pocket'&&!a.pocket)||(o==='gemini'&&!a.gemini)))||(k.startsWith('beyin_')&&['gemini','ozel','ollama'].includes(o)&&!(a.beyin||{})[o]&&String(v)!==o)
     const c=tur==='kisilik'?`<select data-ay=${k}><option value="">${esc(L('Yok'))}</option>${(a.kisiler||[]).map(x=>`<option value="${esc(x.yol)}" ${v===x.yol?'selected':''}>${esc(x.ad)}</option>`).join('')}${v&&!(a.kisiler||[]).some(x=>x.yol===v)?`<option value="${esc(v)}" selected>${esc(String(v).split('/').pop())}</option>`:''}</select>`
       :tur==='takvimler'?(()=>{const sec=Array.isArray(v)?v:[],hep=(a.takvimler||[]).map(x=>[x.ad+' · '+x.hesap,x.ad,x.hesap]);sec.forEach(x=>{if(!hep.some(h=>h[0]===x))hep.push([x,x,''])})  // listede olmayan seçili takvim de görünür (hesap kaldırılmış olabilir)
@@ -125,6 +128,8 @@ function ayCiz(){const a=(last&&last.ayarlar)||{deger:{}},d=a.deger,gel=!!a.geli
   document.getElementById('ayi').innerHTML=dolu.map(b=>`<div class=ayg data-g=${b[0]}>${esc(L(b[1]))}</div>`+b[2]).join('')+`<p class="hint ays-yok" id=ayyok hidden>${esc(L('Eşleşen ayar yok'))}</p>`+kesSakla(a,gor)
   {const ks=document.querySelector('#ayi [data-kesinti]');if(ks)ks.onchange=()=>{if(ks.value!=='ozel')kesUygula(ks.value)}}  // hedef aşamasında: Mac penceresinin anında kaydı (#ayi change) alttaki ayarlar değiştikten sonra tek istek yollar
   document.getElementById('aym').textContent='';ayFiltre();ayBagimli();ayIlk=ayTopla()}
+// v0.261.0: defter kapalıyken Ayarlar'da görünmeyen satırlar (dış karar kaydı, önemli e-posta takibi, toplantı sonrası açık uç hatırlatması)
+const AY_DEFTER=new Set(['dis_defter','eposta_onem_duzeyi','eposta_onem_gun','eposta_onemsiz','toplanti_sonrasi_hatirlat_dk','toplanti_sonrasi_sesli'])
 // 19 Kasım (pano sadeleştirme 3. dalga, Y2/Y3): görünür çekirdek (~30). Geliştirici kurulumunda kalan satırlar Gelişmiş başlığında; beta görünür listesi (AYG_GORUNUR) değişmedi.
 const AY_CEKIRDEK=new Set(['dil','bildirim','tema','oto_toplanti','sesli_kanit','ekran_oto','ceviri','konusma','ses_motoru','ses_hizi','gemini_ses','kisilik','kisilik_toplanti_disi','kisilik_dis','toplantiya_ses','beyin_varsayilan',
   'takvim_paylasilan','eposta','eposta_adres','eposta_oku','eposta_onem_duzeyi','eposta_taslak_yeri','rapor_projeleri','rapor_dokum','dis_defter','proje_hazirla','kart_katmani','tazi','web_arastirma','web_arastirma_disari','ekran_paylasimda_goster','beta_veri','ses_izi_hafiza','konus_gecmis','gecmis_goster'])

@@ -159,6 +159,7 @@ function bnDurum(s,ol,now,sira,kala,hdS,bek,son,ek){const P=[],kalan=ol.filter(o
   if(ek&&ek.length){if(P.length===1&&/bekleyen bir şey yok|nothing waiting/i.test(P[0]))P.length=0;P.splice(Math.max(2,4-ek.length));P.push(...ek)}  // e-posta ve yakın tarih cümlesi kesilmez (sayaçla aynı sayı görünür)
   return P.slice(0,4).join(' ')}  // Günün özeti kısa kalır: en çok dört cümle
 function bnCiz(s){const el=document.getElementById('bgn');if(!el||(s.aktif&&!bnToplantida()))return
+  if(!s.defter&&(bnGor==='kayit'||bnGor==='ekip')){bnGor='bugun';if(kcSec==='kr'||kcSec==='ekip')kcSec='tks'}  // v0.261.0: defter kapalı — Kararlar ve işler, Ekip yok
   const d=new Date(),now=d.getHours()*60+d.getMinutes(),ol=bnHazir?bnOlay:[],kalan=ol.filter(o=>bnDk(o.bitis_saat)>now),sira=kalan[0]||null,kala=sira?bnDk(sira.saat)-now:null,bek=bnBekleyen(s),sl=(s.son_toplantilar||[]),son=sl[0]||null
   const taze=son&&Date.now()-new Date(son.at)<72e5&&(son.harita||ciktiP(son.cikti).length),odakOnce=sira&&kala>=0&&kala<=15  // taze: son 2 saat
   const sa=d.getHours(),selam=sa<12?L('Günaydın'):sa<18?L('İyi günler'):L('İyi akşamlar'),ad=bnIlk(s.ad),loc=L('tr-TR')
@@ -220,7 +221,9 @@ function bnCiz(s){const el=document.getElementById('bgn');if(!el||(s.aktif&&!bnT
     const bkB=bkp.length?`<p class="sakin bekler">${esc(L('Bekleyenler'))}: ${bkp.map(([n,m,a])=>`<button type=button class=bag ${a}>${esc(L(m,{n}))}</button>`).join(' · ')}</p>`:''
     // 19 Kasım (pano sadeleştirme 3. dalga, Y5): en üstte Sıradaki toplantı; ilk ekranda en çok 3 blok, kalanı "Daha fazla" altında katlı (açık/kapalı bnDfzAcik, sayfa içinde)
     const rpKb=!toplantidaMi(s)&&s.rapor_son?rpKart(s.rapor_son):''  // 12 Aralık (Aşama 4): toplantı sonu "Rapor hazır" kartı en üstte (08-son-toplanti.js)
-    const blk=[rpKb,siraB,ozet,bekB+bkB,epB||ktB?`<div class=ikiblok>${epB}${ktB}</div>`:'',taze&&!rpKb?bnSonKart(son,true):'',tzBlok(s),ksBlok(s)].filter(Boolean),ilk=rpKb?4:3,dfz=blk.slice(ilk)
+    // v0.261.0 (Söküm 1): defter kapalıyken Bugün'de son toplantıların raporları (Toplantılar sayfasına bağlantı); kararlar ve işler projede
+    const rpB=!s.defter&&sl.length?`<section class=bolum aria-label="${L('Son toplantılar')}"><div class=bbas><h2>${L('Son toplantılar')}</h2><button type=button class=bag data-bn=git data-g=toplantilar>${L('Tüm toplantılar')}</button></div><div class=liste>${sl.slice(0,3).map(r=>bsSat({id:'rp-'+r.id,ikon:'chat',t:esc(r.baslik||r.ad||''),a:esc(gunTxt(r.at)),d:`<button type=button class=b data-bn=tpac data-id="${esc(String(r.dosya||'').replace(/\.md$/,''))}">${L('Raporu aç')}</button>`})).join('')}</div></section>`:''
+    const blk=[rpKb,siraB,ozet,rpB,bekB+bkB,epB||ktB?`<div class=ikiblok>${epB}${ktB}</div>`:'',taze&&!rpKb?bnSonKart(son,true):'',tzBlok(s),ksBlok(s)].filter(Boolean),ilk=rpKb?4:3,dfz=blk.slice(ilk)
     return bas+blk.slice(0,ilk).join('')+(dfz.length?`<div class="keylem dahafazla"><button type=button class="b sade" data-bn=dfzac aria-expanded="${bnDfzAcik}">${bnDfzAcik?L('Daha az göster'):L('Daha fazla')+' · '+dfz.length}</button></div>${bnDfzAcik?dfz.join(''):''}`:'')}}
 async function knYukle(zorla){if(knYuk||(!zorla&&Date.now()-knT<30000))return;knYuk=true;knT=Date.now();const den=knDen  // S236: deneme (Test) toplantı kayıtları varsayılan gelmez; anahtar açıkken ?deneme=1
   try{const o=await j('/ortak');const ov=o&&o.ok?o:null;if(JSON.stringify(ov)!==JSON.stringify(knOrt)){knOrt=ov;if(last)bnCiz(last)}}catch(e){}  // ortak defter durumu (A7)

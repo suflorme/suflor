@@ -6,6 +6,7 @@
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/belgeden-atama.py      (kaldı → çıkış 1)
 AT = "@"
 import datetime, hashlib, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(KOD, "test")); sys.path.insert(0, KOD)
 T = tempfile.mkdtemp(prefix="suflor-belge-"); AY = os.path.join(T, "ayar.json"); json.dump({"ad": "Ece Deneme"}, open(AY, "w")); os.environ["SUFLOR_AYAR"] = AY
 import yapi; from bosport import bos_port

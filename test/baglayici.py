@@ -4,6 +4,7 @@
 # Geçici klasörde yapay veriyle; gerçek ayara, canli klasörüne ve proje verisine dokunmaz. ~2 sn, model yok.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/baglayici.py      (kaldı → çıkış 1)
 import contextlib, copy, hashlib, io, json, os, shutil, sqlite3, sys, tempfile, time
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, KOD)
 import baglayici as B

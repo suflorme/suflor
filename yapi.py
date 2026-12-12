@@ -98,6 +98,15 @@ def _ayar():  # kullanıcı ayarı (yalnız okunur; ad ve eposta_kimlik için) �
         except (OSError, ValueError): v = {}
         _AYAR_ON.update(yol=yol, mt=mt, v=v if isinstance(v, dict) else {})
     return _AYAR_ON["v"]
+# Defter kapısı (v0.261.0, Söküm 1): Suflor defter tutmaz; karar, iş ve görev takibi ilgili projede. Ayar `defter` (varsayılan False) kapalıyken
+# karar grafının (karar-grafi.sqlite) TEK kapısı burası: okuyanlar graf_var() ile boş döner, yazanlar _db() içinde DefterKapali alır. Veritabanı silinmez, taşınmaz.
+# Kişi eş adları (kisi_es) ayrı tablo, kişi listesinin parçası: _db(dizin, kisi=True) ile açık kalır. SUFLOR_DEFTER=1/0 yalnız testler içindir (ayar dosyası olmadan).
+class DefterKapali(Exception): pass
+def defter_acik():
+    e = os.environ.get("SUFLOR_DEFTER")
+    if e in ("0", "1"): return e == "1"
+    return _ayar().get("defter") is True
+def graf_var(dizin): return defter_acik() and os.path.exists(os.path.join(dizin, "karar-grafi.sqlite"))
 def yazan_varsayilan():  # olayın yazanı: eposta_kimlik (A1) → "ad:<ad>" → "ben"
     a = _ayar(); e = str(a.get("eposta_kimlik") or "").strip().lower()
     if "@" in e: return e
@@ -169,7 +178,8 @@ def _iso_t(s):  # "2026-11-05T14:02:11" (yerel) ya da "2026-11-05" → epoch; ok
     s = str(s or "").strip()
     try: return datetime.datetime.fromisoformat(s[:19]).timestamp() if len(s) >= 10 else None
     except ValueError: return None
-def _db(dizin):
+def _db(dizin, kisi=False):
+    if not kisi and not defter_acik(): raise DefterKapali("kapalı")
     yol = os.path.join(dizin, "karar-grafi.sqlite"); yeni = not os.path.exists(yol)
     c = sqlite3.connect(yol, timeout=10)
     c.execute("""CREATE TABLE IF NOT EXISTS kayit (id INTEGER PRIMARY KEY, toplanti TEXT, baslik TEXT, tarih TEXT, madde TEXT, tur TEXT,
@@ -187,7 +197,7 @@ def _db(dizin):
         with _Islem(c): _kimliksiz_onar(c, dizin)
     return c
 def graf_hazir(dizin):  # salt okuyan istemci (arsiv-mcp, mode=ro) okumadan önce: şema güncel olsun (göç gerekiyorsa bir kez)
-    if os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): _db(dizin).close()
+    if graf_var(dizin): _db(dizin).close()
 class _Islem:  # BEGIN IMMEDIATE … commit/rollback: mantıksal saat (en büyük + 1) yarışsız
     def __init__(self, c): self.c = c
     def __enter__(self):
@@ -275,7 +285,7 @@ def _olay_satir(r):
     return o
 _OLAY_SEC = "SELECT olay_id, v, kayit_id, tur, zaman, saat, yazan, cihaz, kaynak, gizli, veri FROM olay"
 def olaylar(dizin, kayit_id=None, sonra=0):  # ham günlük (saat sırasıyla); sonra = bu mantıksal saatten büyükler (A3 eşitlemesi buradan okur)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin)
     try: rs = c.execute(_OLAY_SEC + " WHERE saat > ?" + (" AND kayit_id = ?" if kayit_id else "") + " ORDER BY saat, olay_id", (int(sonra or 0),) + ((kayit_id,) if kayit_id else ())).fetchall()
     finally: c.close()
@@ -300,7 +310,7 @@ def yerel_kimlik(c, kid):  # kayit_id → "k12" / "s7" / "q3" (kayıt yerelde yo
     r = c.execute("SELECT id, tur FROM kayit WHERE kayit_id = ?", (kid,)).fetchone()
     return f"{ {'karar': 'k', 'soru': 'q'}.get(r[1], 's') }{r[0]}" if r else ""
 def ortak_kayit(dizin, kimlik):  # tek kayıt (izdüşüm) + yerel kimlik; gizli toplantınınki de döner (gizli: true) — gösteren süzer
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return None
+    if not graf_var(dizin): return None
     c = _db(dizin)
     try:
         kid = kimlik_coz(c, kimlik); x = _kayit_ozet(c.execute(_OK_SEC + " WHERE kayit_id = ?", (kid,)).fetchone()) if kid else None
@@ -309,7 +319,7 @@ def ortak_kayit(dizin, kimlik):  # tek kayıt (izdüşüm) + yerel kimlik; gizli
     finally: c.close()
 def _degistir(dizin, kimlik, tur, veri_f, yazan=None, kaynak="suflor", turler=ORTAK_TUR):
     # ortak yazma kalıbı: kimliği çöz → mevcut kaydı oku → veri_f(kayıt) (None = değişiklik yok) → olay. → (olay, güncel kayıt) ya da (None, kayıt|None)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return None, None
+    if not graf_var(dizin): return None, None
     c = _db(dizin)
     try:
         with _Islem(c):
@@ -361,7 +371,7 @@ def gundeme_ekle(dizin, kimlik, etkinlik, tarih="", baslik="", yazan=None, kayna
 def geri_al(dizin, olay_id, yazan=None, kaynak="suflor"):
     # bir olayın etkisini yeni bir olayla geri alır (günlük değişmez): değişiklik → kayit_guncellendi (veri.onceki), kayit_olustu → iptal, bolundu → alt kayıtlar iptal.
     # → [yazılan olaylar]; geri alınacak bir şey yoksa []
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin); out = []
     try:
         with _Islem(c):
@@ -424,12 +434,12 @@ def durum_onerisi_cevap(dizin, kimlik, islem, yazan=None, kaynak="suflor"):
     if o: out["olay_id"] = o["olay_id"]
     return out
 def durum_onerisi_red_son(dizin, gun=DN_RED_GUN, simdi=None):  # → {kayit_id: son red zamanı (ISO UTC)} — son `gun` gün içinde reddedilen öneriler (yeniden önerilmez)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return {}
+    if not graf_var(dizin): return {}
     sin = _utc((time.time() if simdi is None else simdi) - gun * 86400); c = _db(dizin)
     try: return {k: z for k, z in c.execute("SELECT kayit_id, MAX(zaman) FROM olay WHERE tur = 'durum_onerisi_red' AND zaman >= ? GROUP BY kayit_id", (sin,))}
     finally: c.close()
 def durum_onerileri(dizin):  # → {kayit_id: son öneri sözlüğü} (izdüşümde bekleyen öneriler; gizli kayıt hariç; kaydın açık olup olmadığını çağıran denetler)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return {}
+    if not graf_var(dizin): return {}
     c = _db(dizin); out = {}
     try:
         for kid, v in c.execute("SELECT kayit_id, durum_onerisi FROM ortak_kayit WHERE durum_onerisi IS NOT NULL AND gizli = 0"):
@@ -457,7 +467,7 @@ def olay_ozeti(o):  # "kim ne zaman ne yaptı" tek satır (tarihçe ve eylem men
     if v.get("neden"): ne += f" — {v['neden']}"
     return f"{o['zaman'][:16].replace('T', ' ')} UTC · {kim} · {ne}"
 def tarihce(dizin, kimlik):  # bir kaydın olayları, eskiden yeniye: [{olay_id, tur, zaman, yazan, kaynak, veri, ozet}] — "kim ne zaman kapattı"
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin)
     try: kid = kimlik_coz(c, kimlik)
     finally: c.close()
@@ -482,7 +492,7 @@ def dizi_anahtari(toplanti):  # "2026-11-04-2155-Haftalik-Plan.md" → "haftalik
 def dizi_sonraki(dizin, toplantilar=None):
     # toplantı → aynı dizinin bundan sonraki bitmiş toplantısının günü (özet kaydı ya da grafta kaydı olan; yoksa anahtar yok). toplantilar: ek dosya adları
     ad = set(son_kayitlar(dizin)) | set(toplantilar or [])
-    if os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")):
+    if graf_var(dizin):
         c = _db(dizin)
         try: ad |= {r[0] for r in c.execute("SELECT DISTINCT toplanti FROM kayit WHERE toplanti IS NOT NULL")}
         finally: c.close()
@@ -499,7 +509,7 @@ def dizi_sonraki(dizin, toplantilar=None):
     return out
 def onay_listesi(dizin, bugun=None):  # bekleyen kararların hesaplanan durumu: [{id, kayit_id, metin, toplanti, tarih, onay}] (gizli toplantı hariç) — eylem menüsü bildirimi buradan
     bugun = bugun or datetime.date.today()
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin)
     try: rs = c.execute("SELECT id, kayit_id, metin, toplanti, tarih FROM kayit WHERE tur = 'karar' AND onay = 'bekliyor' ORDER BY tarih, id").fetchall()
     finally: c.close()
@@ -547,21 +557,21 @@ def kisi_ad(es, ad): return es.get(kisi_anahtar(ad), ad) if ad and es else ad
 def kisi_es_ekle(dizin, yanlis, dogru):  # → (yanlis, dogru) ya da None (boş ya da aynı)
     yanlis, dogru = " ".join(str(yanlis or "").split()), " ".join(str(dogru or "").split())
     if not yanlis or not dogru or kisi_anahtar(yanlis) == kisi_anahtar(dogru): return None
-    c = _db(dizin)
+    c = _db(dizin, kisi=True)
     with c:
         es = kisi_es_oku(c); dogru = es.get(kisi_anahtar(dogru), dogru)  # zincir: doğru ad da bir eş adsa asıl adına
         c.execute("INSERT OR REPLACE INTO kisi_es (anahtar, yanlis, dogru) VALUES (?,?,?)", (kisi_anahtar(yanlis), yanlis, dogru))
         c.execute("UPDATE kisi_es SET dogru = ? WHERE anahtar IN (SELECT anahtar FROM kisi_es WHERE dogru = ?) AND anahtar != ?", (dogru, yanlis, kisi_anahtar(yanlis)))
     c.close(); return yanlis, dogru
 def kisi_es_sil(dizin, yanlis):
-    c = _db(dizin)
+    c = _db(dizin, kisi=True)
     with c: n = c.execute("DELETE FROM kisi_es WHERE anahtar = ?", (kisi_anahtar(yanlis),)).rowcount
     c.close(); return n
 def kisi_es_liste(dizin):
-    c = _db(dizin); rs = c.execute("SELECT yanlis, dogru FROM kisi_es ORDER BY dogru, yanlis").fetchall(); c.close(); return rs
+    c = _db(dizin, kisi=True); rs = c.execute("SELECT yanlis, dogru FROM kisi_es ORDER BY dogru, yanlis").fetchall(); c.close(); return rs
 def kisi_es_sozluk_ekle(dizin, yanlis, dogru, zorla=False):
     # sözlük düzeltmesi (yanlış => doğru) kişi adıysa eş ada da girer: yanlış biçim grafta bir kişi adı olarak geçiyorsa (ya da zorla)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return None
+    if not graf_var(dizin): return None
     if not zorla:
         c = _db(dizin); a = kisi_anahtar(yanlis)
         var = any(kisi_anahtar(x) == a for (x,) in c.execute("SELECT kim FROM kayit WHERE kim IS NOT NULL UNION SELECT sahip FROM kayit WHERE sahip IS NOT NULL")); c.close()
@@ -570,7 +580,7 @@ def kisi_es_sozluk_ekle(dizin, yanlis, dogru, zorla=False):
 def kisi_es_uygula(dizin, kuru=False):
     # kayıt veritabanındaki kim/sahip alanlarını eşlemeye göre düzeltir. Önce tarihli yedek (kuru değilse). → {"degisen": kayıt sayısı, "adlar": {yanlış: n}, "yedek": yol ya da ""}
     out = {"degisen": 0, "adlar": {}, "yedek": ""}
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return out
+    if not graf_var(dizin): return out
     c = _db(dizin); c.execute("PRAGMA busy_timeout = 30000"); es = kisi_es_oku(c)
     try:
         degisecek = [(i, kim, sahip, kisi_ad(es, kim), kisi_ad(es, sahip)) for i, kim, sahip in c.execute("SELECT id, kim, sahip FROM kayit WHERE kim IS NOT NULL OR sahip IS NOT NULL")]
@@ -665,7 +675,7 @@ def metin_gorunum(metin, onay, neden=""):
 def _ilk(ad): return (str(ad or "").split() or [""])[0].casefold()
 def graf_kisi(dizin, kim, n=5, haric=None):
     # kişinin (ad ya da ilk adı) son iddia/karar/sözleri ve sahibi olduğu açık işler — yeni toplantıdan önce
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")) or not kim: return []
+    if not graf_var(dizin) or not kim: return []
     c = _db(dizin); es = kisi_es_oku(c); ilk = _ilk(kisi_ad(es, kim))
     rs = [r[:2] + (kisi_ad(es, r[2]), kisi_ad(es, r[3])) + r[4:] for r in c.execute(f"SELECT tarih, tur, kim, sahip, {METIN_SQL}, son_tarih, baslik, saat, toplanti FROM kayit WHERE durum = 'acik' ORDER BY tarih DESC, id DESC LIMIT 2000").fetchall()]
     c.close()
@@ -675,7 +685,7 @@ def graf_satir(r):
     tarih, tur, kim, sahip, metin, son, baslik, saat = r[:8]
     return f"{tarih} {kucuk(TURLER.get(tur, tur))}: {metin}" + (f" (sahip {sahip}" + (f", {son}" if son else "") + ")" if tur == "is" and sahip else "") + f" — {baslik}"
 def graf_liste(dizin, kim=None, n=20):
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     if kim: return graf_kisi(dizin, kim, n)
     c = _db(dizin); es = kisi_es_oku(c); rs = c.execute(f"SELECT tarih, tur, kim, sahip, {METIN_SQL}, son_tarih, baslik, saat, toplanti FROM kayit ORDER BY tarih DESC, id DESC LIMIT ?", (n,)).fetchall(); c.close()
     return [r[:2] + (kisi_ad(es, r[2]), kisi_ad(es, r[3])) + r[4:] for r in rs]
@@ -737,7 +747,7 @@ def soz_dict(row):
     i, tarih, tur, kim, sahip, metin, son, baslik, durum, eklendi = row
     return {"id": f"s{i}", "kim": sahip or kim, "metin": metin, "tarih": son, "durum": durum, "toplanti": baslik, "at": eklendi or tarih, "tur": tur}
 def sozler(dizin, kim=None):
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin)
     es = kisi_es_oku(c); rs = [x[:3] + (kisi_ad(es, x[3]), kisi_ad(es, x[4])) + x[5:] for x in c.execute("SELECT id, tarih, tur, kim, sahip, metin, son_tarih, baslik, durum, eklendi FROM kayit WHERE tur IN ('is', 'soz') ORDER BY id").fetchall()]; c.close()
     kim = kisi_ad(es, kim); ilk = _ilk(kim) if kim else None
@@ -749,7 +759,7 @@ def soz_ekle(dizin, kim, metin, tarih=None, toplanti=None, baslik=None, yazan=No
                             "bag": "soz"}, yazan, kaynak, dizin=dizin)[1]
     x = soz_dict(c.execute("SELECT id, tarih, tur, kim, sahip, metin, son_tarih, baslik, durum, eklendi FROM kayit WHERE id = ?", (i,)).fetchone()); c.close(); return x
 def soz_kapat(dizin, sid, durum, yazan=None, kaynak="suflor"):  # iş/söz durumu (olay: durum_degisti; aynı durumsa olay yok) → soz_dict ya da None
-    if not re.fullmatch(r"s\d+", sid or "") or not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return None
+    if not re.fullmatch(r"s\d+", sid or "") or not graf_var(dizin): return None
     _, k = _degistir(dizin, sid, "durum_degisti", lambda x: None if x["durum"] == durum else {"durum": durum, "onceki": {"durum": x["durum"]}}, yazan, kaynak, ("is", "soz"))
     if not k: return None
     c = _db(dizin)
@@ -875,7 +885,7 @@ def _rol_eposta(r):  # dışarı biçimli roller → küçük harf e-posta küme
     return out
 def ortak_okuyan(dizin, kidler, ep, ad="", kimlik_f=None):  # A7: kaydı okuyabilecekler = izdüşümdeki rollerin e-postaları ∪ {ben} → {kayit_id: [sıralı e-posta]} (en çok 50)
     out = {}
-    if not kidler or not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return out
+    if not kidler or not graf_var(dizin): return out
     c = _db(dizin)
     try:
         for kid in kidler:
@@ -887,7 +897,7 @@ def ortak_secilen(dizin, kd, ep, ad="", gecmis=False, kimlik_f=None):
     # Dışarı gidecek olayların tek seçici ve süzgeci . kd = taşımanın imleç sözlüğü (baslangic, gonderilen; ilk açılışta doldurulur).
     # → {"satirlar": [satır sözlüğü], "atlanan": {neden: sayı}, "son": yeni gönderilen saat ya da None, "cihaz", "okuyan": {kayit_id: [e-posta]}}. Imleci İLERLETMEZ: yazan ilerletir.
     out = {"satirlar": [], "atlanan": {}, "son": None, "cihaz": None, "okuyan": {}}
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")):  # henüz kayıt yok: başlangıç 0 (bundan sonraki her kayıt paylaşılır)
+    if not graf_var(dizin):  # henüz kayıt yok: başlangıç 0 (bundan sonraki her kayıt paylaşılır)
         if "baslangic" not in kd: kd.update(baslangic=0, gonderilen=0)
         return out
     c = _db(dizin)
@@ -951,7 +961,7 @@ def ortak_al(dizin, gelen, c=None):
         if not ic: c.close()
     return out
 def ortak_reddedilen(dizin, n=20):  # uygulanmayan (yetkisiz) başka cihaz olayları: [{olay_id, kayit_id, id, metin, yazan, tur, zaman, neden}]
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin)
     try:
         rs = c.execute("SELECT r.olay_id, r.kayit_id, r.neden, o.yazan, o.tur, o.zaman, k.metin FROM ortak_red r JOIN olay o ON o.olay_id = r.olay_id "
@@ -1023,7 +1033,7 @@ def gizli_mi(dizin, i, kayitlar=None):  # kayıtta gizli: true ya da dökümde *
     _GIZLI[(dizin, i)] = (st.st_mtime, st.st_size, g); return g
 def kayit_bul(dizin, kimlik, turler):  # "k12" / "s7" / "q3" → (sözlük ya da None); gizli toplantıdaysa yok sayılır
     m = re.fullmatch(r"([ksq])(\d+)", str(kimlik or ""))
-    if not m or not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return None
+    if not m or not graf_var(dizin): return None
     c = _db(dizin); es = kisi_es_oku(c)
     try: r = c.execute("SELECT id, toplanti, baslik, tarih, tur, kim, sahip, metin, son_tarih, saat, durum, kayit_id, onay, onay_neden FROM kayit WHERE id = ?", (int(m.group(2)),)).fetchone()
     finally: c.close()
@@ -1032,7 +1042,7 @@ def kayit_bul(dizin, kimlik, turler):  # "k12" / "s7" / "q3" → (sözlük ya da
     return {"id": f"{ {'karar': 'k', 'soru': 'q'}.get(r[4], 's') }{r[0]}", "toplanti": r[1], "baslik": r[2], "tarih": r[3], "tur": r[4], "kim": r[5], "sahip": r[6], "metin": r[7], "son_tarih": r[8], "durum": r[10],
             "kayit_id": r[11], "onay": r[12], "onay_neden": r[13] or ""}
 def karar_yaz(dizin, kimlik, metin, yazan=None, kaynak="suflor"):  # kararın metnini düzeltir (olay: metin_duzeltildi) → kayıt sayısı (1: kayıt var; aynı metin de 1)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return 0
+    if not graf_var(dizin): return 0
     _, k = _degistir(dizin, kimlik, "metin_duzeltildi", lambda x: None if x["metin"] == TEYIT_RX.sub("", str(metin))[:600] else
                      {"metin": TEYIT_RX.sub("", str(metin))[:600], "onceki": {"metin": x["metin"]}}, yazan, kaynak, ("karar",))
     return 1 if k else 0
@@ -1131,7 +1141,7 @@ def disa_aktar(dizin, bicim="csv"):
     # Suflor'un karar grafı → CSV ya da JSON metni (kullanıcı dosyayı başka defterine kendisi yükler). Gizli toplantının kayıtları girmez; karar metnindeki teyit eki
     # durum sütununa taşınır ("teyit bekliyor"). → (metin, dosya adı, kayıt sayısı)
     satirlar = []
-    if os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")):
+    if graf_var(dizin):
         c = _db(dizin); es = kisi_es_oku(c)
         try: rs = [r[:4] + (kisi_ad(es, r[4]), kisi_ad(es, r[5])) + r[6:] for r in c.execute("SELECT toplanti, baslik, tarih, tur, kim, sahip, metin, son_tarih, saat, durum, onay FROM kayit WHERE tur IN ('karar', 'is', 'soz', 'soru') ORDER BY tarih, id").fetchall()]
         finally: c.close()
@@ -1175,7 +1185,7 @@ def bugun_veri(dizin, ad, bugun=None, deneme=False):  # deneme=False: deneme (Te
     # Her satırda tek durum kapısının sonucu (kayit_durumu): durum_g (acik|bayat|yerini_aldi|bitti), durum_neden, son_degisiklik, dokunma, teyit_et (durum_g acik değilse).
     # baskalari = yalnız kullanıcının katıldığı toplantılardan ve son 30 gün ya da vadesi gelecekte olanlar.
     bugun = bugun or datetime.date.today(); out = {"ad": ad or "", "kendi": [], "baskalari": [], "teyit": [], "son_karar": None}
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return out
+    if not graf_var(dizin): return out
     c = _db(dizin); es = kisi_es_oku(c)
     try:
         rs = [r[:5] + (kisi_ad(es, r[5]), kisi_ad(es, r[6])) + r[7:] for r in c.execute("SELECT id, toplanti, baslik, tarih, tur, kim, sahip, metin, son_tarih, durum, onay, onay_neden, kayit_id FROM kayit WHERE tur IN ('is', 'soz', 'karar') ORDER BY tarih DESC, id DESC LIMIT 3000").fetchall()]
@@ -1257,7 +1267,7 @@ def kayit_listesi(dizin, ad="", bugun=None, deneme=False):
     # tarih, kendi (kullanıcının işi). toplantilar: dosya → özet kaydının id'si ve pano/harita var mı (satırdan "toplantıya git"). kisiler: süzgeç listesi.
     # S236: deneme (Test) toplantılarının kayıtları varsayılan dönmez (deneme=True ile gelir, satırda "deneme": true); deneme_say = gizli olmayan deneme kaydı sayısı (arayüzde anahtar için).
     bugun = bugun or datetime.date.today(); out = {"ad": ad or "", "kayitlar": [], "toplantilar": [], "kisiler": [], "deneme": bool(deneme), "deneme_say": 0}
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return out
+    if not graf_var(dizin): return out
     c = _db(dizin); es = kisi_es_oku(c)
     try: rs = [r[:5] + (kisi_ad(es, r[5]), kisi_ad(es, r[6])) + r[7:] for r in c.execute("SELECT id, toplanti, baslik, tarih, tur, kim, sahip, metin, son_tarih, durum, onay, onay_neden, kayit_id FROM kayit WHERE tur IN ('is', 'soz', 'karar', 'soru') ORDER BY tarih DESC, id DESC LIMIT 5000").fetchall()]
     finally: c.close()
@@ -1426,7 +1436,7 @@ def davet_gundemi(notlar, en_cok=15):
     if not out or (bas is None and saatli < 2 and isaretli < 2): return []
     return out
 def _gn_son(dizin):  # kayit_id → kayıt oluştuktan SONRA son değişiklik zamanı (durum, metin, atama, yorum…; ortak_kayit.guncellendi) ya da "" (oluştuğundan beri dokunulmadı)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return {}
+    if not graf_var(dizin): return {}
     c = _db(dizin); out = {}
     try:
         for kid, gn, ol in c.execute("SELECT kayit_id, guncellendi, olustu FROM ortak_kayit"):
@@ -1794,8 +1804,9 @@ def belge_onerileri(dizin, kart=None, belgeler=None, onbellek=None, deneme=False
     # ikisi de verilmezse kartın veritabani.acik_isler satırları.
     # kart: proje-karti.json içeriği (acik_isler: {is, sahip [..], tarih, kaynaklar [[yol, konum]]}); belgeler: [{"ad", "yol", "toplanti"}] (toplantıya bırakılan/eklenen dosyalar).
     # → {"oneriler": [{id, metin, sahip, vade, kaynak: {tur: proje_karti|belge, ad, konum}, toplanti, neden}], "say": {aday, kayitta, red}}
+    if not defter_acik(): return {"oneriler": [], "say": {"aday": 0, "kayitta": 0, "red": 0}}  # belgeden iş önerisi deftere kayıt önerir: defter kapalıyken yok
     d = _bo_dosya(dizin); red = set((d.get("red") or {})); kabul = set((d.get("kabul") or {})); var = []
-    if os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")):
+    if graf_var(dizin):
         c = _db(dizin)
         try: var = [(_norm_metin(m), b or "") for m, b in c.execute("SELECT metin, bag FROM kayit WHERE tur IN ('is', 'soz')")]
         finally: c.close()
@@ -1928,7 +1939,7 @@ def kendi_mi(ad="", eposta="", bilinen=None, ben_ad=None):  # ben_ad: kullanıc�
     baska = [q for q in (kisi_parcalari(b) for b in (bilinen or [])) if q and q[0] == ben[0] and not ayni(q) and q != p]
     return not baska
 def bilinen_adlar(dizin):  # grafta geçen kişi adları (kendi_mi'de aynı ilk adlı başka kişi var mı)
-    if not os.path.exists(os.path.join(dizin, "karar-grafi.sqlite")): return []
+    if not graf_var(dizin): return []
     c = _db(dizin)
     try: return sorted({str(r[0]).strip() for r in c.execute("SELECT kim FROM kayit UNION SELECT sahip FROM kayit") if r[0] and str(r[0]).strip()})
     finally: c.close()
@@ -2142,7 +2153,7 @@ def kayit_eylem(dizin, kimlik, eylem, p=None, yazan=None, kimlik_f=None, takvim=
 def sozler_tasi(dizin):
     # eski sozler.json (Faz 3) → graf, bir kez; dosya sozler-tasindi.json olur (silinmez)
     yol = os.path.join(dizin, "sozler.json")
-    if not os.path.exists(yol): return 0
+    if not defter_acik() or not os.path.exists(yol): return 0  # defter kapalı: eski dosya yerinde kalır
     try: xs = json.load(open(yol, encoding="utf-8")).get("sozler") or []
     except (OSError, ValueError): return 0
     c = _db(dizin)
@@ -2155,6 +2166,7 @@ def eylem_esle(dizin, eylemler, sahip, toplanti=None, ekle=True):
     # kuyruğun dış işleri grafta kullanıcının işi; durum kuyruktan: yapildi → yapildi, reddedildi → iptal, diğerleri açık
     # ekle=False: yalnız var olan bağların durumu (okumadan önce eşitleme — panodan onay/ret eylem komutu çalışmadan da yansır)
     # A0: olay üzerinden; durum yalnız değişince olay yazılır (okumadan önceki eşitleme günlüğü şişirmez). Kapalı iş geri açılmaz (kuyruk "bekliyor" dese de).
+    if not defter_acik(): return 0  # defter kapalı: kuyruk işleri yalnız kuyrukta
     c = _db(dizin); n = 0; sahip = kisi_ad(kisi_es_oku(c), sahip)
     try:
         with _Islem(c):

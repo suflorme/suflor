@@ -43,7 +43,8 @@ def _pro_yaz():
 
 def _pro_k(r): return str(r.get("dosya") or r.get("ozet") or r["id"])  # bir toplantı için bir kez: aynı özet yeniden kaydedilse de
 
-def pro_dk():
+def pro_dk():  # v0.261.0: toplantı sonrası açık uç hatırlatması deftere bakar; defter kapalıyken 0 (planlanmaz)
+    if not defter_acik(): return 0.0
     try: return float(AYAR.get("toplanti_sonrasi_hatirlat_dk", 10))
     except (TypeError, ValueError): return 10.0
 

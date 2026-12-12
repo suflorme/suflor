@@ -5,6 +5,7 @@
 # brifing-ses.py (soru_*, sesli_cevap, kayit_sonuc_sesle), bas-konus.py (_konus_cumle, DEVAM, konus_yerel_komut, konus_devam_pencere), sohbet.py, izin.py değişince koştur:
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/sesli-asistan.py      (~1 dk; kaldı → çıkış 1)
 import importlib.util as u, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PORT = bos_port(8791)
 T = os.path.realpath(tempfile.mkdtemp(prefix="sesli-as-")); HATA = []

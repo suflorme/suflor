@@ -47,7 +47,7 @@ def talimat_coz(metin):  # → ("oturum", hedef, ileti) | ("yapilacak", None, i�
         ileti = _talimat_temiz(r.group("m")) or _talimat_temiz(re.sub(r"\b(bunu|şunu|sunu)\b", "", m[:r.start()], flags=re.I))
         if len(ileti.split()) < 2: return None
         return ("oturum", h, ileti[:TALIMAT_EN_COK])
-    i_ = _is_ayir(m) if "_is_ayir" in globals() else None  # Aşama 1b: "bana bir iş ekle: …", "Ali'ye iş ata: …" → iş kaydı (karar grafı)
+    i_ = _is_ayir(m) if "_is_ayir" in globals() and defter_acik() else None  # v0.261.0: defter kapalıyken sesli iş kaydı yok. Aşama 1b: "bana bir iş ekle: …", "Ali'ye iş ata: …" → iş kaydı (karar grafı)
     return ("is", None, i_[1][:TALIMAT_EN_COK]) if i_ else None
 def _talimat_kayit(o):
     yol = os.path.join(BASE, "talimat-kayit.jsonl")
@@ -685,6 +685,7 @@ def _is_kaydet(a):  # onaylanmış iş → karar grafı (yapi.soz_ekle) → (ok,
     if (kapi_gizli() if "kapi_gizli" in globals() else "gizli_acik" not in globals() or gizli_acik()): return False, _t("gizli kip açık", "private mode is on")  # 19 Kasım: fail-closed
     y = _yapi_mod() if "_yapi_mod" in globals() else None
     if not y: return False, _t("kayıt aracı yok", "records tool missing")
+    if not defter_acik(): return False, _t("defter kapalı: işler ilgili projede tutuluyor", "the decision log is off: tasks are kept in the relevant project")
     m = _talimat_temiz(a.get("metin"))[:300]; kim = _talimat_temiz(a.get("kim"))[:80] or None; tarih = str(a.get("tarih") or "").strip() or None
     if tarih:
         try: datetime.date.fromisoformat(tarih)

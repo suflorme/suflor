@@ -9,6 +9,7 @@
 #   panodan red, bekle UYGULA/YAPMA, sonuc yalnız onaylanana, dökümde EYLEM satırı, yeniden başlayınca kuyruk durur.
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/faz3.py      (kaldı → çıkış 1)
 import json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+os.environ.setdefault("SUFLOR_DEFTER", "1")  # Söküm 1: eski defter testi defteri açık sınar (kapalı hal: test/defter-kapali.py)
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
 
 KOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

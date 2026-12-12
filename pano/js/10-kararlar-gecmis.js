@@ -153,7 +153,7 @@ const epDon=()=>epV?(Array.isArray(epV.donus)?epV.donus:(epV.cevapsiz||[]).filte
 const epDus=()=>epV&&Array.isArray(epV.dusuk)?epV.dusuk:[]  // düşük öncelikli (katlı satır; Günün özeti sayacına girmez)
 const epListe=()=>[...epBek(),...epDon(),...epDus()]
 let epDusAcik=false;try{epDusAcik=localStorage.getItem('epdus')==='1'}catch(e){}
-const epSay=()=>epV?(typeof epV.ozet_sayi==='number'?epV.ozet_sayi:epBek().length):0  // Günün özeti sayacı: senden cevap bekleyenler
+const epSay=()=>epV&&dfAcik()?(typeof epV.ozet_sayi==='number'?epV.ozet_sayi:epBek().length):0  // v0.261.0: e-posta takibi defterle birlikte kapalı  // Günün özeti sayacı: senden cevap bekleyenler
 function goreliSaat(t){const d=new Date(t);if(!t||isNaN(d))return'';const dk=Math.round((Date.now()-d)/6e4);if(dk<1)return L('az önce');if(dk<60)return L('{n} dk önce',{n:dk});if(dk<1440&&d.getDate()===new Date().getDate())return L('{n} saat önce',{n:Math.round(dk/60)});return goreliTarih(d)}
 // S263: seçili e-postanın düğmeleri satırın hemen altında, satırla aynı yüzeyde (.epsar.sec); her öğede neden satırı; Claude değerlendirmediyse sade "Değerlendirilmedi" öneki
 function epEylem(o,dus){const id=esc(o.id)
@@ -162,7 +162,8 @@ function epEylem(o,dus){const id=esc(o.id)
   +(o.tepki?`<span class="sakin epmenu-not">${L('Öncelik işaretlendi')}</span>`:`<button type=button class="b sade" data-bn=epyanlis data-id="${id}" data-b="${dus?'yuksek':'dusuk'}">${L('Öncelik yanlış')}</button>`)+`</div></details></div>`}
 function epMailUyari(){const p=last&&last.posta;if(!p||!p.mail_uyari)return'';const t=p.son_gelen||p.guncel,d=t?new Date(t):null,ok=d&&!isNaN(d),z=ok?`${goreliTarih(d)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`:''
   return`<div class="epmail" role=status><span>${esc(ok?L('Mail uygulaması kapalı — e-postalar {t}’ten beri güncellenmiyor',{t:z}):L('Mail uygulaması kapalı — e-postalar güncellenmiyor'))}</span><button type=button class=b data-bn=mailac>${L('Mail’i aç')}</button></div>`}
-function epBlok(){const uy=epMailUyari(),bk=epBek().slice(0,3),dn=epDon().slice(0,3),tum=[...bk,...dn],ds=epDus(),hepsi=[...tum,...ds];if(!hepsi.length)return uy?`<section class=blk id=bnEp aria-label="${L('E-postalar')}"><div class=bbas><h2>${L('E-postalar')}</h2></div>${uy}</section>`:'';const sec=hepsi.some(x=>x.id===epSec)?epSec:null,bg=epV.bilgi_sayi||0
+function epBlok(){if(!dfAcik())return''  // v0.261.0: önemli e-posta takibi defter kapalıyken yok (hazırlıkta yazışma bulma ayrı, posta.py)
+  const uy=epMailUyari(),bk=epBek().slice(0,3),dn=epDon().slice(0,3),tum=[...bk,...dn],ds=epDus(),hepsi=[...tum,...ds];if(!hepsi.length)return uy?`<section class=blk id=bnEp aria-label="${L('E-postalar')}"><div class=bbas><h2>${L('E-postalar')}</h2></div>${uy}</section>`:'';const sec=hepsi.some(x=>x.id===epSec)?epSec:null,bg=epV.bilgi_sayi||0
   const bayNed={kayit_kapandi:L('kayıt kapanmış'),toplantida_konusuldu:L('toplantıda konuşulmuş')}
   const sat=(x,dus)=>{const vg=x.vurgu||(dus?'dusuk':(x.yon!=='giden'&&(x.gun>=3||x.aciliyet>=3)?'yuksek':'normal')),gn=x.gun||x.cevapsiz_gun||0,bay=x.bayat&&x.bayat.neden?x.bayat:null
     const et=x.etiket||(gn>=3||x.yon==='giden'&&gn?L('{n} gün',{n:gn}):gunTxt(x.tarih)),oz=bay?L('teyit et: {n}',{n:bayNed[bay.neden]||bay.neden}):(x.ozet||x.neden_kisa||x.neden||'')

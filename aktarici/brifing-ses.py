@@ -145,11 +145,21 @@ BRIFING_BLOK_KR = {"kapanis": 1200, "katilimci": 800, "guncellik": 3600}  # brif
 # Davet gündemi omurga; her aday kaydın durumu (acik · bitti · bayat · yerini_aldi) ve toplantıyla ilgisi kural tabanlı hesaplanır, modele süzülmüş liste gider. Gizli kipte çağrılmaz.
 # Zekâ karnesi: her çağrının kararları <canli>/guncellik.jsonl'e (metin yok: id, tür, durum, ilgi, karar, neden kodu); aynı toplantı + iş için karar kümesi değişmedikçe yeniden yazılmaz.
 GUNCELLIK_SON = {}
-def _guncellik_epostalar():  # e-posta takibinin açık zincirleri (yalnız konu + durum); takip kapalıysa ya da bölüm yüklü değilse []
-    if "et_view" not in globals(): return []
-    try: v = et_view()
-    except Exception: return []
-    if not v.get("izin"): return []
+GUNCELLIK_POSTA_GUN, GUNCELLIK_POSTA_EN_COK = 14, 40
+def _guncellik_epostalar():  # e-posta takibinin açık zincirleri (yalnız konu + durum); takip kapalıysa posta.py'nin okuduğu son iletilerin konuları; ikisi de yoksa []
+    try: v = et_view() if "et_view" in globals() else {}
+    except Exception: v = {}
+    if not v.get("izin"):  # v0.261.0 (Söküm 1): e-posta takibi varsayılan kapalı; hazırlıkta yazışma bulma posta.py ile sürer (yalnız konu, kişi, zaman; gövde yok)
+        if "posta_acik" not in globals() or not posta_acik() or "POSTA" not in globals(): return []
+        sinir = time.time() - GUNCELLIK_POSTA_GUN * 86400; out = []
+        for x in reversed(list(POSTA.get("iletiler") or [])):
+            if not isinstance(x, dict) or not str(x.get("konu") or "").strip(): continue
+            try: t = datetime.datetime.fromisoformat(str(x.get("t")).replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError): continue
+            if t < sinir: continue
+            out.append({"id": "p" + __import__("hashlib").sha1(f"{x.get('adres')}|{x.get('t')}|{x.get('konu')}".encode("utf-8")).hexdigest()[:12], "konu": x.get("konu"), "durum": "acik", "t": x.get("t"), "ad": x.get("ad") or x.get("adres") or ""})
+            if len(out) >= GUNCELLIK_POSTA_EN_COK: break
+        return out
     return [{"id": x.get("id"), "konu": x.get("konu"), "durum": d, "t": x.get("tarih"), "ad": x.get("kim")} for k, d in (("bekleyen", "senden_bekleniyor"), ("donus", "donus_bekliyorsun")) for x in (v.get(k) or []) if isinstance(x, dict)]
 def guncellik_view(olay, is_="hazirlik"):  # → yapi.guncellik çıktısı ya da None (gizli kip, yapi.py yok, hata)
     if (kapi_gizli() if "kapi_gizli" in globals() else "gizli_acik" not in globals() or gizli_acik()) or not isinstance(olay, dict): return None
