@@ -12,7 +12,7 @@
 #   python3 kurulum.py dogrula    kurulumu denetler (salt okur): sürümler, ajan, modeller, izinler, BlackHole, kaynaklar; [--json]   ← pano: Kurulumu denetle
 #   python3 kurulum.py guncelle   son sürümü alır (git klonu: git pull; değilse açık depodan), kurar     ← guncelle.command
 # Deneme: SUFLOR_EV=<geçici klasör> ev klasörünü değiştirir (ayar, uygulama, proje oraya yazılır; aktarıcı kurulmaz).
-import argparse, shlex, datetime, getpass, json, os, platform, re, secrets, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import argparse, shlex, datetime, getpass, hashlib, json, os, platform, re, secrets, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.dont_write_bytecode = True
 
@@ -1393,10 +1393,16 @@ def menu_simge(mnu):  # paket simgesi (imzadan önce): ikilinin çizdiği 1024 p
     try:
         png = os.path.join(gec, "simge.png"); r = sessiz(os.path.join(mnu, "Contents", "MacOS", "SuflorMenu"), "--simge-yaz", png, timeout=30)
         if not (r and r.returncode == 0 and os.path.exists(png)): return False
-        r = sessiz("sips", "-s", "format", "icns", png, "--out", os.path.join(res, "AppIcon.icns"))
+        icns = os.path.join(res, "AppIcon.icns"); once = _dosya_ozet(icns)
+        r = sessiz("sips", "-s", "format", "icns", png, "--out", icns)
         if not (r and r.returncode == 0): return False
-        sessiz("touch", mnu); return True  # Finder/Dock simge önbelleği paketi yeniden okusun
+        sessiz("touch", mnu)  # Finder/Dock simge önbelleği paketi yeniden okusun
+        return "degisti" if once and once != _dosya_ozet(icns) else True  # 12 Aralık: Dock'a sabitlenmiş simge yalnız Dock yeniden başlayınca yenilendi
     finally: shutil.rmtree(gec, ignore_errors=True)
+def _dosya_ozet(y):
+    try:
+        with open(y, "rb") as f: return hashlib.sha256(f.read()).hexdigest()
+    except OSError: return None
 # v0.119.0: menü uygulaması sıradan bir Mac uygulaması gibi ~/Applications/Suflor.me.app'te (Launchpad, Spotlight, Finder'daki Uygulamalar);
 # ~/Applications hesaba özel, ikinci macOS hesabı kendi kopyasını kurar. Önceden uygulama klasöründe "Suflor Menü.app" idi. Paket kimliği
 # (local.suflor.menu) ve kalıcı yerel imza aynı: macOS izinleri kimliğe ve imzaya bağlı, yola değil.
@@ -1647,18 +1653,20 @@ def kur():
     elif r: say(f"UYARI: posta yardımcısı derlenemedi ({r}) — e-posta okuma kapalı kalır")
     # menü çubuğu uygulaması (Faz 5): ayar menu_cubugu: false değilse (v0.133.0: beta kurulumunda da varsayılan açık; pano Mac penceresinde); aktarıcı açar. v0.119.0: ~/Applications/Suflor.me.app
     mnu = menu_yolu(); eski = os.path.join(app, "Suflor Menü.app"); imz = [tak, ses, brf, oyn, mtn, pst]; menu_acik = ayar().get("menu_cubugu") is not False
-    tasindi = menu_acik and os.path.isdir(eski) and not os.path.isdir(mnu); menu_yeni = False
+    tasindi = menu_acik and os.path.isdir(eski) and not os.path.isdir(mnu); menu_yeni = False; dock_yenile = False
     if menu_acik:
         os.makedirs(os.path.dirname(mnu), exist_ok=True); mnu_vardi = os.path.isdir(mnu)  # ilk kurulumda izin henüz sorulmadı: uyarı yok
         r = derle(mnu, "menu-cubugu.swift", "SuflorMenu", MENU_PLIST, kayit_dizin=app)
         if r is True: say(f"Menü çubuğu uygulaması derlendi: {mnu}"); sessiz("pkill", "-u", str(os.getuid()), "-x", "SuflorMenu"); menu_yeni = mnu_vardi
         elif r: say(f"UYARI: menü çubuğu uygulaması derlenemedi ({r})")
         if r is True or not os.path.exists(os.path.join(mnu, "Contents", "Resources", "AppIcon.icns")):
-            say("Menü uygulamasına Dock simgesi eklendi" if menu_simge(mnu) else "UYARI: Dock simgesi yazılamadı — pencere kapanınca Dock'ta genel simge görünür")
+            ms = menu_simge(mnu); dock_yenile = ms == "degisti"
+            say("Menü uygulamasına Dock simgesi eklendi" if ms else "UYARI: Dock simgesi yazılamadı — pencere kapanınca Dock'ta genel simge görünür")
         imz.append(mnu)
     imzala(imz)
     vt_izle_kapat(canli)  # yeni kod ve imza yerinde; kurulum meşgul denetiminden (aktarici-kur.command, guncelle) sonra çalışır
     if menu_acik and os.path.isdir(mnu): menu_yerlestir(mnu, eski, tasindi, yeniden=menu_yeni and not DENEME)
+    if menu_acik and dock_yenile and not DENEME: sessiz("killall", "Dock"); say("Simge değişti: Dock yenilendi (sabitlenmiş simge önbellekten gelmesin)")
     from xml.sax.saxutils import escape as x
     log = os.path.join(EV, "Library", "Logs", "suflor-aktarici.log")
     os.makedirs(os.path.dirname(plist_yolu()), exist_ok=True)
