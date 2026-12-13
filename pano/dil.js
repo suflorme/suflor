@@ -1488,5 +1488,20 @@ globalThis.SUFLOR_EN = {
   "{t} sonra": "in {t}",
   "{ad} hazır": "{ad} is ready",
   "Katla (Esc)": "Fold (Esc)",
-  "Katla": "Fold"
+  "Katla": "Fold",
+  "Sözlük onayı": "Dictionary review",
+  "{n} kaldı": "{n} left",
+  "hepsi bitti": "all done",
+  "doğru": "correct",
+  "yanlış": "wrong",
+  "atla": "skip",
+  "düzelt": "edit",
+  "dinle": "listen",
+  "{n} toplantıda": "in {n} meetings",
+  "Toplantılarda yanlış duyulduğu düşünülen sözcükler. Doğru dersen sözlüğe girer, bundan sonra bütün dökümlerde düzeltilir; yanlış dersen bir daha sorulmaz.": "Words that may have been misheard in meetings. Mark one correct and it goes into the dictionary and is fixed in every transcript from now on; mark it wrong and it is not asked again.",
+  "Cümleyi toplantı sesinden dinle": "Listen to the sentence in the meeting audio",
+  "Onay bekleyen sözlük sorusu yok.": "No dictionary questions waiting for review.",
+  "Ses hazırlanıyor…": "Preparing audio…",
+  "Cümle dökümde bulunamadı.": "Sentence not found in the transcript.",
+  "Ses çalınamadı.": "Could not play the audio."
 };

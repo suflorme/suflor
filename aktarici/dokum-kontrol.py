@@ -4,10 +4,12 @@
 # (öncelik sırası + nedenler); panoda "Döküm kontrolü" /dokum-kontrol sayfasını açar; kullanıcı satır satır dinler/düzeltir (kontrol-durum.json, kendiliğinden kayıt);
 # "Bitir" duzeltme-elle.json'u (5 Kasım'daki elle düzeltmeyle aynı biçim) yazar ve (a) ölçüm canli/dokum-olcum.jsonl (yalnız sayı), (b) sözlük adayı (SO_KAYNAKLAR "elle"), (c) eğitim havuzu
 # (egitim-havuzu/dogrulanmis/<toplantı>/ wav kopyası + dogrulanmis.jsonl; 14 günlük arşiv temizliği bunlara dokunmaz) işlerini yapar.
+import bisect
 import hashlib
 import shutil
-DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 2  # 2 (14 Aralık): Gemini önerisi sözcük hizalamasıyla; eski plan açılınca yenilenir (dk_plan_al)
+DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 3  # 2 (14 Aralık): Gemini önerisi sözcük hizalamasıyla; 3: Teams önerisi de; eski plan açılınca yenilenir (dk_plan_al)
 DK_HEDEF = 200; DK_BLOK_SN = 300; DK_BAND = 80
+DK_ALT_SABIT = 4.0; DK_DIS_PARCA = 8; DK_DIS_PAY = 20.0; DK_DIS_YAKIN = 8.0  # Teams/dış döküm hizalaması (_dk_dis_hizala): sabitleme bekleyişi (sn), dilim sözcüğü, eşleşen sözcük için zaman kaba sınırı, karşılıksız sözcük için (sn)
 DK_GEMINI_FARK = 0.22; DK_KARAR_PENCERE_SN = 40; DK_HIZ = 1.25; DK_KARAR_SN = 2.5  # tahmin: ses süresi / hız + satır başına karar süresi
 DK_GERIDE_GUN = 7  # 12 Kasım: bitmemiş kontrol bu kadar günden eskiyse panoda gösterilmez ("geride"; ayar dokum_kontrol_gun, 1–60)
 DK_BITIS_DK = 15; DK_BEKLE_SAAT = 3; DK_ARALIK_SN = 300; DK_TARAMA_GUN = 12
@@ -89,7 +91,8 @@ def dk_hata_oranlari(sistemler, ad_set=None):  # sistemler: {ad: (ref_satirlari 
         sonuc[ad] = {"hata": hata, "n": n, "eksik": sum((rt - st).values()), "fazla": sum((st - rt).values()), "ad_n": ad_n, "ad_hit": ad_h}
     return sonuc
 # --- veri: parçalar, Gemini, Teams altyazısı, kararlar -------------------------------------------------------------------------------------------------------------------------------------------------
-def _dk_altyazi(md, T0):  # canlı klasördeki <toplantı>.altyazi.log: captions satırları, aynı kimliğin son hâli → [(epoch, konuşmacı, metin)] zaman sırasıyla
+def _dk_altyazi(md, T0):  # canlı klasördeki <toplantı>.altyazi.log: captions satırları, aynı kimliğin son hâli → [(ilk görülme, son hâl gönderimi, konuşmacı, metin)] epoch, zaman sırasıyla
+    # seen: altyazı ilk göründü (konuşma başı + ~1 sn); at: metin DK_ALT_SABIT kadar değişmeyince gönderildi (content.js stableMs, son satırda 2×). Teams bir konuşmacının 1 dakikaya varan konuşmasını tek satırda toplar.
     son = {}
     try:
         for l in open(_so_yol(md[:-3] + ".altyazi.log"), encoding="utf-8", errors="replace"):
@@ -97,12 +100,53 @@ def _dk_altyazi(md, T0):  # canlı klasördeki <toplantı>.altyazi.log: captions
             except ValueError: continue
             if isinstance(j, dict) and j.get("src") == "captions" and j.get("id") and j.get("text"): son[j["id"]] = j
     except OSError: return []
+    ep = lambda x: datetime.datetime.strptime(str(x)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp()
     out = []
     for j in son.values():
-        try: t = datetime.datetime.strptime(str(j.get("seen") or j.get("at"))[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp()
+        try: t = ep(j.get("seen") or j.get("at"))
         except ValueError: continue
-        out.append((t, str(j.get("speaker") or ""), str(j["text"])))
+        try: t2 = max(t, ep(j.get("at")) - DK_ALT_SABIT)
+        except ValueError: t2 = t
+        out.append((t, t2, str(j.get("speaker") or ""), str(j["text"])))
     return sorted(out)
+def _dk_dis_hizala(P, satirlar):  # 14 Aralık: dış döküm (Teams altyazısı; ölçümde başka dökümler) → parçalara, Gemini'deki gibi sözcük hizalamasıyla (_hk_sozcuk_dagit, sozluk-hakem.py)
+    # satirlar: [(t_bas, t_son, metin)] epoch. Teams satırı çok parçayı kapsar (medyan 8 sn, en çok 3,5 dk) ve zamanı yalnız başı ile sonudur: satırın tamamını tek parçaya yazmak öneriyi
+    # komşu satırların sözcükleriyle dolduruyordu. Satır ~DK_DIS_PARCA sözcüklük dilimlere bölünür, her dilime aralık içinde doğrusal saat verilir; dilimler saate göre (çakışan konuşmacılar sırayla)
+    # bütün toplantının Whisper sözcükleriyle (iki kanal birlikte) hizalanır. Zaman yalnız kaba sınırdır: eşleşme sözcüğün tahmini saatinden DK_DIS_PAY + satır süresinin yarısından uzak parçaya
+    # verilmez (sık sözcüğün yanlış eşleşmesi). → [(metin, sözcük sayısı)] P sırasıyla
+    out = [("", 0)] * len(P)
+    if not P or not satirlar: return out
+    A = []
+    for i, p in enumerate(P): A += [(k, i) for k in ("".join(_hk_hiza_norm(w)) for w in str(p.get("metin") or "").split()) if k]
+    D = []  # dilimler: (saat, satır sırası, [(anahtar, özgün sözcük)], pay)
+    for si, (t0, t1, m) in enumerate(satirlar):
+        W = []
+        for w in str(m or "").split():
+            k = "".join(_hk_hiza_norm(w))
+            if k: W.append([k, w])
+            elif W: W[-1][1] += " " + w
+        if not W: continue
+        t1 = min(max(t0, t1), t0 + 5 + len(W))  # en yavaş 1 sözcük/sn: kimliği yeniden kullanılan satır (26 Kasım: 1 sözcük, 30 dk) saatleri yaymaz
+        pay = DK_DIS_PAY + (t1 - t0) / 2; n = -(-len(W) // DK_DIS_PARCA)
+        for d in range(n):
+            x = W[d * len(W) // n:(d + 1) * len(W) // n]
+            if x: D.append((t0 + (t1 - t0) * (d + 0.5) / n, si, x, pay))
+    D.sort(key=lambda d: (d[0], d[1]))
+    orta = [(float(p["t0"]) + float(p.get("t1") or p["t0"])) / 2 for p in P]
+    def yakin(t):
+        j = bisect.bisect_left(orta, t)
+        return min((x for x in (j - 1, j) if 0 <= x < len(P)), key=lambda x: abs(orta[x] - t))
+    B, ts, pays, oz = [], [], [], []
+    for t, _, x, pay in D:
+        h = yakin(t)
+        for k, w in x: B.append((k, h)); ts.append(t); pays.append(pay); oz.append(w)
+    mesafe = lambda j, i: max(float(P[i]["t0"]) - ts[j], ts[j] - float(P[i].get("t1") or P[i]["t0"]), 0)  # sözcüğün tahmini saati ile parçanın aralığı arası (sn)
+    hedef, bes = _hk_sozcuk_dagit(A, B, len(P), lambda j, i: mesafe(j, i) <= pays[j])
+    T = collections.defaultdict(list)
+    for j, i in enumerate(hedef):
+        if bes[j] or mesafe(j, i) <= DK_DIS_YAKIN: T[i].append(oz[j])  # karşılıksız sözcük yalnız yakın parçaya (Whisper başlamadan önceki ya da parçası atılmış bölüm yığılmaz)
+    for i, L in T.items(): out[i] = (" ".join(L), len(L))
+    return out
 def _dk_kararlar(md, T0):  # toplantı özeti yapı dosyasındaki karar/iş maddelerinin saatleri → epoch listesi (yapı dosyası yoksa boş)
     y = _so_yapi_yol(md) if "_so_yapi_yol" in globals() else None; d = _dk_json(y, {}) if y else {}
     out = []; gun = datetime.datetime.fromtimestamp(T0).date()
@@ -132,16 +176,9 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     kl = kl or _hk_kl(md); P = _hk_parcalar_oku(kl)
     if not P: return None
     H, hson = _hk_oku(os.path.join(kl, "hakem.jsonl")); T0 = float(P[0]["t0"]); adlar = _dk_adlar(); karar = _dk_kararlar(md, T0)
-    G = _hk_gemini_hizala(P, H); alt = _dk_altyazi(md, T0); ben = ""
-    try: ben = ben_adi() or ""
-    except Exception: pass
-    # Teams altyazısı → satır: kanal (konuşmacı ben mi) uyan, [t0 - 1, t1 + 2] içinde yakalanan; birden çok satıra uyanda t0'ı en yakın olan
-    TA = collections.defaultdict(list)
-    for t, kim, tx in alt:
-        kanal = "ben" if ben and kim == ben else "karsi"; en = None
-        for i, p in enumerate(P):
-            if p["kanal"] == kanal and p["t0"] - 1 <= t <= p["t1"] + 2.5 and (en is None or abs(p["t0"] - t) < abs(P[en]["t0"] - t)): en = i
-        if en is not None: TA[en].append(tx)
+    G = _hk_gemini_hizala(P, H); alt = _dk_altyazi(md, T0)
+    # Teams altyazısı → satır: 14 Aralık'tan sözcük hizalamasıyla (_dk_dis_hizala; eskiden satırın tamamı ilk görülme saatine en yakın tek parçaya yazılıyordu, Teams satırı çoğu kez 3–30 parçayı kapsar)
+    TA = {i: m for i, (m, n) in enumerate(_dk_dis_hizala(P, [(t, t2, tx) for t, t2, _, tx in alt])) if n}
     sat = []
     for i, p in enumerate(P):
         m = " ".join(str(p.get("metin") or "").split()); w = _dk_norm(m); kayit = p["dosya"] in H; ham = " ".join(str((H.get(p["dosya"]) or {}).get("metin") or "").split()); hw = _dk_norm(ham)
@@ -157,7 +194,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
         elif gw:
             fark = 1 - difflib.SequenceMatcher(None, w, gw).ratio()
             if fark >= DK_GEMINI_FARK and max(len(w), len(gw)) >= 3: ne.append("gemini"); puan += 2.5 + 0.5 * fark
-        tw = _dk_norm(" ".join(TA.get(i, [])))  # Teams: Whisper sözcüklerinin Teams'te bulunmayan oranı (te) ve tersi (tf); 5 harflik köklerle (ek farkı sayılmaz)
+        tw = _dk_norm(TA.get(i, ""))  # Teams: Whisper sözcüklerinin Teams'te bulunmayan oranı (te) ve tersi (tf); 5 harflik köklerle (ek farkı sayılmaz)
         if tw and w:
             kt, kw = {x[:5] for x in tw}, {x[:5] for x in w}; te = sum(1 for x in w if x[:5] not in kt) / len(w); tf = sum(1 for x in tw if x[:5] not in kw) / len(tw)
             puan += 2.5 * te + 2.5 * tf
@@ -173,7 +210,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
         if w and sn >= 1.5 and (len(w) / sn > 5.5 or (sn >= 3 and len(w) / sn < 0.4)): ne.append("hiz"); puan += 1.0
         if p["kanal"] == "ben": puan -= 1.5  # kendi mikrofonu: yakın ses, düzeltme oranı daha düşük
         sat.append({"d": p["dosya"], "k": p["kanal"], "s": _dk_saat(p["t0"]), "o": round(p["t0"] - T0, 2), "n": round(sn, 2), "m": m, "g": g if " ".join(_dk_norm(g)) != " ".join(w) else "",
-                    "t": " ".join(TA.get(i, []))[:400], "ne": ne, "p": round(puan, 2), "e": kayit})
+                    "t": TA.get(i, "")[:400], "ne": ne, "p": round(puan, 2), "e": kayit})
     sirali = sorted((s for s in sat if s["p"] > 1.0), key=lambda s: (-s["p"], s["o"]))
     hedef = int(AYAR.get("dokum_kontrol_satir") or DK_HEDEF); sec = {s["d"] for s in sirali[:hedef]}
     tahmin = lambda L: round(sum(s["n"] / DK_HIZ + DK_KARAR_SN for s in L) / 60, 1)
@@ -233,8 +270,8 @@ def dk_olcum(md, kl, plan, duz, din):  # → ölçüm kaydı (yalnız sayı; top
         ref.append((b, rw, f)); W[b] += wm
         if p["dosya"] in H: ref_g.append((b, rw, f)); Gm[b] += _dk_norm(G[i][0])
         else: ref_g.append((b, wm, False)); Gm[b] += wm  # hakem kaydı yok (kırpıldı): Gemini için hata sayılmaz
-    alt = _dk_altyazi(md, T0)
-    for t, kim, tx in alt: Tm[blok(t)] += _dk_norm(tx)
+    alt = _dk_altyazi(md, T0); TH = _dk_dis_hizala(P, [(t, t2, tx) for t, t2, _, tx in alt])  # 14 Aralık: Teams sözcükleri de hizalandığı parçanın bloğuna
+    for i, p in enumerate(P): Tm[blok(p["t0"])] += _dk_norm(TH[i][0])
     sis = {"whisper": (ref, W)}
     if any(p["dosya"] in H for p in P): sis["gemini"] = (ref_g, Gm)  # kaynağı olmayan sistem ölçülmez (null)
     if alt: sis["teams"] = (ref, Tm)

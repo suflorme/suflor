@@ -1542,7 +1542,7 @@ def kesisim_geri_al(p):  # POST /kesisim {islem:"geri_al", id}: kesisim-coz.py g
     if not m: return {"ok": False, "err": "yok"}
     try: return {"ok": bool(m.geri_al(BASE, i)), "id": i}
     except Exception: return {"ok": False, "err": "hata"}
-VERI_GET = {"/status", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/zarf", "/toplantilar/ses", "/posta-uslup", "/vt-bellek", "/prova", "/bugun-veri", "/kisi", "/kisi-ozet", "/kimlik", "/izleme", "/arastirma", "/katilimcilar", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json"}  # okuma uçları: anahtarsız 401
+VERI_GET = {"/status", "/dogrula", "/geri-bildirim/onizle", "/taslak", "/takvim", "/agenda", "/cards", "/soyle-ses", "/konus-gecmis", "/toplanti-oturum", "/toplantilar", "/toplantilar/dokum", "/toplantilar/rapor", "/toplantilar/zarf", "/toplantilar/ses", "/posta-uslup", "/vt-bellek", "/prova", "/bugun-veri", "/kisi", "/kisi-ozet", "/kimlik", "/izleme", "/arastirma", "/katilimcilar", "/yaklasan-tarihler", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk", "/dokum-kontrol/ses", "/kesisim.json", "/sozluk-onay"}  # okuma uçları: anahtarsız 401
 GECIS_YAZMA = {"/ingest", "/taslak", "/note", "/card-ack", "/ask", "/girdi", "/kanit", "/kanit-iste", "/komut", "/ses", "/olay",
                "/agenda-aktif", "/ping", "/agenda-tick", "/takvim-yenile"}
 # 13 Kasım 2026, güvenlik denetimi G4: Origin başlığı taklit edilebilir; kaynak başına onay kartı yüksek etkili yazmaları (sahte döküm satırı, Claude'a
@@ -2786,6 +2786,8 @@ def _g_arastirma(self, yol): return self._json(arastirma_view((re.search(r"[?&]i
 def _g_kesisim_json(self, yol): return self._json(kesisim_sayfa_veri())  # Kesişim sayfası verisi (anahtarlı; geliştirici)
 @rota("GET", "/dokum-kontrol/liste", "/dokum-kontrol/plan", "/dokum-kontrol/sozluk")
 def _g_dokum_kontrol_liste(self, yol): return self._json(dk_istek(yol, self.path))  # döküm kontrolü (geliştirici; anahtarlı)
+@rota("GET", "/sozluk-onay")
+def _g_sozluk_onay(self, yol): return self._json(so_onay_istek(self.path))  # 14 Aralık: Toplantılar › Sözlük onayı — bekleyen onay soruları (aktarici/sozluk-ogren.py; anahtarlı)
 @rota("GET", "/vt-bellek")
 def _g_vt_bellek(self, yol): return self._json(vt_bellek_view())  # 3 Kasım: yalnız sayılar + aktarıcının açılış kimliği (vt-izle yeniden gönderme kararı); adlar dönmez
 @rota("GET", "/posta-uslup")
@@ -2816,6 +2818,8 @@ def _p_ilet(self, p, k): return self._json(talimat_ilet(p))  # v0.115.2: toplant
 def _p_prova(self, p, k): return self._json(prova_islem(p))  # Prova odası: oner|baslat|cevap|atla|yeniden|kisi|bitir|sifirla (anahtarlı; geçiş listesinde yok)
 @rota("POST", "/dokum-kontrol")
 def _p_dokum_kontrol(self, p, k): return self._json(dk_islem(p))  # döküm kontrolü: kaydet | bitir | yenile | kapat | sozluk (anahtarlı; geliştirici)
+@rota("POST", "/sozluk-onay")
+def _p_sozluk_onay(self, p, k): return self._json(so_onay_cevap(p))  # sözlük onayı cevabı → cevap.jsonl (dk_so_cevap ile aynı biçim ve tetik; anahtarlı, geçiş listesinde yok)
 @rota("POST", "/yaklasan-tarihler")
 def _p_yaklasan_tarihler(self, p, k): return self._json(kt_islem(p))  # taslak (kutlama; gönderim yok) | yoksay (anahtarlı; geçiş listesinde yok)
 @rota("POST", "/toplanti-oturum")

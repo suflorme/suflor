@@ -9,8 +9,9 @@ html.tp-ac aside,html.tp-ac #rz{display:none!important}
 html.tp-ac .grid{grid-template-columns:minmax(0,1fr)!important}
 html.tp-ac main>.sc{display:flex!important;flex-direction:column;padding:0!important;overflow:hidden!important}
 html.tp-ac main>.sc>section#tps{flex:1;min-height:0;max-width:none!important;width:auto!important;margin:0!important}
-/* toplantı yokken pano başlığı (yardım, geri bildirim) bu sayfada gizlenir: ikisi de ⌘K'da; dar ekranda başlık kalır (çekmece düğmesi orada) */
-@media (min-width:721px){html.tp-ac:not(.toplantida):not(.mac) header{display:none!important}html.tp-ac:not(.toplantida):not(.mac) body{grid-template-rows:minmax(0,1fr)}}
+/* toplantı yokken pano başlığı (yardım, geri bildirim) bu sayfada gizlenir: ikisi de ⌘K'da; dar ekranda başlık kalır (çekmece düğmesi orada).
+   Satır 1 (başlık) 0: .grid satır 2'de; tek satır (minmax(0,1fr)) verilince .grid örtük satıra düşüyor, içerik kısa olunca üstte boşluk kalıyordu (14 Aralık) */
+@media (min-width:721px){html.tp-ac:not(.toplantida):not(.mac) header{display:none!important}html.tp-ac:not(.toplantida):not(.mac) body{grid-template-rows:0 minmax(0,1fr)}}
 
 #tps{--oluk:96px;--bos:40px;--tp-bant:200px;font:15px/1.55 var(--sans);color:var(--metin);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 #tps *,#tps *::before,#tps *::after{box-sizing:border-box}
@@ -536,4 +537,51 @@ html.tp-ac main>.sc>section#tps{flex:1;min-height:0;max-width:none!important;wid
 @container ana (max-width:719px){
   #tps .tpIzgara>.tpK3:has(>.tpKunye){display:block}
   #tps .tpK3>.tpKunye{margin-bottom:var(--bo-8)}
+}
+
+/* ---------- Sözlük onayı (14 Aralık; pano/js/10-sozluk-onay.js): sol sütun altında giriş, sağ bölmede tek liste. Oluk = toplantı tarihi (mono), sağda "yanlış → önerilen",
+   altında bağlam cümlesi. Kart yok, ince çizgiler; tek dolu düğme (Doğru) yalnız seçili satırda; seçili satır mürekkep çizgisiyle (kırmızı yalnız "şu an olan" için) ---------- */
+#tps .tpRayAlt{display:flex;flex-direction:column;align-items:flex-start}
+#tps #tpSzG .tpMono{font-size:var(--yz-12)}
+#tps #tpSzG .tpMono::before{content:"· ";font-family:var(--f-govde)}
+#tps .tpSzAcik{margin-top:12px;max-width:640px;color:var(--metin-2);font:var(--yz-15)/1.55 var(--f-govde);text-wrap:pretty}
+#tps .tpSzKs{margin-top:12px;font-size:var(--yz-12);line-height:2;color:var(--metin-3)}
+#tps .tpSzKs span{white-space:nowrap}
+#tps .tpSz{padding-top:8px;padding-bottom:96px}
+#tps .tpSz:focus-visible{outline:none}
+#tps .tpSzL{max-width:calc(var(--oluk) + 720px)}
+#tps .tpSzS{display:grid;grid-template-columns:var(--oluk) minmax(0,1fr);padding:14px 0 15px;border-top:1px solid var(--cizgi);position:relative;cursor:pointer;transition:opacity .17s ease,transform .17s ease}
+#tps .tpSzS:last-child{border-bottom:1px solid var(--cizgi)}
+#tps .tpSzS:not(.etkin):hover{background:color-mix(in srgb,var(--metin) 3%,transparent)}
+#tps .tpSzS.etkin{cursor:default}
+#tps .tpSzS.etkin::before{content:"";position:absolute;left:-14px;top:15px;bottom:16px;width:2px;border-radius:1px;background:var(--metin)}
+#tps .tpSzS.gidiyor{opacity:0;transform:translateX(16px)}
+#tps .tpSzOluk{font-size:var(--yz-12);line-height:24px;color:var(--metin-3)}
+#tps .tpSzG{min-width:0}
+#tps .tpSzCift{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;font:400 var(--yz-18)/1.35 var(--f-govde);overflow-wrap:anywhere}
+#tps .tpSzY{color:var(--metin-2)}
+#tps .tpSzOk{color:var(--metin-3)}
+#tps .tpSzD{color:var(--metin);font-weight:600}
+#tps input.tpSzD{font:inherit;font-weight:600;border:0;border-bottom:1px solid var(--cizgi-2);border-radius:0;background:none;padding:0 0 1px;margin:0;min-width:6ch;max-width:100%;field-sizing:content;outline:none}
+#tps input.tpSzD:hover{border-bottom-color:var(--metin-3)}
+#tps input.tpSzD:focus{border-bottom-color:var(--metin)}
+#tps .tpSzCm{margin-top:4px;font-size:var(--yz-13);line-height:1.5;color:var(--metin-3);text-wrap:pretty}
+#tps .tpSzCm mark{background:none;border-bottom:1px solid var(--metin-3);color:var(--metin-2);padding:0}
+#tps .tpSzAlt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:6px;font-size:var(--yz-12);color:var(--metin-3)}
+#tps .tpSzS:not(.etkin) .tpSzAlt:has(.tpSzKn:empty){display:none}
+#tps .tpSzDg{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+#tps .tpSzDg button{display:inline-flex;align-items:center;gap:6px;height:var(--d-yuk-k);padding:0 var(--bo-12);border:1px solid var(--cizgi-2);border-radius:var(--r-8);font:500 var(--yz-13)/1 var(--f-govde);color:var(--metin)}
+#tps .tpSzDg button:hover{background:var(--b-uzerinde)}
+#tps .tpSzDg button.tpSzAna{background:var(--b-ana);border-color:var(--b-ana);color:var(--b-ana-yazi)}
+#tps .tpSzDg button.tpSzAna:hover{background:var(--b-ana);opacity:.9}
+#tps .tpSzDg button:focus-visible{outline:2px solid var(--metin);outline-offset:2px}
+#tps .tpSzDurum{margin-top:6px;font-size:var(--yz-12);color:var(--metin-2)}
+#tps .tpSzDurum:empty{display:none}
+#tps .tpSzBos{padding:40px 0;color:var(--metin-3);font-size:var(--yz-14)}
+@media (prefers-reduced-motion:reduce){#tps .tpSzS{transition:none}}
+@container ana (max-width:719px){
+  #tps .tpSzS{grid-template-columns:52px minmax(0,1fr)}
+  #tps .tpSzS.etkin::before{left:-10px}
+  #tps .tpSzCift{font-size:var(--yz-16)}
+  #tps .tpSzDg{margin-left:0;width:100%}
 }

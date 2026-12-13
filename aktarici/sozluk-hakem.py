@@ -124,6 +124,29 @@ def _hk_ince_hiza(a, b):  # difflib'in "replace" bloğu için sözcük düzeyind
         elif i > 0 and D[i][j] == D[i - 1][j] + 1: i -= 1
         else: out.append((j - 1, i, False)); j -= 1
     return out[::-1]
+def _hk_sozcuk_dagit(A, B, n, uyar=None):  # 14 Aralık: ortak çekirdek (Gemini hakemi, Teams altyazısı, ölçümde başka dökümler) — iki sözcük dizisini sırayla hizalar, B'nin her sözcüğüne bir parça sırası verir.
+    # A: [(anahtar, parça sırası)] Whisper sözcükleri sırayla; B: [(anahtar, ipucu parça sırası)] dış dökümün sözcükleri; n: parça sayısı; uyar(j, parça): eşleşme kabul edilsin mi (ör. zaman penceresi kaba sınırı)
+    # Eşleşen sözcük eşleştiği Whisper sözcüğünün parçasına; karşılığı olmayan önceki ve sonraki EŞLEŞEN Whisper sözcüğünün parçaları arasında kalır: ipucu aralıktaysa o, değilse yakın uç.
+    # → ([parça sırası], [eşleşti mi]) B sırasıyla
+    hedef = [b[1] for b in B]; bes = [False] * len(B); es = [False] * len(A); ek = []  # es: eşleşen Whisper sözcüğü; ek: (B sırası, Whisper'daki ekleme yeri)
+    ok = (lambda j, k: True) if uyar is None else (lambda j, k: uyar(j, A[k][1]))
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [a for a, _ in A], [b for b, _ in B], autojunk=False).get_opcodes():
+        if op == "equal":
+            for j in range(j1, j2):
+                k = i1 + j - j1
+                if ok(j, k): hedef[j] = A[k][1]; es[k] = bes[j] = True
+                else: ek.append((j, k))
+        elif op == "insert": ek += [(j, i1) for j in range(j1, j2)]
+        elif op == "replace":
+            for j, k, eslesti in _hk_ince_hiza([a for a, _ in A[i1:i2]], [b for b, _ in B[j1:j2]]):
+                if eslesti and ok(j1 + j, i1 + k): hedef[j1 + j] = A[i1 + k][1]; es[i1 + k] = bes[j1 + j] = True
+                else: ek.append((j1 + j, i1 + k))
+    if ek:  # eşleşmeyen Whisper sözcüğü sınır koymaz
+        onc, son = [0] * (len(A) + 1), [n - 1] * (len(A) + 1)
+        for k in range(len(A)): onc[k + 1] = A[k][1] if es[k] else onc[k]
+        for k in range(len(A) - 1, -1, -1): son[k] = A[k][1] if es[k] else son[k + 1]
+        for j, k in ek: hedef[j] = min(max(B[j][1], onc[k]), max(onc[k], son[k]))
+    return hedef, bes
 def _hk_gemini_hizala(P, H):  # 14 Aralık: Gemini kimlikli parçaların sınırına uymaz — cümleyi bitirir, sonraki parçanın (çoğu kez öbür kanalın) 3–4 sn'sini öncekine yazar, sonrakini boş bırakır.
     # Kimliğe güvenilmez: her istek öbeğinde (aynı "t") parçaların Whisper sözcükleri ile Gemini sözcükleri gönderim sırasıyla (iki kanal birlikte) sözcük düzeyinde hizalanır;
     # her Gemini sözcüğü hizalandığı Whisper sözcüğünün parçasına yazılır. Karşılığı olmayan (yalnız Gemini'nin duyduğu) sözcük iki komşu parça arasında kalır: Gemini'nin kendi
@@ -146,20 +169,7 @@ def _hk_gemini_hizala(P, H):  # 14 Aralık: Gemini kimlikli parçaların sınır
                 elif B: B[-1] = (B[-1][0], B[-1][1], B[-1][2] + " " + w)  # yalnız noktalama: önceki sözcüğe
                 else: B.append(("", gi, w))
         if not B: continue
-        hedef = [b[1] for b in B]; es = [False] * len(A); ek = []  # es: eşleşen Whisper sözcüğü; ek: (Gemini sırası, Whisper'daki ekleme yeri)
-        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [a for a, _ in A], [b for b, _, _ in B], autojunk=False).get_opcodes():
-            if op == "equal":
-                for j in range(j1, j2): hedef[j] = A[i1 + j - j1][1]; es[i1 + j - j1] = True
-            elif op == "insert": ek += [(j, i1) for j in range(j1, j2)]
-            elif op == "replace":
-                for j, k, eslesti in _hk_ince_hiza([a for a, _ in A[i1:i2]], [b for b, _, _ in B[j1:j2]]):
-                    if eslesti: hedef[j1 + j] = A[i1 + k][1]; es[i1 + k] = True
-                    else: ek.append((j1 + j, i1 + k))
-        if ek:  # Whisper'da karşılığı yok: önceki ve sonraki EŞLEŞEN Whisper sözcüğünün parçaları arasında (eşleşmeyen Whisper sözcüğü sınır koymaz); Gemini'nin kimliği aralıktaysa o, değilse yakın uç
-            onc, son = [0] * (len(A) + 1), [len(g) - 1] * (len(A) + 1)
-            for k in range(len(A)): onc[k + 1] = A[k][1] if es[k] else onc[k]
-            for k in range(len(A) - 1, -1, -1): son[k] = A[k][1] if es[k] else son[k + 1]
-            for j, k in ek: hedef[j] = min(max(B[j][1], onc[k]), max(onc[k], son[k]))
+        hedef = _hk_sozcuk_dagit(A, [(b[0], b[1]) for b in B], len(g))[0]
         T = collections.defaultdict(list)
         for j, b in enumerate(B):
             if b[0]: T[hedef[j]].append(b[2])

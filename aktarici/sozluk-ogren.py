@@ -382,6 +382,56 @@ def _so_soru(a, kuru):
              "cumle": " ".join(str(k0.get("cumle") or "").split()[:15])}
     if not kuru: _so_ekle(os.path.join(so_kanal_kur(), "soru.jsonl"), json.dumps(satir, ensure_ascii=False) + "\n")
     a.update(soru_id=sid, soru_toplantilar=gt, durum="soruldu", neden="ohot_soruldu")
+# --- Sözlük onayı (14 Aralık): bekleyen sorular toplantıdan bağımsız tek listede (pano: Toplantılar › Sözlük onayı; GET/POST /sozluk-onay) ------------------------------------------
+# Cevap yazma tek yerde (so_cevap_yaz): döküm kontrolü sayfasının cevabıyla (dokum-kontrol.py dk_so_cevap) aynı biçim, aynı tetik; kaynak_turu "kullanici" → katman kaynağı "ohot:kullanici".
+# Defter burada yalnız okunur (öğrenme döngüsüyle yarışmaz); karar yine so_karar'da.
+SO_CEVAP_ID_RX = re.compile(r"a[0-9a-f]{8}(?:-\d{1,4})?"); SO_BICIM_RX = re.compile(r"[\w .'’&+-]+")  # biçim deseni so_cevaplar ile aynı
+SO_CEVAP_ACIK = ("soruldu", "bekliyor", "bulunamadi")  # cevap yazılabilen aday durumları; kabul/ret sonrası geri alma ayrı (toplanti-claude.py sozluk --geri-al)
+def so_cevap_yaz(a, kid, sonuc, dogru_bicim="", kaynak="SÖZLÜK ONAYI"):  # a: defterdeki aday (yoksa None), kid: soru ya da aday kimliği → cevap.jsonl satırı + so_tetik
+    kid = str(kid or "")
+    if not SO_CEVAP_ID_RX.fullmatch(kid): return {"ok": False, "err": "id"}
+    if sonuc not in SO_SONUC: return {"ok": False, "err": "sonuc"}
+    if not isinstance(dogru_bicim, str): return {"ok": False, "err": "dogru_bicim"}
+    db = " ".join(dogru_bicim.split())
+    if db and (len(db) > 60 or not SO_BICIM_RX.fullmatch(db)): return {"ok": False, "err": "dogru_bicim"}
+    if a is None: return {"ok": False, "err": "aday"}
+    if a.get("durum") not in SO_CEVAP_ACIK: return {"ok": False, "err": "karar_verildi", "durum": a.get("durum")}
+    if sonuc != "dogru" or db == a["dogru"]: db = ""
+    satir = {"id": kid, "t": datetime.datetime.now().isoformat(timespec="seconds"), "sonuc": sonuc, **({"dogru_bicim": db} if db else {}), "tur": "", "kaynak_turu": "kullanici"}
+    _so_ekle(os.path.join(so_kanal_kur(), "cevap.jsonl"), json.dumps(satir, ensure_ascii=False) + "\n")
+    if "so_tetik" in globals(): so_tetik()  # döngü cevap dosyasının değişme saatinden yeniden çalışır (canlı toplantıda bekler)
+    print(f"{kaynak}: sözlük adayı cevaplandı ({sonuc})")
+    return {"ok": True, "id": kid, "sonuc": sonuc}
+def _so_gizli(md):  # gizli kip satırı olan toplantı (sozluk-hakem.py _hk_gizli_mi; yüklü değilse gizli sayılmaz)
+    try: return bool(_hk_gizli_mi(md)) if "_hk_gizli_mi" in globals() else False
+    except Exception: return False
+def so_onay_bekleyen():  # → sorusu yazılmış (soruldu), cevabı olmayan adaylar; yeni toplantı önce. Tarih ve cümle sorudaki kanıttan (_so_soru'nun k0'ı), soru satırı varsa ondan
+    cev = so_cevaplar(); S = {}
+    try:
+        for l in open(os.path.join(so_kanal(), "soru.jsonl"), encoding="utf-8", errors="replace"):
+            try: o = json.loads(l)
+            except ValueError: continue
+            if isinstance(o, dict) and isinstance(o.get("id"), str): S[o["id"]] = o
+    except OSError: pass
+    out = []
+    for a in _so_defter_oku().values():
+        sid = a.get("soru_id")
+        if a.get("durum") != "soruldu" or not isinstance(sid, str) or sid in cev: continue
+        kn = [k for k in a.get("kanit") or [] if k.get("tur") == "gercek" and str(k.get("toplanti") or "").endswith(".md")]
+        if not kn or any(_so_gizli(k["toplanti"]) for k in kn): continue
+        k0, s = kn[0], S.get(sid) or {}
+        out.append({"id": sid, "t": k0["toplanti"][:-3], "tarih": k0["toplanti"][:10], "yanlis": a["yanlis"], "dogru": a["dogru"],
+                    "cumle": " ".join(str(s.get("cumle") or k0.get("cumle") or "").split()[:15]), "kanit": s.get("kanit") or k0.get("kaynak") or "",
+                    "elle": any(k.get("kaynak") == "elle" for k in a["kanit"]), "toplanti_n": len({k["toplanti"] for k in kn}), "soru_t": str(s.get("t") or "")})
+    out.sort(key=lambda x: (x["tarih"], x["t"], x["soru_t"]), reverse=True)
+    return out
+def so_onay_istek(tam_yol):  # GET /sozluk-onay[?say=1] → {ok, n[, sorular]}
+    L = so_onay_bekleyen()
+    return {"ok": True, "n": len(L)} if re.search(r"[?&]say=1(?:&|$)", tam_yol) else {"ok": True, "n": len(L), "sorular": L}
+def so_onay_cevap(p):  # POST /sozluk-onay {id: soru kimliği, sonuc: dogru|yanlis|bulunamadi, dogru_bicim?}
+    sid = str((p or {}).get("id") or "")
+    a = next((a for a in _so_defter_oku().values() if a.get("soru_id") == sid), None) if sid else None
+    return so_cevap_yaz(a, sid, (p or {}).get("sonuc"), (p or {}).get("dogru_bicim") or "")
 # --- kabul kapısı ------------------------------------------------------------------------------------------------------------------------------------------------------------------
 def _so_sozluk_bicimleri():
     out = {}

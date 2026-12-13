@@ -254,6 +254,28 @@ try:
     r_ = hz(["bir iki üç", "dört beş", "altı"], ["bir iki üç dört beş", "", None], t=["a", "b", None])
     ok("hizalama: ayrı istek öbekleri karışmaz; hakem kaydı olmayan parça boş", r_[0] == ("bir iki üç dört beş", 5) and r_[1] == ("", 0) and r_[2] == ("", 0), str(r_))
     ok("hizalama: ince hiza benzemeyen sözcüğü eşlemez (ekleme yeri doğru)", [x[2] for x in N["_hk_ince_hiza"](["ğ", "ğ"], ["hı", "vizyon", "yine"])] == [False, False, False])
+    # 4d) 14 Aralık: Teams altyazısı da sözcük hizalamasıyla (_dk_dis_hizala). Teams bir konuşmacının uzun konuşmasını tek satırda toplar (zamanı yalnız ilk görülme ve son gönderim);
+    # eskiden satırın tamamı ilk görülme saatine en yakın tek parçaya yazılıyordu (öneri komşu satırların sözcükleriyle doluyordu).
+    dh = lambda W, S_: N["_dk_dis_hizala"]([{"dosya": f"p{i}", "kanal": "karsi", "t0": 100.0 + 5 * i, "t1": 104.0 + 5 * i, "metin": w} for i, w in enumerate(W)], S_)
+    W_ = ["Pelvora ekranı bugün açılmadı", "stok sayımı cuma bitiyor", "raporu perşembe göndeririz", "tamam anlaştık"]
+    r_ = dh(W_, [(100.5, 118.0, "Belvora ekranı bugün açılmadı. Stok sayımı cuma bitiyor, raporu perşembe göndeririz.")])
+    ok("Teams: bir altyazı satırı üç parçayı kapsıyor → her parçaya kendi sözcükleri (yazım farkı dahil); kapsamadığı parça boş",
+       [x[0] for x in r_] == ["Belvora ekranı bugün açılmadı.", "Stok sayımı cuma bitiyor,", "raporu perşembe göndeririz.", ""], str(r_))
+    r_ = dh(W_, [(100.5, 118.0, "Pelvora ekranı bugün açılmadı. Stok sayımı cuma bitiyor, raporu perşembe göndeririz."), (110.0, 111.0, "evet"), (116.0, 119.0, "Tamam anlaştık.")])
+    ok("Teams: çakışan konuşmacının kısa satırı ('evet', Whisper'da yok) uzun satırın komşu parçasında kalır; öbür parçalar ve son parçanın kendi satırı bozulmaz",
+       r_[0][0] == "Pelvora ekranı bugün açılmadı." and r_[1][0].replace(" evet", "") == "Stok sayımı cuma bitiyor," and r_[2][0] == "raporu perşembe göndeririz." and r_[3][0] == "Tamam anlaştık.", str(r_))
+    r_ = dh(["tamam başlayalım", "bütçe tablosu hazır", "Kalvero ekranı açık"], [(60.0, 62.0, "önceden konuşulan bir cümle"), (111.0, 112.0, "Kalvero ekranı açık"), (180.0, 181.0, "tamam")])
+    ok("Teams: kaba zaman sınırı — Whisper başlamadan önceki söz ilk parçaya yığılmaz, çok uzaktaki sık sözcük ('tamam') eşleşmez",
+       r_[0] == ("", 0) and r_[1] == ("", 0) and r_[2][0] == "Kalvero ekranı açık", str(r_))
+    h_, b_ = N["_hk_sozcuk_dagit"]([("bir", 0), ("iki", 1)], [("bir", 1), ("iki", 1)], 2, lambda j, i: i == 1)
+    ok("ortak çekirdek: uyar reddederse eşleşme sayılmaz (ipucuna kalır)", h_ == [1, 1] and b_ == [False, True], str((h_, b_)))
+    mt_ = toplanti("Kurgu-Teams-Uzun"); kt_ = os.path.join(canli, "ses-arsivi", mt_[:-3]); ts_ = lambda x: datetime.datetime.utcfromtimestamp(T0 + x).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    with open(os.path.join(canli, mt_[:-3] + ".altyazi.log"), "w", encoding="utf-8") as f:  # 0-2. satırlar tek Teams satırında (ilk görülme 0. satırın başı, son gönderim 2. satırdan 4 sn sonra)
+        f.write(json.dumps({"at": ts_(14 + 2.0 + 4), "id": "cap/0", "speaker": "Karsi Kurgu", "text": " ".join(P[i][2] or P[i][1] for i in range(3)), "src": "captions", "seen": ts_(1)}, ensure_ascii=False) + "\n")
+    pt_ = N["dk_plan_uret"](mt_, kaydet=False); S_ = sorted(pt_["satirlar"], key=lambda s: s["o"])[:3]
+    ok("plan: uzun Teams satırı satırlara bölünür; 'Teams farklı' yalnız gerçekten farklı satırda (burada hiçbiri)",
+       [s["t"] for s in S_] == [P[0][1], P[1][1], P[2][2]] and not any("teams" in s["ne"] for s in S_) and pt_["surum"] == N["DK_SURUM"] >= 3, str([(s["t"], s["ne"]) for s in S_]))
+    shutil.rmtree(kt_); [os.remove(os.path.join(canli, mt_[:-3] + e_)) for e_ in (".md", ".jsonl", ".altyazi.log")]
     # eski sürüm plan (kaymış öneri) açılınca yenilenir; kullanıcının düzeltmesi, dinlediği satır ve öncelikli listedeki ilerlemesi korunur
     mu = toplanti("Kurgu-Yukselt"); klu = os.path.join(canli, "ses-arsivi", mu[:-3]); pu = N["dk_plan_uret"](mu); pyol = os.path.join(klu, "kontrol-plan.json")
     eski = json.loads(json.dumps(pu)); eski["surum"] = 1; d12 = [s["d"] for s in eski["satirlar"] if s["o"] == 84.0][0]; d0 = eski["satirlar"][0]["d"]

@@ -34,7 +34,7 @@ const TOP=(()=>{
   function kur(){if(kuruldu)return;kuruldu=true
     kok.innerHTML=`<div class=tp id=tpKap><div class=tpRay role=navigation aria-label="${L('Toplantı listesi')}"><div class=tpRayBas><h1>${L('Toplantılar')}</h1><span class="tpSay tpMono" id=tpSay></span></div>`
       +`<label class=tpRayAra>${ik('ara')}<span class=tpGizli>${L('Toplantılarda ara')}</span><input type=search id=tpQ placeholder="${L('Toplantılarda ara')}" autocomplete=off spellcheck=false><button type=button class=tpDugme id=tpQx hidden aria-label="${L('Aramayı temizle')}">${ik('kapat')}</button></label>`
-      +`<div class=tpListe id=tpListe></div><div class=tpRayAlt><button type=button class=tpMetinDugme data-tp=cikti>${L('Araştırmalar ve çıktılar')}</button></div></div>`
+      +`<div class=tpListe id=tpListe></div><div class=tpRayAlt><button type=button class=tpMetinDugme data-tp=cikti>${L('Araştırmalar ve çıktılar')}</button><button type=button class=tpMetinDugme data-tp=sozluk id=tpSzG hidden>${L('Sözlük onayı')}<span class=tpMono></span></button></div></div>`
       +`<div class=tpAna id=tpAna tabindex=-1><div id=tpGor></div></div></div>`
       +`<div class=tpIsik id=tpIsik role=dialog aria-modal=true aria-label="${L('Ekran görüntüsü')}"><div class=tpIsikUst><span class=tpMono id=tpIsikNo></span><span id=tpIsikBolum></span><span class=tpBosluk></span><span class=tpIpu><kbd>←</kbd> <kbd>→</kbd> ${L('gezin')} · <kbd>Esc</kbd> ${L('kapat')}</span><button type=button class=tpDugme id=tpIsikKapat aria-label="${L('Kapat')}">${ik('kapat')}</button></div>`
       +`<div class=tpIsikOrta><button type=button class=tpDugme id=tpIsikGeri aria-label="${L('Önceki ekran')}">${ik('geri')}</button><div class=tpRes><img id=tpIsikImg alt=""></div><button type=button class=tpDugme id=tpIsikIleri aria-label="${L('Sonraki ekran')}">${ik('ok')}</button></div>`
@@ -97,7 +97,7 @@ const TOP=(()=>{
 
   // ================= toplantıyı aç =================
   const benMi=(kim,ad)=>{const a=katla(kim).trim(),b=katla(ad||'').trim();return!!a&&(a==='ben'||a==='me'||(!!b&&(a===b||a.split(/\s+/)[0]===b.split(/\s+/)[0])))}
-  async function ac(id,o){o=o||{};kur();const z=++acZ;sesBirak()
+  async function ac(id,o){o=o||{};kur();const z=++acZ;sesBirak();SZO.birak()
     const x=(liste||[]).find(l=>l.id===id);qa('.tpOge').forEach(e=>{if(e.dataset.id===id)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current')})
     q('#tpKap').classList.add('detay');D=null
     q('#tpGor').innerHTML=`<div class="tpBas tpIc"><div class=tpBasUst>${rayDug()}<div class=tpKun></div></div><h1>${esc(x?(x.ad||x.baslik):'')}</h1></div><div class="tpIc tpYuk"><p class=tpBosAlt>${L('Yükleniyor…')}</p></div>`
@@ -393,7 +393,8 @@ const TOP=(()=>{
     if(a==='ac')return ac(b.dataset.id)
     if(a==='sonuc')return ac(b.dataset.id,{satir:b.dataset.satir,ozet:!!b.dataset.ozet})
     if(a==='cikti')return git('gecmis')
-    if(a==='ray'){const k=q('#tpKap');if(dar()){k.classList.remove('detay');sesBirak();if(D){D.sesUrl=null}return}const kap=k.classList.toggle('rayKapali');try{localStorage.setItem('tpRay',kap?'0':'1')}catch(e){}return}
+    if(a==='sozluk')return szAc()
+    if(a==='ray'){const k=q('#tpKap');if(dar()){k.classList.remove('detay');sesBirak();SZO.birak();if(D){D.sesUrl=null}return}const kap=k.classList.toggle('rayKapali');try{localStorage.setItem('tpRay',kap?'0':'1')}catch(e){}return}
     if(!D)return
     if(a==='oynat')return oynatDurdur()
     if(a==='an'){const s=+b.dataset.s;sonElle=performance.now();git_(s,true);if(!D.sesVar)aniGoster(s+.01);return}
@@ -411,6 +412,8 @@ const TOP=(()=>{
     if(a==='araileri')return isabeteGit(isabetI+1)
     if(a==='mdac'){const m=q('#tpMd'),kisa=m.classList.toggle('kisa');b.setAttribute('aria-expanded',!kisa);b.querySelector('span').textContent=kisa?L('Özetin tamamı'):L('Özeti kısalt');return}
     if(a==='ozetac'){b.disabled=true;j('/son-ac',{method:'POST',body:JSON.stringify({id:b.dataset.id,tur:''})}).then(r=>{if(!r.ok)geciciDurum(L('Özet açılamadı'),r.err||'')}).catch(()=>{}).finally(()=>{b.disabled=false});return}}
+  // Sözlük onayı (14 Aralık; pano/js/10-sozluk-onay.js): sağ bölmede toplantının yerine; toplantı seçimi ve sesi bırakılır
+  function szAc(){kur();acZ++;sesBirak();D=null;qa('.tpOge').forEach(e=>e.removeAttribute('aria-current'));q('#tpKap').classList.add('detay');q('#tpAna').scrollTop=0;SZO.ac(q('#tpGor'),rayDug())}
   function tus(ev){if(!acik||!kuruldu||document.querySelector('dialog[open]'))return
     if(isikI>=0){if(ev.key==='Escape'){isikKapat();ev.stopPropagation()}else if(ev.key==='ArrowLeft')isikAc(isikI-1);else if(ev.key==='ArrowRight')isikAc(isikI+1)
       else if(ev.key===' '){ev.preventDefault();oynatDurdur()}
@@ -428,12 +431,13 @@ const TOP=(()=>{
     else if(ev.key==='/'){ev.preventDefault();const i=q('#tpIcQ');if(i){i.focus();i.select()}}}
 
   // ================= sayfa =================
-  // sayfa(true[, {id, satir, q}]): Toplantılar'ı açar; id verilirse o toplantı (satir: dökümde o satıra gider), q verilirse liste araması. sayfa(false): kapatır, sesi durdurur.
+  // sayfa(true[, {id, satir, q, sozluk}]): Toplantılar'ı açar; id verilirse o toplantı (satir: dökümde o satıra gider), q verilirse liste araması, sozluk: Sözlük onayı görünümü. sayfa(false): kapatır, sesi durdurur.
   function sayfa(ac_,o){const h=document.documentElement
-    if(!ac_){if(!acik)return;acik=false;h.classList.remove('tp-ac');kok.hidden=true;if(ses)try{ses.pause()}catch(e){}return}
-    o=o&&typeof o==='object'?o:{};kur();const ilk=!acik;acik=true;h.classList.add('tp-ac');kok.hidden=false
+    if(!ac_){if(!acik)return;acik=false;h.classList.remove('tp-ac');kok.hidden=true;if(ses)try{ses.pause()}catch(e){}SZO.birak();return}
+    o=o&&typeof o==='object'?o:{};kur();const ilk=!acik;acik=true;h.classList.add('tp-ac');kok.hidden=false;SZO.say()
+    if(o.sozluk){listeYukle(ilk);szAc();return}
     if(o.q!==undefined){q('#tpQ').value=o.q;q('#tpKap').classList.remove('detay','rayKapali');listeYukle().then(rayAra);if(!dar())q('#tpQ').focus();return}
     listeYukle(ilk).then(()=>{if(o.id)return;if(!D&&acZ===0&&!dar()&&liste&&liste.length)ac(liste[0].id)})
     if(o.id)ac(o.id,o);else if(D&&ilk)requestAnimationFrame(()=>{yolCiz(true);bantOlc();guncelle(true)})}
-  return{sayfa,tazele,ac:(id,o)=>sayfa(true,{...(o||{}),id}),get acik(){return acik},get veri(){return D},get ses(){return ses},git:(s,cal)=>git_(s,cal),ara,isikAc,dokumAc,oynatDurdur}
+  return{sayfa,tazele,ac:(id,o)=>sayfa(true,{...(o||{}),id}),get acik(){return acik},get veri(){return D},get liste(){return liste},get ses(){return ses},git:(s,cal)=>git_(s,cal),ara,isikAc,dokumAc,oynatDurdur}
 })()

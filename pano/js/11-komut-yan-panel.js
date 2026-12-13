@@ -136,8 +136,7 @@ async function bnTik(ev){{const ak=ev.target.closest('#bgn .akp button[data-ak],
   if(a==='ret')return bnOnayla(id,'reddedildi',!!b.dataset.pn)
   if(a==='dinle')return bnDinle(id,b.dataset.metin==='1')
   if(a==='thaz'||a==='that'||a==='thkap'){b.disabled=true;j('/toplanti-hatirlat',{method:'POST',body:JSON.stringify({islem:a==='thaz'?'hazirlik':a==='that'?'ac':'kapat',id})}).catch(()=>{});if(a==='thkap'&&last)last.toplanti_hatirlat=null;if(last)bnCiz(last);return}
-  if(a==='dksz'){let u='/dokum-kontrol?sozluk=1';try{const r=await bnYaz('/tek-kullanim',{}),m=r&&r.url&&String(r.url).match(/[?&]t=([0-9a-f]{32})/);if(m)u+='&t='+m[1]}catch(e){}  // 14 Kasım: Bekleyenler → sözlük önerileri (döküm kontrolü sayfası, bütün toplantılar)
-    return yerelSayfaAc(u,'dokum_kontrol')}
+  if(a==='dksz'){git('toplantilar',{sozluk:true});return}  // 14 Aralık: Bekleyenler → Sözlük onayı (Toplantılar içinde, klavyeyle; eski döküm kontrolü listesi yerine)
   if(a==='dkac'){let u='/dokum-kontrol?top='+encodeURIComponent(b.dataset.t);try{const r=await bnYaz('/tek-kullanim',{}),m=r&&r.url&&String(r.url).match(/[?&]t=([0-9a-f]{32})/);if(m)u+='&t='+m[1]}catch(e){}  // sayfa tek kullanımlık anahtarla açılır (2 dk)
     return yerelSayfaAc(u,'dokum_kontrol')}
   if(a==='dkkapat'){const t=b.dataset.t;dkKapali.add(t);if(last)bnCiz(last);bnYaz('/dokum-kontrol',{islem:'kapat',t}).then(r=>{if(!r||!r.ok){dkKapali.delete(t);bnBildir(L('Yapılamadı'));if(last)bnCiz(last)}}).catch(()=>{dkKapali.delete(t);if(last)bnCiz(last)});return}
