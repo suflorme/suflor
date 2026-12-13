@@ -9,7 +9,6 @@ import shutil
 DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 2  # 2 (14 Aralık): Gemini önerisi sözcük hizalamasıyla; eski plan açılınca yenilenir (dk_plan_al)
 DK_HEDEF = 200; DK_BLOK_SN = 300; DK_BAND = 80
 DK_GEMINI_FARK = 0.22; DK_KARAR_PENCERE_SN = 40; DK_HIZ = 1.25; DK_KARAR_SN = 2.5  # tahmin: ses süresi / hız + satır başına karar süresi
-DK_HIZ_OBEK = 40  # 14 Aralık: Gemini hizalaması bir öbekte en çok bu kadar parça (istek öbeği ≤ 10; kimliksiz eski kayıt için üst sınır)
 DK_GERIDE_GUN = 7  # 12 Kasım: bitmemiş kontrol bu kadar günden eskiyse panoda gösterilmez ("geride"; ayar dokum_kontrol_gun, 1–60)
 DK_BITIS_DK = 15; DK_BEKLE_SAAT = 3; DK_ARALIK_SN = 300; DK_TARAMA_GUN = 12
 DK_RX_AD = re.compile(r"^[^\W\d_][\w.\-]*$"); DK_SOZ_RX = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?|\d+")
@@ -32,9 +31,7 @@ def dk_kl(ad):  # klasör adı (toplantı kökü) → yol; ad klasör adından b
 def _dk_json(y, vars_=None):
     try: return json.load(open(y, encoding="utf-8"))
     except (OSError, ValueError): return vars_
-def _dk_norm(t):
-    t = str(t or "").replace("İ", "i").replace("I", "ı").lower()
-    return re.sub(r"[^\wçğıöşü ]+", " ", t).split()
+_dk_norm = _hk_hiza_norm  # sozluk-hakem.py (önce yüklenir): Gemini sözcük hizalamasıyla aynı normalleştirme
 def _dk_gizli_mi(md):
     try: return _hk_gizli_mi(md)
     except Exception: return False
@@ -124,64 +121,6 @@ def _dk_adlar():  # kapalı küme ad/terim sözcükleri (sade anahtar): sözlük
             for w in str(x).split():
                 if w[:1].isupper() and len(_so_k(w)) >= 3 and not w.isdigit(): out.add(_so_k(w).split(" ")[0])
     return out - {"bey", "hanim", "hanım", "abi", "hoca"}
-def _dk_ince_hiza(a, b):  # difflib'in "replace" bloğu için sözcük düzeyinde Levenshtein (benzer yazım ucuz) → [(b sırası, a sırası, eşleşti mi)]; eşleşmeyende a sırası = önündeki ekleme yeri
-    n, m = len(a), len(b)
-    if n * m > 40000: return [(j, min(n - 1, j * n // m), True) for j in range(m)]  # çok büyük blok: orantılı
-    def deg(x, y):  # benzer yazım (oran ≥ 0,5) ucuz eşleşme; benzemeyen sözcük eşleşmez (silme + ekleme daha ucuz)
-        r = 1.0 if x == y else difflib.SequenceMatcher(None, x, y).ratio()
-        return 2.0 * (1.0 - r) if r >= 0.5 else 2.5
-    D = [[0.0] * (m + 1) for _ in range(n + 1)]
-    for i in range(1, n + 1): D[i][0] = float(i)
-    for j in range(1, m + 1): D[0][j] = float(j)
-    for i in range(1, n + 1):
-        for j in range(1, m + 1): D[i][j] = min(D[i - 1][j - 1] + deg(a[i - 1], b[j - 1]), D[i - 1][j] + 1, D[i][j - 1] + 1)
-    out, i, j = [], n, m
-    while j > 0:
-        if i > 0 and D[i][j] == D[i - 1][j - 1] + deg(a[i - 1], b[j - 1]): out.append((j - 1, i - 1, True)); i -= 1; j -= 1
-        elif i > 0 and D[i][j] == D[i - 1][j] + 1: i -= 1
-        else: out.append((j - 1, i, False)); j -= 1
-    return out[::-1]
-def _dk_gemini_hizala(P, H):  # 14 Aralık: Gemini kimlikli parçaların sınırına uymaz — cümleyi bitirir, sonraki parçanın (çoğu kez öbür kanalın) 3–4 sn'sini öncekine yazar, sonrakini boş bırakır.
-    # Kimliğe güvenilmez: her istek öbeğinde (aynı "t") parçaların Whisper sözcükleri ile Gemini sözcükleri gönderim sırasıyla (iki kanal birlikte) sözcük düzeyinde hizalanır;
-    # her Gemini sözcüğü hizalandığı Whisper sözcüğünün parçasına yazılır. Karşılığı olmayan (yalnız Gemini'nin duyduğu) sözcük iki komşu parça arasında kalır: Gemini'nin kendi
-    # kimliği bu aralıktaysa ona, değilse en yakın komşuya. → [(metin, sözcük sayısı)] P sırasıyla; hakem kaydı olmayan parça ("", 0)
-    out = [("", 0)] * len(P); gruplar, g, gt = [], [], object()
-    for i, p in enumerate(P):
-        h = H.get(p["dosya"])
-        if h is None or (g and (h.get("t") != gt or len(g) >= DK_HIZ_OBEK)):
-            if g: gruplar.append(g)
-            g = []
-        if h is not None: g.append(i); gt = h.get("t")
-    if g: gruplar.append(g)
-    for g in gruplar:
-        A, B = [], []  # A: (anahtar, öbekteki parça sırası); B: (anahtar, Gemini'nin verdiği parça sırası, özgün sözcük)
-        for gi, i in enumerate(g):
-            A += [(k, gi) for k in ("".join(_dk_norm(w)) for w in str(P[i].get("metin") or "").split()) if k]
-            for w in str(H[P[i]["dosya"]].get("metin") or "").split():
-                k = "".join(_dk_norm(w))
-                if k: B.append((k, gi, w))
-                elif B: B[-1] = (B[-1][0], B[-1][1], B[-1][2] + " " + w)  # yalnız noktalama: önceki sözcüğe
-                else: B.append(("", gi, w))
-        if not B: continue
-        hedef = [b[1] for b in B]; es = [False] * len(A); ek = []  # es: eşleşen Whisper sözcüğü; ek: (Gemini sırası, Whisper'daki ekleme yeri)
-        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [a for a, _ in A], [b for b, _, _ in B], autojunk=False).get_opcodes():
-            if op == "equal":
-                for j in range(j1, j2): hedef[j] = A[i1 + j - j1][1]; es[i1 + j - j1] = True
-            elif op == "insert": ek += [(j, i1) for j in range(j1, j2)]
-            elif op == "replace":
-                for j, k, eslesti in _dk_ince_hiza([a for a, _ in A[i1:i2]], [b for b, _, _ in B[j1:j2]]):
-                    if eslesti: hedef[j1 + j] = A[i1 + k][1]; es[i1 + k] = True
-                    else: ek.append((j1 + j, i1 + k))
-        if ek:  # Whisper'da karşılığı yok: önceki ve sonraki EŞLEŞEN Whisper sözcüğünün parçaları arasında (eşleşmeyen Whisper sözcüğü sınır koymaz); Gemini'nin kimliği aralıktaysa o, değilse yakın uç
-            onc, son = [0] * (len(A) + 1), [len(g) - 1] * (len(A) + 1)
-            for k in range(len(A)): onc[k + 1] = A[k][1] if es[k] else onc[k]
-            for k in range(len(A) - 1, -1, -1): son[k] = A[k][1] if es[k] else son[k + 1]
-            for j, k in ek: hedef[j] = min(max(B[j][1], onc[k]), max(onc[k], son[k]))
-        T = collections.defaultdict(list)
-        for j, b in enumerate(B):
-            if b[0]: T[hedef[j]].append(b[2])
-        for gi, L in T.items(): out[g[gi]] = (" ".join(L), len(L))
-    return out
 def _dk_tekrar(w):  # ardışık üç aynı sözcük ya da bir ikilinin üç tekrarı
     n = len(w)
     for i in range(n - 2):
@@ -193,7 +132,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     kl = kl or _hk_kl(md); P = _hk_parcalar_oku(kl)
     if not P: return None
     H, hson = _hk_oku(os.path.join(kl, "hakem.jsonl")); T0 = float(P[0]["t0"]); adlar = _dk_adlar(); karar = _dk_kararlar(md, T0)
-    G = _dk_gemini_hizala(P, H); alt = _dk_altyazi(md, T0); ben = ""
+    G = _hk_gemini_hizala(P, H); alt = _dk_altyazi(md, T0); ben = ""
     try: ben = ben_adi() or ""
     except Exception: pass
     # Teams altyazısı → satır: kanal (konuşmacı ben mi) uyan, [t0 - 1, t1 + 2] içinde yakalanan; birden çok satıra uyanda t0'ı en yakın olan
@@ -210,7 +149,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
         if not w and not hw and not gw: continue  # Whisper boş, Gemini de boş (ya da hakem yok): sessizlik — kontrol edilecek bir şey yok (satır kümesi eski planınkini kapsar: hw korunur)
         ne, puan = [], 0.0
         # Ağırlıklar 5 Kasım'da elle düzeltilen 919 satıra bakılarak seçildi (kaynakların uyuşmaması düzeltme olasılığını artırır; hepsinin uyuştuğu satırda düzeltme oranı 0,14 / taban 0,31)
-        # g: bu parçaya hizalanan Gemini sözcükleri (_dk_gemini_hizala); kaydın kendi metni (ham) komşu parçanın sözcüklerini taşıyabilir, karşılaştırmada kullanılmaz
+        # g: bu parçaya hizalanan Gemini sözcükleri (_hk_gemini_hizala); kaydın kendi metni (ham) komşu parçanın sözcüklerini taşıyabilir, karşılaştırmada kullanılmaz
         if not w:
             if len(gw) >= 2: ne.append("atlandi"); puan += 4.0  # Whisper atladı (uydurma süzgeci ya da boş), Gemini duymuş
             else: g = ""
@@ -287,7 +226,7 @@ def dk_elle_oku(kl, plan=None):  # → (düzeltme {dosya: doğru}, dinlenen küm
     return duz, din | set(duz), e
 def dk_olcum(md, kl, plan, duz, din):  # → ölçüm kaydı (yalnız sayı; toplantı adı yok: yalnız başlangıç dakikası). Referans: dinlenen satırda doğru metin, dinlenmeyende Whisper (yalnız hizalamayı tutar, hata sayılmaz)
     S = {s["d"]: s for s in plan["satirlar"]}; T0 = plan["t0"]; adlar = _dk_adlar(); H, _ = _hk_oku(os.path.join(kl, "hakem.jsonl")); P = [p for p in _hk_parcalar_oku(kl) if p["dosya"] in S]
-    blok = lambda t: int((t - T0) // DK_BLOK_SN); G = _dk_gemini_hizala(P, H)  # 14 Aralık: Gemini sözcükleri kaydın kimliğine değil hizalandığı parçaya (blok sınırında komşu taşımaz)
+    blok = lambda t: int((t - T0) // DK_BLOK_SN); G = _hk_gemini_hizala(P, H)  # 14 Aralık: Gemini sözcükleri kaydın kimliğine değil hizalandığı parçaya (blok sınırında komşu taşımaz)
     ref, ref_g, W, Gm, Tm = [], [], collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
     for i, p in enumerate(P):
         s = S[p["dosya"]]; b = blok(p["t0"]); f = p["dosya"] in din; wm = _dk_norm(s["m"]); rw = _dk_norm(duz.get(p["dosya"], s["m"])) if f else wm

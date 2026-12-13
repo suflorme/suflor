@@ -102,6 +102,69 @@ def _hk_oku(yol):  # hakem.jsonl → ({dosya: kayıt}, son işareti)
             elif isinstance(r.get("dosya"), str): H[r["dosya"]] = r
     except OSError: pass
     return H, son
+# --- Gemini sözcüklerini parçalarına geri dağıtma (14 Aralık; döküm kontrolü, hakem ölçümü ve sözlük öğrenmesi ortak kullanır — dokum-kontrol.py bu bölümden sonra yüklenir) ------------------------
+HK_HIZ_OBEK = 40  # bir hizalama öbeğinde en çok bu kadar parça (istek öbeği ≤ HK_OBEK_PARCA; kimliksiz eski kayıt için üst sınır)
+def _hk_hiza_norm(t):  # hizalama anahtarı: Türkçe küçük harf, noktalama boşluk (dokum-kontrol.py _dk_norm da bu)
+    t = str(t or "").replace("İ", "i").replace("I", "ı").lower()
+    return re.sub(r"[^\wçğıöşü ]+", " ", t).split()
+def _hk_ince_hiza(a, b):  # difflib'in "replace" bloğu için sözcük düzeyinde Levenshtein (benzer yazım ucuz) → [(b sırası, a sırası, eşleşti mi)]; eşleşmeyende a sırası = önündeki ekleme yeri
+    n, m = len(a), len(b)
+    if n * m > 40000: return [(j, min(n - 1, j * n // m), True) for j in range(m)]  # çok büyük blok: orantılı
+    def deg(x, y):  # benzer yazım (oran ≥ 0,5) ucuz eşleşme; benzemeyen sözcük eşleşmez (silme + ekleme daha ucuz)
+        r = 1.0 if x == y else difflib.SequenceMatcher(None, x, y).ratio()
+        return 2.0 * (1.0 - r) if r >= 0.5 else 2.5
+    D = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1): D[i][0] = float(i)
+    for j in range(1, m + 1): D[0][j] = float(j)
+    for i in range(1, n + 1):
+        for j in range(1, m + 1): D[i][j] = min(D[i - 1][j - 1] + deg(a[i - 1], b[j - 1]), D[i - 1][j] + 1, D[i][j - 1] + 1)
+    out, i, j = [], n, m
+    while j > 0:
+        if i > 0 and D[i][j] == D[i - 1][j - 1] + deg(a[i - 1], b[j - 1]): out.append((j - 1, i - 1, True)); i -= 1; j -= 1
+        elif i > 0 and D[i][j] == D[i - 1][j] + 1: i -= 1
+        else: out.append((j - 1, i, False)); j -= 1
+    return out[::-1]
+def _hk_gemini_hizala(P, H):  # 14 Aralık: Gemini kimlikli parçaların sınırına uymaz — cümleyi bitirir, sonraki parçanın (çoğu kez öbür kanalın) 3–4 sn'sini öncekine yazar, sonrakini boş bırakır.
+    # Kimliğe güvenilmez: her istek öbeğinde (aynı "t") parçaların Whisper sözcükleri ile Gemini sözcükleri gönderim sırasıyla (iki kanal birlikte) sözcük düzeyinde hizalanır;
+    # her Gemini sözcüğü hizalandığı Whisper sözcüğünün parçasına yazılır. Karşılığı olmayan (yalnız Gemini'nin duyduğu) sözcük iki komşu parça arasında kalır: Gemini'nin kendi
+    # kimliği bu aralıktaysa ona, değilse en yakın komşuya. → [(metin, sözcük sayısı)] P sırasıyla; hakem kaydı olmayan parça ("", 0)
+    out = [("", 0)] * len(P); gruplar, g, gt = [], [], object()
+    for i, p in enumerate(P):
+        h = H.get(p["dosya"])
+        if h is None or (g and (h.get("t") != gt or len(g) >= HK_HIZ_OBEK)):
+            if g: gruplar.append(g)
+            g = []
+        if h is not None: g.append(i); gt = h.get("t")
+    if g: gruplar.append(g)
+    for g in gruplar:
+        A, B = [], []  # A: (anahtar, öbekteki parça sırası); B: (anahtar, Gemini'nin verdiği parça sırası, özgün sözcük)
+        for gi, i in enumerate(g):
+            A += [(k, gi) for k in ("".join(_hk_hiza_norm(w)) for w in str(P[i].get("metin") or "").split()) if k]
+            for w in str(H[P[i]["dosya"]].get("metin") or "").split():
+                k = "".join(_hk_hiza_norm(w))
+                if k: B.append((k, gi, w))
+                elif B: B[-1] = (B[-1][0], B[-1][1], B[-1][2] + " " + w)  # yalnız noktalama: önceki sözcüğe
+                else: B.append(("", gi, w))
+        if not B: continue
+        hedef = [b[1] for b in B]; es = [False] * len(A); ek = []  # es: eşleşen Whisper sözcüğü; ek: (Gemini sırası, Whisper'daki ekleme yeri)
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [a for a, _ in A], [b for b, _, _ in B], autojunk=False).get_opcodes():
+            if op == "equal":
+                for j in range(j1, j2): hedef[j] = A[i1 + j - j1][1]; es[i1 + j - j1] = True
+            elif op == "insert": ek += [(j, i1) for j in range(j1, j2)]
+            elif op == "replace":
+                for j, k, eslesti in _hk_ince_hiza([a for a, _ in A[i1:i2]], [b for b, _, _ in B[j1:j2]]):
+                    if eslesti: hedef[j1 + j] = A[i1 + k][1]; es[i1 + k] = True
+                    else: ek.append((j1 + j, i1 + k))
+        if ek:  # Whisper'da karşılığı yok: önceki ve sonraki EŞLEŞEN Whisper sözcüğünün parçaları arasında (eşleşmeyen Whisper sözcüğü sınır koymaz); Gemini'nin kimliği aralıktaysa o, değilse yakın uç
+            onc, son = [0] * (len(A) + 1), [len(g) - 1] * (len(A) + 1)
+            for k in range(len(A)): onc[k + 1] = A[k][1] if es[k] else onc[k]
+            for k in range(len(A) - 1, -1, -1): son[k] = A[k][1] if es[k] else son[k + 1]
+            for j, k in ek: hedef[j] = min(max(B[j][1], onc[k]), max(onc[k], son[k]))
+        T = collections.defaultdict(list)
+        for j, b in enumerate(B):
+            if b[0]: T[hedef[j]].append(b[2])
+        for gi, L in T.items(): out[g[gi]] = (" ".join(L), len(L))
+    return out
 def _so_hakem_hazir(md):  # sozluk-ogren.py so_bekleyen: hakem bitti mi (bitince toplantı bir kez daha işlenir)
     return _hk_oku(os.path.join(_hk_kl(md), "hakem.jsonl"))[1] is not None
 def _hk_sec(rs, en_cok_sn):  # → (seçilen, kırpıldı mı); sınırı aşan parçalar gönderilmez
@@ -239,10 +302,24 @@ def _hk_yerel(p):  # parçanın yerel metni sözlük uygulanmış hâliyle (dök
     m = " ".join(str(p.get("metin") or "").split())
     try: return sozluk_uygula(m, None)[0] if m else ""
     except Exception: return m
-def _hk_kanallar(kl, H, hizasizlar=False):  # → {kanal: [(parça, hakem kaydı)]} saat sırasıyla; yalnız hakemde kaydı olan parçalar (kırpılanlar dışarıda); hizasız/eksik parçalar yalnız hizasizlar=True ile (ölçüm sayar, öğrenme kullanmaz)
-    K = collections.defaultdict(list)
-    for p in _hk_parcalar_oku(kl):
-        if p["dosya"] in H and (hizasizlar or not (H[p["dosya"]].get("hizasiz") or H[p["dosya"]].get("eksik"))): K[p["kanal"]].append((p, H[p["dosya"]]))
+def _hk_dagit(P, H):  # 14 Aralık: hakem kayıtları, Gemini sözcükleri hizalandıkları parçaya geri dağıtılmış olarak → {dosya: kayıt}; "metin" dağıtılmış metin, "ham" Gemini'nin kimliğe yazdığı.
+    # Gemini cümleyi bitirmek için sonraki parçanın (çoğu kez öbür kanalın) sözcüklerini öncekine yazar; kanal kanal birleştirmede bu sözcükler yanlış kanala düşüyordu (ölçüm ve sözlük çifti).
+    # Kimlik/süre denetimi (hizasiz/eksik) kaydın kendi metnine göre konmuştu — kaymanın kendisi işaretletiyordu; dağıtılmış metinle yeniden denetlenir (zeka.dokum_uyum).
+    G = _hk_gemini_hizala(P, H); z = _hk_zeka(); out = {}
+    for p, (m, _) in zip(P, G):
+        h = H.get(p["dosya"])
+        if h is None: continue
+        r = {k: v for k, v in h.items() if k not in ("hizasiz", "eksik")}; r.update(metin=m, ham=h.get("metin") or "")
+        bos = not _hk_norm(m)  # kimliği eksik kayıt dağıtımdan da sözcük almadıysa cevap gerçekten yok: eksik kalır (ölçümde "hizasiz", öğrenmede dışarıda)
+        n = ("kimlik" if h.get("eksik") and bos else None) or (z.dokum_uyum(p["sn"], _hk_norm(p.get("metin")), _hk_norm(m)) if z else h.get("hizasiz"))
+        if n: r["hizasiz"] = n
+        if n == "kimlik": r["eksik"] = True
+        out[p["dosya"]] = r
+    return out
+def _hk_kanallar(kl, H, hizasizlar=False):  # → {kanal: [(parça, hakem kaydı (metni dağıtılmış: _hk_dagit))]} saat sırasıyla; yalnız hakemde kaydı olan parçalar (kırpılanlar dışarıda); hizasız parçalar yalnız hizasizlar=True ile (ölçüm sayar, öğrenme kullanmaz)
+    K = collections.defaultdict(list); P = _hk_parcalar_oku(kl); D = _hk_dagit(P, H)
+    for p in P:
+        if p["dosya"] in D and (hizasizlar or not D[p["dosya"]].get("hizasiz")): K[p["kanal"]].append((p, D[p["dosya"]]))
     return K
 def _kaynak_hakem(c):  # SO_KAYNAKLAR: hakem.jsonl tamamlanmış toplantı → {yanlis, aday_dogru, kaynak: hakem, toplanti, cumle}
     kl = _hk_kl(c["md"]); H, son = _hk_oku(os.path.join(kl, "hakem.jsonl"))
@@ -255,7 +332,7 @@ def _kaynak_hakem(c):  # SO_KAYNAKLAR: hakem.jsonl tamamlanmış toplantı → {
     return out
 if not any(a == "hakem" for a, _ in SO_KAYNAKLAR): SO_KAYNAKLAR.append(("hakem", _kaynak_hakem))
 # --- ölçüm (yalnız sayı) ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-def hakem_olcum(md, kl, H, B=None):  # → yerel ↔ hakem sözcük hata oranı (sürüm 2), kanal başına; ortak normalleştirme (zeka.dokum_norm), güvenilmez parçalar dışlanır (zeka.dokum_dislama) ve nedenleriyle sayılır
+def hakem_olcum(md, kl, H, B=None):  # → yerel ↔ hakem sözcük hata oranı (sürüm 3, 14 Aralık: Gemini sözcükleri parçasına dağıtılmış — _hk_dagit; 2: kimliğe göre), kanal başına; ortak normalleştirme (zeka.dokum_norm), güvenilmez parçalar dışlanır (zeka.dokum_dislama) ve nedenleriyle sayılır
     z = _hk_zeka(); K = collections.defaultdict(lambda: {"parca": 0, "olculen": 0, "kelime": 0, "hata_ham": 0, "hata_sozluk": 0, "sn": 0.0, "fazla": 0, "yerel": 0}); dis = collections.Counter()
     terimler = set(B["k"][0]) | set(B["k"][1]) if B else set(); th = tk = cift = 0; birl = lambda t: " ".join(_hk_norm(t))
     for kanal, T in _hk_kanallar(kl, H, True).items():
@@ -274,7 +351,7 @@ def hakem_olcum(md, kl, H, B=None):  # → yerel ↔ hakem sözcük hata oranı 
                     if " " + t + " " not in ys: tk += 1
     oran = lambda h, n: round(h / n, 3) if n else None
     top = {a: sum(k[a] for k in K.values()) for a in ("parca", "olculen", "kelime", "hata_ham", "hata_sozluk", "sn", "fazla", "yerel")}
-    return {"t": datetime.datetime.now().isoformat(timespec="seconds"), "surum": 2, "toplanti": md, "tarih": md[:10], "parca": top["parca"], "olculen": top["olculen"], "dislanan": dict(sorted(dis.items())), "guven": "dusuk" if sum(dis.values()) > 0.4 * top["parca"] else "orta",
+    return {"t": datetime.datetime.now().isoformat(timespec="seconds"), "surum": 3, "toplanti": md, "tarih": md[:10], "parca": top["parca"], "olculen": top["olculen"], "dislanan": dict(sorted(dis.items())), "guven": "dusuk" if sum(dis.values()) > 0.4 * top["parca"] else "orta",
             "sn": round(top["sn"], 1), "kelime": top["kelime"], "wer_ham": oran(top["hata_ham"], top["kelime"]), "wer_sozluk": oran(top["hata_sozluk"], top["kelime"]),
             "kanal": {a: {"parca": k["parca"], "olculen": k["olculen"], "kelime": k["kelime"], "sn": round(k["sn"], 1), "wer_ham": oran(k["hata_ham"], k["kelime"]), "wer_sozluk": oran(k["hata_sozluk"], k["kelime"])} for a, k in sorted(K.items())},
             "terim_hakem": th, "terim_kacan": tk, "yerel_fazla": oran(top["fazla"], top["yerel"]), "cift": cift}

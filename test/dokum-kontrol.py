@@ -244,7 +244,7 @@ try:
     N["ses_arsivi_temizle"](gun=-1, sinir_bayt=10 ** 12)
     ok("14 günlük arşiv temizliği (burada zorla) klasörü siler ama doğrulanmış havuz satırları kalır", not os.path.isdir(kl) and os.path.isdir(hv) and sum(f.endswith(".wav") for f in os.listdir(hv)) == 8)
     # 4c) 14 Aralık: Gemini önerisi sözcük hizalamasıyla. Gemini kimlikli parçaların sınırına uymaz: cümleyi bitirip sonraki parçanın (çoğu kez öbür kanalın) sözcüklerini öncekine yazar.
-    hz = lambda W, G_, t=None: N["_dk_gemini_hizala"]([{"dosya": f"p{i}", "metin": w} for i, w in enumerate(W)], {f"p{i}": {"metin": g, "t": (t or ["a"] * len(W))[i]} for i, g in enumerate(G_) if g is not None})
+    hz = lambda W, G_, t=None: N["_hk_gemini_hizala"]([{"dosya": f"p{i}", "metin": w} for i, w in enumerate(W)], {f"p{i}": {"metin": g, "t": (t or ["a"] * len(W))[i]} for i, g in enumerate(G_) if g is not None})
     W_ = ["Pelvora ekranı bugün açılmadı", "evet gördüm", "yarın tekrar deneriz", "", "tamam o zaman"]  # 0, 2, 4 karşı; 1, 3 ben (kanal hizalamaya girmez: Gemini iki kanalı birlikte kayar)
     r_ = hz(W_, ["Pelvora ekranı bugün açılmadı. Evet,", "gördüm. Yarın tekrar", "deneriz.", "Kalvero da bakar. Tamam o zaman.", ""])
     ok("hizalama: ileri kayan kayıtlar (komşu ve öbür kanal) her parçaya kendi sözcükleriyle döner; Whisper'ın atladığı söz Gemini'nin kimliğindeki parçada kalır",
@@ -253,7 +253,7 @@ try:
     ok("hizalama: yazım farkı olan sözcük de kendi parçasına (Kalvoro ↔ Kalvero), sonraki parçanın sözcüğü taşınmaz", r_ == [("dün Kalvero ekranı açıktı", 4), ("evet", 1)], str(r_))
     r_ = hz(["bir iki üç", "dört beş", "altı"], ["bir iki üç dört beş", "", None], t=["a", "b", None])
     ok("hizalama: ayrı istek öbekleri karışmaz; hakem kaydı olmayan parça boş", r_[0] == ("bir iki üç dört beş", 5) and r_[1] == ("", 0) and r_[2] == ("", 0), str(r_))
-    ok("hizalama: ince hiza benzemeyen sözcüğü eşlemez (ekleme yeri doğru)", [x[2] for x in N["_dk_ince_hiza"](["ğ", "ğ"], ["hı", "vizyon", "yine"])] == [False, False, False])
+    ok("hizalama: ince hiza benzemeyen sözcüğü eşlemez (ekleme yeri doğru)", [x[2] for x in N["_hk_ince_hiza"](["ğ", "ğ"], ["hı", "vizyon", "yine"])] == [False, False, False])
     # eski sürüm plan (kaymış öneri) açılınca yenilenir; kullanıcının düzeltmesi, dinlediği satır ve öncelikli listedeki ilerlemesi korunur
     mu = toplanti("Kurgu-Yukselt"); klu = os.path.join(canli, "ses-arsivi", mu[:-3]); pu = N["dk_plan_uret"](mu); pyol = os.path.join(klu, "kontrol-plan.json")
     eski = json.loads(json.dumps(pu)); eski["surum"] = 1; d12 = [s["d"] for s in eski["satirlar"] if s["o"] == 84.0][0]; d0 = eski["satirlar"][0]["d"]

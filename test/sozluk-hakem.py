@@ -214,12 +214,23 @@ try:
     ok("normalleştirme: 'yüzde yirmi' = '%20' = '20%'; 100 → yüz; 150 olduğu gibi", ZK.dokum_norm("yüzde yirmi") == ZK.dokum_norm("%20") == ZK.dokum_norm("20%") and ZK.dokum_norm("100 ve 150") == ["yüz", "ve", "150"])
     ok("öbek en çok 10 parça", N["HK_OBEK_PARCA"] == 10 and [len(o) for o in N["_hk_obekler"]([{"sn": 1.0, "dosya": str(i)} for i in range(23)])] == [10, 10, 3])
     ok("hakem_coz: aynı kimlik iki kez gelirse ikisi de atılır", N["hakem_coz"](json.dumps({"candidates": [{"content": {"parts": [{"text": '{"parcalar":[{"id":"p1","metin":"a"},{"id":"p1","metin":"b"},{"id":"p2","metin":"c"}]}'}]}}]}), 2)[0] == {"p2": "c"})
-    m13 = toplanti("Hakem-13", [("ben", f"cümle numara {i} bir iki üç", f"cümle numara {i} bir iki üç", 2.0, False) for i in range(12)]); DAV["tur"] = "eksikcift"; n1 = len(GELEN)
+    # 14 Aralık: birbirine benzemeyen cümleler (sözcük hizalaması yinelenen kalıpta komşuya kayabilir)
+    m13 = toplanti("Hakem-13", [("ben", c, c, 2.0, False) for c in DOLGU + ["Kalem nerede kaldı.", "Yarın sabah erkenden başlarız."]]); DAV["tur"] = "eksikcift"; n1 = len(GELEN)
     r = N["hakem_toplanti"](m13); DAV["tur"] = "ok"; hs = [x for x in satirlar(HY(m13)) if x.get("dosya")]; ol = satirlar(os.path.join(canli, "hakem-olcum.jsonl"))[-1]
     ok("12 parça → 2 istek (10 + 2)", r["durum"] == "bitti" and len(GELEN) - n1 == 2, str(len(GELEN) - n1))
     ok("kimliği eksik parça eksik+hizasız, çift kimlikli parça hizasız; öteki parçalar temiz", [bool(x.get("hizasiz")) for x in hs] == [False, True, True] + [False] * 9 and hs[1].get("eksik") is True, str([(x.get("hizasiz"), x.get("eksik")) for x in hs]))
-    ok("ölçüm sürüm 2: hizasız parçalar dışlanan olarak sayılır, kalan 10 parça hatasız", ol["surum"] == 2 and ol["parca"] == 12 and ol["olculen"] == 10 and ol["dislanan"] == {"hizasiz": 2} and ol["wer_sozluk"] == 0.0, str(ol)[:300])
+    ok("ölçüm sürüm 3: hizasız parçalar dışlanan olarak sayılır, kalan 10 parça hatasız", ol["surum"] == 3 and ol["parca"] == 12 and ol["olculen"] == 10 and ol["dislanan"] == {"hizasiz": 2} and ol["wer_sozluk"] == 0.0, str(ol)[:300])
     ok("sözlük öğrenmesi hizasız parçayı kullanmaz", len(N["_hk_kanallar"](os.path.join(canli, "ses-arsivi", m13[:-3]), N["_hk_oku"](HY(m13))[0])["ben"]) == 10 and len(N["_hk_kanallar"](os.path.join(canli, "ses-arsivi", m13[:-3]), N["_hk_oku"](HY(m13))[0], True)["ben"]) == 12)
+    # 14 Aralık: Gemini parça sınırına uymaz — cümleyi bitirmek için sonraki parçanın (öbür kanalın) sözcüklerini öncekine yazar. Ölçüm ve sözlük öğrenmesi sözcükleri parçasına geri dağıtır.
+    KY = [("karsi", "Dün Korvela ekranında stok görünmüyordu", "Dün Morvela ekranında stok görünmüyordu. Evet, ben de", 3.0, False),
+          ("ben", "evet ben de gördüm Kalvero ile baktık", "gördüm, Kalvero ile baktık. Yarın", 3.0, False), ("karsi", "yarın tekrar bakarız", "tekrar bakarız.", 3.0, False)]
+    m16 = toplanti("Hakem-16", KY); N["hakem_toplanti"](m16); ol = satirlar(os.path.join(canli, "hakem-olcum.jsonl"))[-1]; kl16 = os.path.join(canli, "ses-arsivi", m16[:-3]); H16 = N["_hk_oku"](HY(m16))[0]
+    D16 = {p["metin"]: h for p, h in [x for L in N["_hk_kanallar"](kl16, H16, True).values() for x in L]}
+    ok("kayma: her parçanın hakem metni kendi sözcükleri (öbür kanala geçen sözcük geri döner), Gemini'nin yazdığı 'ham'da durur",
+       [D16[y]["metin"] for _, y, _, _, _ in KY] == ["Dün Morvela ekranında stok görünmüyordu.", "Evet, ben de gördüm, Kalvero ile baktık.", "Yarın tekrar bakarız."] and D16[KY[1][1]]["ham"] == KY[1][2], str([(D16[y]["metin"], D16[y].get("hizasiz")) for _, y, _, _, _ in KY]))
+    ok("kayma: ölçümde iki kanal da yalnız gerçek farkı sayar (karşı 1 hata / 8 sözcük, ben 0), dışlanan yok", ol["dislanan"] == {} and ol["kanal"]["ben"]["wer_sozluk"] == 0.0 and ol["kanal"]["karsi"]["wer_ham"] == ol["kanal"]["karsi"]["wer_sozluk"] == 0.125, str(ol["kanal"]))
+    c16 = N["_kaynak_hakem"]({"md": m16, "B": None})
+    ok("kayma: sözlük kanıtı yalnız gerçek ad farkı (Korvela → Morvela), cümlesi kendi parçasından", [(c["yanlis"], c["aday_dogru"]) for c in c16] == [("Korvela", "Morvela")] and "Korvela" in c16[0]["cumle"], str(c16))
     # birleşmiş (uzunluğu bağdaşmayan) cevap: hizasız
     m15 = toplanti("Hakem-15", [("ben", "Dün akşam rapor hazırdı bence.", "Dün akşam rapor hazırdı bence. Sonra herkes eve gitti ve yarın görüşecekler.", 3.0, False)]); N["hakem_toplanti"](m15)
     ok("hakem metni yerelden çok uzunsa (kelime/süre uyuşmazlığı) parça hizasız", [x.get("hizasiz") for x in satirlar(HY(m15)) if x.get("dosya")] == ["uyusmaz"])
