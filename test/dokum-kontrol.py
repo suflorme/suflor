@@ -100,6 +100,8 @@ try:
     ok("öncelikli sayısı ayardaki hedefi aşmaz ve en yüksek puanlılar içeride", len(plan["oncelikli"]) <= 12 and all(S[[s["d"] for s in sat if s["o"] == round(i * 7, 2)][0]]["d"] in plan["oncelikli"] for i in (2, 3, 4)))
     ok("tahmini süre yazıldı (öncelikli < tümü)", 0 < plan["tahmin_dk"]["oncelikli"] < plan["tahmin_dk"]["tumu"], str(plan["tahmin_dk"]))
     ok("Gemini kaydı olmayan satır işaretli", S[[s["d"] for s in sat if s["o"] == 210.0][0]]["e"] is False)
+    s12, s13 = (S[[s["d"] for s in sat if s["o"] == round(i * 7, 2)][0]] for i in (12, 13))
+    ok("14 Aralık: Gemini kaydı komşunun sözcüklerini taşısa da öneri satırın kendi sözcükleri; 'Gemini farklı' işareti yok", s12["g"] == "" and s13["g"] == "" and "gemini" not in s12["ne"] and "gemini" not in s13["ne"], str((s12["g"], s12["ne"], s13["g"], s13["ne"])))
     # 3) kayıt ve devam; geçersiz kimlik atılır
     D = {s["o"]: s["d"] for s in sat}; d2, d3, d4 = D[14.0], D[21.0], D[28.0]
     din = [D[round(i * 7, 2)] for i in (0, 1, 2, 3, 4, 12, 13)]
@@ -241,6 +243,33 @@ try:
     ok("havuza KOPYALANDI (arşivdeki orijinal duruyor)", all(os.path.exists(os.path.join(kl, x["dosya"])) for x in sj))
     N["ses_arsivi_temizle"](gun=-1, sinir_bayt=10 ** 12)
     ok("14 günlük arşiv temizliği (burada zorla) klasörü siler ama doğrulanmış havuz satırları kalır", not os.path.isdir(kl) and os.path.isdir(hv) and sum(f.endswith(".wav") for f in os.listdir(hv)) == 8)
+    # 4c) 14 Aralık: Gemini önerisi sözcük hizalamasıyla. Gemini kimlikli parçaların sınırına uymaz: cümleyi bitirip sonraki parçanın (çoğu kez öbür kanalın) sözcüklerini öncekine yazar.
+    hz = lambda W, G_, t=None: N["_dk_gemini_hizala"]([{"dosya": f"p{i}", "metin": w} for i, w in enumerate(W)], {f"p{i}": {"metin": g, "t": (t or ["a"] * len(W))[i]} for i, g in enumerate(G_) if g is not None})
+    W_ = ["Pelvora ekranı bugün açılmadı", "evet gördüm", "yarın tekrar deneriz", "", "tamam o zaman"]  # 0, 2, 4 karşı; 1, 3 ben (kanal hizalamaya girmez: Gemini iki kanalı birlikte kayar)
+    r_ = hz(W_, ["Pelvora ekranı bugün açılmadı. Evet,", "gördüm. Yarın tekrar", "deneriz.", "Kalvero da bakar. Tamam o zaman.", ""])
+    ok("hizalama: ileri kayan kayıtlar (komşu ve öbür kanal) her parçaya kendi sözcükleriyle döner; Whisper'ın atladığı söz Gemini'nin kimliğindeki parçada kalır",
+       [x[0] for x in r_] == ["Pelvora ekranı bugün açılmadı.", "Evet, gördüm.", "Yarın tekrar deneriz.", "Kalvero da bakar.", "Tamam o zaman."] and [x[1] for x in r_] == [4, 2, 3, 3, 3], str(r_))
+    r_ = hz(["dün Kalvoro ekranı açıktı", "evet"], ["dün Kalvero ekranı açıktı evet", ""])
+    ok("hizalama: yazım farkı olan sözcük de kendi parçasına (Kalvoro ↔ Kalvero), sonraki parçanın sözcüğü taşınmaz", r_ == [("dün Kalvero ekranı açıktı", 4), ("evet", 1)], str(r_))
+    r_ = hz(["bir iki üç", "dört beş", "altı"], ["bir iki üç dört beş", "", None], t=["a", "b", None])
+    ok("hizalama: ayrı istek öbekleri karışmaz; hakem kaydı olmayan parça boş", r_[0] == ("bir iki üç dört beş", 5) and r_[1] == ("", 0) and r_[2] == ("", 0), str(r_))
+    ok("hizalama: ince hiza benzemeyen sözcüğü eşlemez (ekleme yeri doğru)", [x[2] for x in N["_dk_ince_hiza"](["ğ", "ğ"], ["hı", "vizyon", "yine"])] == [False, False, False])
+    # eski sürüm plan (kaymış öneri) açılınca yenilenir; kullanıcının düzeltmesi, dinlediği satır ve öncelikli listedeki ilerlemesi korunur
+    mu = toplanti("Kurgu-Yukselt"); klu = os.path.join(canli, "ses-arsivi", mu[:-3]); pu = N["dk_plan_uret"](mu); pyol = os.path.join(klu, "kontrol-plan.json")
+    eski = json.loads(json.dumps(pu)); eski["surum"] = 1; d12 = [s["d"] for s in eski["satirlar"] if s["o"] == 84.0][0]; d0 = eski["satirlar"][0]["d"]
+    for s in eski["satirlar"]:
+        if s["d"] == d12: s["g"] = "bu hafta stok sayımı bitiyor cuma günü"; s["ne"] = ["gemini"]
+    eski["oncelikli"] = sorted(set(eski["oncelikli"]) | {d12, d0}); json.dump(eski, open(pyol, "w"), ensure_ascii=False)
+    json.dump({"dinlenen": [d12], "duz": {d12: "bu hafta stok sayımı bitti"}, "konum": d12, "mod": "oncelikli"}, open(os.path.join(klu, "kontrol-durum.json"), "w"), ensure_ascii=False)
+    j = N["dk_istek"]("/dokum-kontrol/plan", f"/dokum-kontrol/plan?t={mu[:-3]}"); yp = j["plan"]; y12 = {s["d"]: s for s in yp["satirlar"]}[d12]
+    ok("eski sürüm plan açılınca yenilenir: sürüm güncel, kaymış öneri ve 'Gemini farklı' gitti, dosyaya yazıldı", yp["surum"] == N["DK_SURUM"] >= 2 and y12["g"] == "" and "gemini" not in y12["ne"] and json.load(open(pyol))["surum"] == N["DK_SURUM"], str(y12))
+    ok("yenilemede düzeltme, dinlenen ve konum korunur; dinlenmiş öncelikli satır listede kalır, dinlenmemiş eski öncelikli düşebilir", j["durum"]["duz"] == {d12: "bu hafta stok sayımı bitti"} and j["durum"]["dinlenen"] == [d12]
+       and j["durum"]["konum"] == d12 and d12 in yp["oncelikli"] and {s["d"] for s in eski["satirlar"]} <= {s["d"] for s in yp["satirlar"]} and (d0 in yp["oncelikli"]) == (d0 in pu["oncelikli"]), str(yp["oncelikli"][:5]))
+    eski["satirlar"] = eski["satirlar"] + [dict(eski["satirlar"][0], d="karsi-000999-000999.wav")]; json.dump(eski, open(pyol, "w"), ensure_ascii=False)
+    yp = N["dk_plan_al"](klu, mu[:-3])
+    ok("yeni planda eski bir satır yoksa (ör. wav silinmiş) eski plan kalır, bir daha denenmez; durum dosyası değişmez", yp["surum"] == 1 and yp.get("yenilenemedi") == N["DK_SURUM"] and json.load(open(pyol)).get("yenilenemedi") == N["DK_SURUM"]
+       and N["dk_durum_oku"](klu)["duz"] == {d12: "bu hafta stok sayımı bitti"})
+    shutil.rmtree(klu); [os.remove(os.path.join(canli, mu[:-3] + e_)) for e_ in (".md", ".jsonl", ".altyazi.log")]
     # 5) hariç tutulanlar
     mg = toplanti("Gizli-Toplanti", gizli=True); mt = toplanti("Test-Ses-Kaydi"); ms = toplanti("Sureceki"); mz = toplanti("Taze", yas_dk=2); mgz = toplanti("Gerçek-Ikinci")
     DURUM["aktif"] = ms

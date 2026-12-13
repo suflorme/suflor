@@ -6,9 +6,10 @@
 # (egitim-havuzu/dogrulanmis/<toplantı>/ wav kopyası + dogrulanmis.jsonl; 14 günlük arşiv temizliği bunlara dokunmaz) işlerini yapar.
 import hashlib
 import shutil
-DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 1
+DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 2  # 2 (14 Aralık): Gemini önerisi sözcük hizalamasıyla; eski plan açılınca yenilenir (dk_plan_al)
 DK_HEDEF = 200; DK_BLOK_SN = 300; DK_BAND = 80
 DK_GEMINI_FARK = 0.22; DK_KARAR_PENCERE_SN = 40; DK_HIZ = 1.25; DK_KARAR_SN = 2.5  # tahmin: ses süresi / hız + satır başına karar süresi
+DK_HIZ_OBEK = 40  # 14 Aralık: Gemini hizalaması bir öbekte en çok bu kadar parça (istek öbeği ≤ 10; kimliksiz eski kayıt için üst sınır)
 DK_GERIDE_GUN = 7  # 12 Kasım: bitmemiş kontrol bu kadar günden eskiyse panoda gösterilmez ("geride"; ayar dokum_kontrol_gun, 1–60)
 DK_BITIS_DK = 15; DK_BEKLE_SAAT = 3; DK_ARALIK_SN = 300; DK_TARAMA_GUN = 12
 DK_RX_AD = re.compile(r"^[^\W\d_][\w.\-]*$"); DK_SOZ_RX = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?|\d+")
@@ -123,18 +124,63 @@ def _dk_adlar():  # kapalı küme ad/terim sözcükleri (sade anahtar): sözlük
             for w in str(x).split():
                 if w[:1].isupper() and len(_so_k(w)) >= 3 and not w.isdigit(): out.add(_so_k(w).split(" ")[0])
     return out - {"bey", "hanim", "hanım", "abi", "hoca"}
-def _dk_gemini_eslesme(P, G):  # Gemini parça sınırına uymaz (kayar): ±3 komşu içinde aynı kanaldan en benzeyen kayıt; → [(metin ("" = benzeyen yok), benzerlik)]
-    out = []
+def _dk_ince_hiza(a, b):  # difflib'in "replace" bloğu için sözcük düzeyinde Levenshtein (benzer yazım ucuz) → [(b sırası, a sırası, eşleşti mi)]; eşleşmeyende a sırası = önündeki ekleme yeri
+    n, m = len(a), len(b)
+    if n * m > 40000: return [(j, min(n - 1, j * n // m), True) for j in range(m)]  # çok büyük blok: orantılı
+    def deg(x, y):  # benzer yazım (oran ≥ 0,5) ucuz eşleşme; benzemeyen sözcük eşleşmez (silme + ekleme daha ucuz)
+        r = 1.0 if x == y else difflib.SequenceMatcher(None, x, y).ratio()
+        return 2.0 * (1.0 - r) if r >= 0.5 else 2.5
+    D = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1): D[i][0] = float(i)
+    for j in range(1, m + 1): D[0][j] = float(j)
+    for i in range(1, n + 1):
+        for j in range(1, m + 1): D[i][j] = min(D[i - 1][j - 1] + deg(a[i - 1], b[j - 1]), D[i - 1][j] + 1, D[i][j - 1] + 1)
+    out, i, j = [], n, m
+    while j > 0:
+        if i > 0 and D[i][j] == D[i - 1][j - 1] + deg(a[i - 1], b[j - 1]): out.append((j - 1, i - 1, True)); i -= 1; j -= 1
+        elif i > 0 and D[i][j] == D[i - 1][j] + 1: i -= 1
+        else: out.append((j - 1, i, False)); j -= 1
+    return out[::-1]
+def _dk_gemini_hizala(P, H):  # 14 Aralık: Gemini kimlikli parçaların sınırına uymaz — cümleyi bitirir, sonraki parçanın (çoğu kez öbür kanalın) 3–4 sn'sini öncekine yazar, sonrakini boş bırakır.
+    # Kimliğe güvenilmez: her istek öbeğinde (aynı "t") parçaların Whisper sözcükleri ile Gemini sözcükleri gönderim sırasıyla (iki kanal birlikte) sözcük düzeyinde hizalanır;
+    # her Gemini sözcüğü hizalandığı Whisper sözcüğünün parçasına yazılır. Karşılığı olmayan (yalnız Gemini'nin duyduğu) sözcük iki komşu parça arasında kalır: Gemini'nin kendi
+    # kimliği bu aralıktaysa ona, değilse en yakın komşuya. → [(metin, sözcük sayısı)] P sırasıyla; hakem kaydı olmayan parça ("", 0)
+    out = [("", 0)] * len(P); gruplar, g, gt = [], [], object()
     for i, p in enumerate(P):
-        a = " ".join(_dk_norm(p.get("metin"))); en = (0.0, "")
-        if p["dosya"] in G and len(a) >= 4:
-            for j in range(max(0, i - 3), min(len(P), i + 4)):
-                if P[j]["kanal"] != p["kanal"] or P[j]["dosya"] not in G: continue
-                gm = G[P[j]["dosya"]].get("metin") or ""
-                if not gm: continue
-                r = difflib.SequenceMatcher(None, a, " ".join(_dk_norm(gm))).ratio()
-                if r > en[0]: en = (r, gm)
-        out.append((en[1] if en[0] >= 0.6 else "", en[0]))
+        h = H.get(p["dosya"])
+        if h is None or (g and (h.get("t") != gt or len(g) >= DK_HIZ_OBEK)):
+            if g: gruplar.append(g)
+            g = []
+        if h is not None: g.append(i); gt = h.get("t")
+    if g: gruplar.append(g)
+    for g in gruplar:
+        A, B = [], []  # A: (anahtar, öbekteki parça sırası); B: (anahtar, Gemini'nin verdiği parça sırası, özgün sözcük)
+        for gi, i in enumerate(g):
+            A += [(k, gi) for k in ("".join(_dk_norm(w)) for w in str(P[i].get("metin") or "").split()) if k]
+            for w in str(H[P[i]["dosya"]].get("metin") or "").split():
+                k = "".join(_dk_norm(w))
+                if k: B.append((k, gi, w))
+                elif B: B[-1] = (B[-1][0], B[-1][1], B[-1][2] + " " + w)  # yalnız noktalama: önceki sözcüğe
+                else: B.append(("", gi, w))
+        if not B: continue
+        hedef = [b[1] for b in B]; es = [False] * len(A); ek = []  # es: eşleşen Whisper sözcüğü; ek: (Gemini sırası, Whisper'daki ekleme yeri)
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [a for a, _ in A], [b for b, _, _ in B], autojunk=False).get_opcodes():
+            if op == "equal":
+                for j in range(j1, j2): hedef[j] = A[i1 + j - j1][1]; es[i1 + j - j1] = True
+            elif op == "insert": ek += [(j, i1) for j in range(j1, j2)]
+            elif op == "replace":
+                for j, k, eslesti in _dk_ince_hiza([a for a, _ in A[i1:i2]], [b for b, _, _ in B[j1:j2]]):
+                    if eslesti: hedef[j1 + j] = A[i1 + k][1]; es[i1 + k] = True
+                    else: ek.append((j1 + j, i1 + k))
+        if ek:  # Whisper'da karşılığı yok: önceki ve sonraki EŞLEŞEN Whisper sözcüğünün parçaları arasında (eşleşmeyen Whisper sözcüğü sınır koymaz); Gemini'nin kimliği aralıktaysa o, değilse yakın uç
+            onc, son = [0] * (len(A) + 1), [len(g) - 1] * (len(A) + 1)
+            for k in range(len(A)): onc[k + 1] = A[k][1] if es[k] else onc[k]
+            for k in range(len(A) - 1, -1, -1): son[k] = A[k][1] if es[k] else son[k + 1]
+            for j, k in ek: hedef[j] = min(max(B[j][1], onc[k]), max(onc[k], son[k]))
+        T = collections.defaultdict(list)
+        for j, b in enumerate(B):
+            if b[0]: T[hedef[j]].append(b[2])
+        for gi, L in T.items(): out[g[gi]] = (" ".join(L), len(L))
     return out
 def _dk_tekrar(w):  # ardışık üç aynı sözcük ya da bir ikilinin üç tekrarı
     n = len(w)
@@ -147,7 +193,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     kl = kl or _hk_kl(md); P = _hk_parcalar_oku(kl)
     if not P: return None
     H, hson = _hk_oku(os.path.join(kl, "hakem.jsonl")); T0 = float(P[0]["t0"]); adlar = _dk_adlar(); karar = _dk_kararlar(md, T0)
-    G = _dk_gemini_eslesme(P, H); alt = _dk_altyazi(md, T0); ben = ""
+    G = _dk_gemini_hizala(P, H); alt = _dk_altyazi(md, T0); ben = ""
     try: ben = ben_adi() or ""
     except Exception: pass
     # Teams altyazısı → satır: kanal (konuşmacı ben mi) uyan, [t0 - 1, t1 + 2] içinde yakalanan; birden çok satıra uyanda t0'ı en yakın olan
@@ -160,12 +206,15 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     sat = []
     for i, p in enumerate(P):
         m = " ".join(str(p.get("metin") or "").split()); w = _dk_norm(m); kayit = p["dosya"] in H; ham = " ".join(str((H.get(p["dosya"]) or {}).get("metin") or "").split()); hw = _dk_norm(ham)
-        if not w and not hw: continue  # Whisper boş, Gemini de boş (ya da hakem yok): sessizlik — kontrol edilecek bir şey yok
-        g, benz = G[i]; gw = _dk_norm(g); ne, puan = [], 0.0
+        g = G[i][0]; gw = _dk_norm(g)
+        if not w and not hw and not gw: continue  # Whisper boş, Gemini de boş (ya da hakem yok): sessizlik — kontrol edilecek bir şey yok (satır kümesi eski planınkini kapsar: hw korunur)
+        ne, puan = [], 0.0
         # Ağırlıklar 5 Kasım'da elle düzeltilen 919 satıra bakılarak seçildi (kaynakların uyuşmaması düzeltme olasılığını artırır; hepsinin uyuştuğu satırda düzeltme oranı 0,14 / taban 0,31)
-        if not w: ne.append("atlandi"); puan += 4.0; g = ham if len(hw) >= 2 else ""  # Whisper atladı (uydurma süzgeci ya da boş), Gemini duymuş
-        elif kayit and not hw and len(w) >= 3: ne.append("gemini_bos"); puan += 1.5  # Gemini hiçbir şey duymadı: Whisper uydurmuş olabilir
-        elif kayit and hw and not gw and len(w) >= 3: ne.append("gemini"); puan += 3.0; g = ham  # komşularda da benzeyen yok: tamamen ayrışıyor
+        # g: bu parçaya hizalanan Gemini sözcükleri (_dk_gemini_hizala); kaydın kendi metni (ham) komşu parçanın sözcüklerini taşıyabilir, karşılaştırmada kullanılmaz
+        if not w:
+            if len(gw) >= 2: ne.append("atlandi"); puan += 4.0  # Whisper atladı (uydurma süzgeci ya da boş), Gemini duymuş
+            else: g = ""
+        elif kayit and not gw and len(w) >= 3: ne.append("gemini_bos"); puan += 1.5  # Gemini bu parçada hiçbir şey duymadı: Whisper uydurmuş olabilir
         elif gw:
             fark = 1 - difflib.SequenceMatcher(None, w, gw).ratio()
             if fark >= DK_GEMINI_FARK and max(len(w), len(gw)) >= 3: ne.append("gemini"); puan += 2.5 + 0.5 * fark
@@ -238,12 +287,12 @@ def dk_elle_oku(kl, plan=None):  # → (düzeltme {dosya: doğru}, dinlenen küm
     return duz, din | set(duz), e
 def dk_olcum(md, kl, plan, duz, din):  # → ölçüm kaydı (yalnız sayı; toplantı adı yok: yalnız başlangıç dakikası). Referans: dinlenen satırda doğru metin, dinlenmeyende Whisper (yalnız hizalamayı tutar, hata sayılmaz)
     S = {s["d"]: s for s in plan["satirlar"]}; T0 = plan["t0"]; adlar = _dk_adlar(); H, _ = _hk_oku(os.path.join(kl, "hakem.jsonl")); P = [p for p in _hk_parcalar_oku(kl) if p["dosya"] in S]
-    blok = lambda t: int((t - T0) // DK_BLOK_SN)
+    blok = lambda t: int((t - T0) // DK_BLOK_SN); G = _dk_gemini_hizala(P, H)  # 14 Aralık: Gemini sözcükleri kaydın kimliğine değil hizalandığı parçaya (blok sınırında komşu taşımaz)
     ref, ref_g, W, Gm, Tm = [], [], collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
-    for p in P:
+    for i, p in enumerate(P):
         s = S[p["dosya"]]; b = blok(p["t0"]); f = p["dosya"] in din; wm = _dk_norm(s["m"]); rw = _dk_norm(duz.get(p["dosya"], s["m"])) if f else wm
         ref.append((b, rw, f)); W[b] += wm
-        if p["dosya"] in H: ref_g.append((b, rw, f)); Gm[b] += _dk_norm(H[p["dosya"]].get("metin"))
+        if p["dosya"] in H: ref_g.append((b, rw, f)); Gm[b] += _dk_norm(G[i][0])
         else: ref_g.append((b, wm, False)); Gm[b] += wm  # hakem kaydı yok (kırpıldı): Gemini için hata sayılmaz
     alt = _dk_altyazi(md, T0)
     for t, kim, tx in alt: Tm[blok(t)] += _dk_norm(tx)
@@ -303,12 +352,29 @@ def dk_temiz_yenile(md):  # 13 Kasım: elle düzeltmeler temiz dökümde de gör
                            capture_output=True, text=True, timeout=180, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
         print("DÖKÜM KONTROLÜ: temiz döküm " + ("yenilendi" if r.returncode == 0 and "yazıldı" in r.stdout else "yenilenmedi") + f" ({(r.stdout or r.stderr).strip().splitlines()[-1][:120] if (r.stdout or r.stderr).strip() else r.returncode})")
     except Exception as e: print(f"DÖKÜM KONTROLÜ: temiz döküm yenilenemedi ({type(e).__name__})")
+def _dk_plan_yenile(kl, ad, eski):  # planı yeniden hesaplar, kullanıcının işini korur → yeni plan ya da None (eski satırlardan biri yeni planda yoksa: ör. arşivden wav silinmiş — eski plan kalır)
+    yeni = dk_plan_uret(ad + ".md", kaydet=False, kl=kl)
+    if not yeni: return None
+    E = [s["d"] for s in (eski or {}).get("satirlar") or [] if isinstance(s, dict) and isinstance(s.get("d"), str)]
+    if not {s["d"] for s in yeni["satirlar"]} >= set(E): return None  # kontrol-durum.json'daki düzeltme ve dinlenen satır planda kalmalı (dk_kaydet plan dışını atar)
+    d = dk_durum_oku(kl); is_ = set(d["dinlenen"]) | set(d["duz"])
+    on = set(yeni["oncelikli"]) | (set((eski or {}).get("oncelikli") or []) & is_)  # dinlenmiş öncelikli satır listeden düşmez (ilerleme sayısı geri gitmez)
+    yeni["oncelikli"] = [s["d"] for s in yeni["satirlar"] if s["d"] in on]
+    yeni["tahmin_dk"]["oncelikli"] = round(sum(s["n"] / DK_HIZ + DK_KARAR_SN for s in yeni["satirlar"] if s["d"] in on) / 60, 1)
+    _so_yaz(os.path.join(kl, DK_PLAN), json.dumps(yeni, ensure_ascii=False), 0o600); return yeni
+def dk_plan_al(kl, ad):  # kontrol-plan.json; eski sürümse (DK_SURUM) bir kez yenilenir — 14 Aralık: Gemini önerisi komşu parçanın sözcüklerini taşıyordu
+    plan = _dk_json(os.path.join(kl, DK_PLAN))
+    if not isinstance(plan, dict) or int(plan.get("surum") or 0) >= DK_SURUM or int(plan.get("yenilenemedi") or 0) >= DK_SURUM: return plan
+    try: yeni = _dk_plan_yenile(kl, ad, plan)
+    except Exception as e: print(f"DÖKÜM KONTROLÜ: plan yenilenemedi ({e.__class__.__name__})"); yeni = None
+    if yeni: print(f"DÖKÜM KONTROLÜ: plan yeni hizalamayla yenilendi ({ad[:15]})"); return yeni
+    plan["yenilenemedi"] = DK_SURUM; _so_yaz(os.path.join(kl, DK_PLAN), json.dumps(plan, ensure_ascii=False), 0o600); return plan
 def dk_bitir(ad, kuru_kok=None):  # kaydet düğmesi: duzeltme-elle.json + ölçüm + sözlük adayı + eğitim havuzu; → özet
     acik, neden = dk_acik()
     if not acik: return {"ok": False, "err": neden}
     kl = dk_kl(ad)
     if not kl: return {"ok": False, "err": "toplanti"}
-    md = ad + ".md"; plan = _dk_json(os.path.join(kl, DK_PLAN))
+    md = ad + ".md"; plan = dk_plan_al(kl, ad)
     if not plan: return {"ok": False, "err": "plan_yok"}
     d = dk_durum_oku(kl)
     if not d["dinlenen"] and not d["duz"]: return {"ok": False, "err": "bos"}
@@ -351,6 +417,12 @@ def dk_tur():
             if dk_plan_uret(ad + ".md"): n += 1
         except Exception as e: print(f"DÖKÜM KONTROLÜ: {ad[:16]} planı hazırlanamadı ({e.__class__.__name__}: {e})")
     if n: print(f"DÖKÜM KONTROLÜ: {n} toplantının kontrol listesi hazırlandı")
+    try: adlar = sorted(os.listdir(_dk_kok()))
+    except OSError: adlar = []
+    for ad in adlar:  # 14 Aralık: eski sürüm planlar (Gemini önerisi kaymış) arka planda yenilenir; panodaki öncelikli sayısı da güncellenir
+        if toplanti_acik() or kaynak_dar(): break
+        kl = dk_kl(ad); p = _dk_json(os.path.join(kl, DK_PLAN)) if kl else None
+        if isinstance(p, dict) and int(p.get("surum") or 0) < DK_SURUM and int(p.get("yenilenemedi") or 0) < DK_SURUM and not _dk_gizli_mi(ad + ".md"): dk_plan_al(kl, ad); DK_GOR["zt"] = 0
     return n
 DK_OLAY = threading.Event(); DK_GOR = {"v": None, "zt": 0}
 def dk_tetik(): DK_OLAY.set()
@@ -450,7 +522,7 @@ def dk_istek(yol, tam_yol):  # GET /dokum-kontrol/liste | /dokum-kontrol/plan?t=
     kl = dk_kl((sorgu.get("t") or [""])[0])
     if not kl: return {"ok": False, "err": "toplanti"}
     if yol.endswith("/sozluk"): return {"ok": False, "err": "toplanti"} if _dk_gizli_mi(os.path.basename(kl) + ".md") else dk_so_adaylar(os.path.basename(kl))
-    ad = os.path.basename(kl); plan = _dk_json(os.path.join(kl, DK_PLAN))
+    ad = os.path.basename(kl); plan = dk_plan_al(kl, ad)
     if not plan:
         if not (os.path.isfile(os.path.join(kl, "parcalar.jsonl")) and not _dk_gizli_mi(ad + ".md")): return {"ok": False, "err": "plan_yok"}
         plan = dk_plan_uret(ad + ".md")
@@ -465,14 +537,14 @@ def dk_islem(p):  # POST /dokum-kontrol {islem: kaydet|bitir|yenile|kapat|sozluk
         return dk_so_cevap(ad, p)
     kl = dk_kl(ad)
     if not kl or _dk_gizli_mi(ad + ".md"): return {"ok": False, "err": "toplanti"}
-    plan = _dk_json(os.path.join(kl, DK_PLAN))
+    plan = dk_plan_al(kl, ad)
     if p.get("islem") == "kapat":  # "atla/kapat": × düğmesi ya da sayfadaki "Bu kontrolü kapat" — plan olmasa da; ölçüm/sözlük/havuz işi yapılmaz, yalnız satır kapanır (bitti + kapatma "elle")
         d = dk_durum_oku(kl)
         if d["bitti"]: return {"ok": True, "kapatma": d["kapatma"]}  # zaten bitirilmiş (ölçüm yapılmış) ya da kapatılmış: dokunma
         d["bitti"] = datetime.datetime.now().isoformat(timespec="seconds"); d["kapatma"] = "elle"
         _so_yaz(os.path.join(kl, DK_DURUM), json.dumps(d, ensure_ascii=False), 0o600); DK_GOR["zt"] = 0; print(f"DÖKÜM KONTROLÜ: kontrol elle kapatıldı ({ad[:10]})"); return {"ok": True, "kapatma": "elle"}
-    if p.get("islem") == "yenile":  # plan yeniden hesaplanır (durum korunur)
-        plan = dk_plan_uret(ad + ".md"); DK_GOR["zt"] = 0; return {"ok": bool(plan)}
+    if p.get("islem") == "yenile":  # plan yeniden hesaplanır (durum korunur; eski planın bir satırı yenide yoksa eski plan kalır)
+        plan = _dk_plan_yenile(kl, ad, plan) if plan else dk_plan_uret(ad + ".md"); DK_GOR["zt"] = 0; return {"ok": bool(plan)}
     if not plan: return {"ok": False, "err": "plan_yok"}
     if p.get("islem") == "kaydet": d = dk_kaydet(kl, plan, p); DK_GOR["zt"] = 0; return {"ok": True, "t": d["t"]}
     if p.get("islem") == "bitir":
