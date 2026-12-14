@@ -32,7 +32,7 @@ main{max-width:1040px;margin:0 auto;padding:12px 18px 60vh}
 textarea{width:100%;font:inherit;color:var(--tx);background:var(--s1);border:1px solid var(--bd2);border-radius:var(--kose);padding:5px 9px;resize:none;overflow:hidden;line-height:1.45;display:block}
 textarea:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px var(--ac-bg)}
 .kn{font-size:var(--yz-3);color:var(--t2);display:flex;gap:8px;cursor:pointer;border-radius:var(--kose-s);padding:1px 4px}.kn:hover{background:var(--hov)}
-.kn b{flex:none;width:58px;font-weight:500;font-size:var(--yz-2);color:var(--t3)}.kn kbd{flex:none}.kn span{min-width:0;overflow-wrap:anywhere}
+.kn b{flex:none;width:8.4em;white-space:nowrap;font-weight:500;font-size:var(--yz-2);color:var(--t3)}.kn kbd{flex:none}.kn span{min-width:0;overflow-wrap:anywhere}
 .kn mark{background:var(--ac-bg);color:var(--tx);border-radius:var(--kose-s);padding:0 2px}
 .eski{font-size:var(--yz-2);color:var(--t3);text-decoration:line-through;overflow-wrap:anywhere}
 dialog{border:1px solid var(--bd2);border-radius:var(--kose-l);background:var(--s1);color:var(--tx);padding:18px 20px;width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:var(--b-perde,rgba(0,0,0,.35))}
@@ -77,7 +77,7 @@ let kaydetT=0,edit=-1,blobs=new Map(),caliyor=-1
 const SF=g=>Object.assign(document.createElement('div'),g)
 const norm=t=>String(t||'').replace(/İ/g,'i').replace(/I/g,'ı').toLowerCase().replace(/[^\wçğıöşü ]+/g,' ').split(/\s+/).filter(Boolean)
 const dk=s=>{s=Math.max(0,s);return s<60?Math.round(s)+' '+L('sn'):(s/60<10?(s/60).toFixed(1).replace('.',','):Math.round(s/60))+' '+L('dk')}
-const ETIKET={gemini:'Gemini farklı',gemini_bos:'Gemini boş',atlandi:'Whisper atladı',ad:'ad/terim',ad_gemini:'ad Gemini\'de farklı',karar:'karar/iş',dil:'dil uyuşmuyor',tekrar:'tekrar',hiz:'hız tuhaf',teams:'Teams farklı'}
+const ETIKET={gemini:'Gemini farklı',gemini_bos:'Gemini boş',atlandi:'Whisper atladı',ad:'ad/terim',ad_gemini:'ad Gemini\'de farklı',karar:'karar/iş',dil:'dil uyuşmuyor',tekrar:'tekrar',hiz:'hız tuhaf',teams:'Teams farklı',cm:'Claude Meetings farklı',ad_cm:'ad Claude\'da farklı'}
 for(const k in ETIKET)ETIKET[k]=L(ETIKET[k])
 const hiz=()=>+$('hz').value||1.25
 async function api(yol,gov){const r=await fetch(yol,gov?{method:'POST',body:JSON.stringify(gov),keepalive:true}:undefined);if(r.status===401)throw new Error('anahtar');return r.json()}
@@ -123,19 +123,20 @@ function ciz(ilk){
     const ne=r.querySelector('.ne');for(const n of s.ne){const e=document.createElement('span');e.textContent=ETIKET[n]||n;ne.appendChild(e)}
     if(!s.e&&ST.plan.hakem){const e=document.createElement('span');e.className='ky';e.textContent=L('Gemini kaydı yok');ne.appendChild(e)}
     const ic=r.querySelector('.ic'),ey=r.querySelector('.eski')
-    for(const [no,ad,m] of [[1,'Whisper',s.m],[2,'Gemini',s.g],[3,'Teams',s.t]]){if(!m)continue;const d=SF({className:'kn'});d.dataset.al=no;d.innerHTML=`<kbd>${no}</kbd><b>${ad}</b><span></span>`;d.title=L('Tıkla: bu metni al');ic.insertBefore(d,ey);d.querySelector('span').textContent=m}
+    for(const [no,ad,m] of [[1,'Whisper',s.m],[2,'Gemini',s.g],[3,'Teams',s.t],[4,'Claude Meetings',s.c]]){if(!m)continue;const d=SF({className:'kn'});d.dataset.al=no;d.innerHTML=`<kbd>${no}</kbd><b>${ad}</b><span></span>`;d.title=L('Tıkla: bu metni al');ic.insertBefore(d,ey);d.querySelector('span').textContent=m}
     fr.appendChild(r);ST.el.push(r);yaz(gi)
   });ls.appendChild(fr);ST.el.forEach(oto);basliklar()
   const kon=K.konum?ST.gor.findIndex(si=>ST.S[si].d===K.konum):-1;let i=kon;if(i<0)i=ST.gor.findIndex(si=>!K.din.has(ST.S[si].d));sec(i<0?0:i,false,ilk)
 }
 function oto(r){const t=r.querySelector('textarea');t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}
-function yaz(gi){ // satırın doğru alanı, işaretleri, Gemini/Teams'te farklı sözcükler
+const aday=(s,no)=>(no===1?s.m:no===2?s.g:no===3?s.t:no===4?s.c:'')||''  // 1 Whisper, 2 Gemini, 3 Teams, 4 Claude Meetings (14 Aralık; eski planda c yok)
+function yaz(gi){ // satırın doğru alanı, işaretleri, Gemini/Teams/Claude Meetings'te farklı sözcükler
   const s=ura(gi),r=ST.el[gi],t=r.querySelector('textarea'),duz=ST.K.duz[s.d],dg=duz!==undefined?duz:s.m
   if(document.activeElement!==t)t.value=dg;oto(r)
   const fark=duz!==undefined&&norm(duz).join(' ')!==norm(s.m).join(' ');r.classList.toggle('dz',fark);r.classList.toggle('dn',ST.K.din.has(s.d))
   r.querySelector('.ik').textContent=ST.K.din.has(s.d)?'✓':'';const ey=r.querySelector('.eski');ey.hidden=!fark;ey.textContent=fark?s.m:''
   const kok=new Set(norm(dg).map(x=>x.slice(0,5)))
-  r.querySelectorAll('.kn').forEach(d=>{const no=+d.dataset.al;if(no===1)return;const m=no===2?s.g:s.t,sp=d.querySelector('span');sp.textContent='';for(const w of m.split(/(\s+)/)){if(/^\s+$/.test(w)||!w){sp.append(w);continue}const n=norm(w)[0];if(n&&!kok.has(n.slice(0,5))){const e=document.createElement('mark');e.textContent=w;sp.appendChild(e)}else sp.append(w)}})
+  r.querySelectorAll('.kn').forEach(d=>{const no=+d.dataset.al;if(no===1)return;const m=aday(s,no),sp=d.querySelector('span');sp.textContent='';for(const w of m.split(/(\s+)/)){if(/^\s+$/.test(w)||!w){sp.append(w);continue}const n=norm(w)[0];if(n&&!kok.has(n.slice(0,5))){const e=document.createElement('mark');e.textContent=w;sp.appendChild(e)}else sp.append(w)}})
 }
 function basliklar(){
   const K=ST.K,o=ST.plan.oncelikli,tm=ST.plan.tahmin_dk||{}
@@ -165,7 +166,7 @@ function sec(i,calsin,kaydir){if(!ST.el.length)return;i=Math.max(0,Math.min(ST.e
   r.scrollIntoView({block:'center',behavior:kaydir?'auto':'smooth'});ST.K.konum=ura(i).d;if(calsin&&$('oto').checked)cal(i);else if(!A.paused)A.pause();kaydetPlan()}
 function duzenle(){if(ST.i<0)return;const t=ST.el[ST.i].querySelector('textarea');if($('oto').checked)A.pause();t.focus();t.setSelectionRange(t.value.length,t.value.length);edit=ST.i}
 function uygula(gi,metin){const s=ura(gi),m=metin.replace(/\s+/g,' ').trim();if(m===s.m.trim())delete ST.K.duz[s.d];else ST.K.duz[s.d]=m;dinlendi(gi);yaz(gi);ozet();kaydetPlan()}
-function al(no){if(ST.i<0)return;const s=ura(ST.i),m=no===1?s.m:no===2?s.g:s.t;if(!m)return;uygula(ST.i,m)}
+function al(no){if(ST.i<0)return;const m=aday(ura(ST.i),no);if(!m)return;uygula(ST.i,m)}
 document.addEventListener('keydown',ev=>{
   const t=ev.target,k=ev.key
   if(t&&t.tagName==='TEXTAREA'){
@@ -176,7 +177,7 @@ document.addEventListener('keydown',ev=>{
   if(k===' '){ev.preventDefault();if(A.paused){if(A.src&&caliyor===ST.i&&A.currentTime>0&&!A.ended)A.play();else cal(ST.i)}else A.pause()}
   else if(k==='Enter'){ev.preventDefault();if(ST.i>=0)dinlendi(ST.i);sec(ST.i+1,true)}
   else if(k==='e'||k==='E'||k==='d'||k==='D'||k==='F2'){ev.preventDefault();duzenle()}
-  else if(k==='1'||k==='2'||k==='3'){ev.preventDefault();al(+k)}
+  else if(k==='1'||k==='2'||k==='3'||k==='4'){ev.preventDefault();al(+k)}
   else if(k==='ArrowDown'||k==='j'||k==='J'){ev.preventDefault();sec(ST.i+1,true)}
   else if(k==='ArrowUp'||k==='k'||k==='K'){ev.preventDefault();sec(ST.i-1,true)}
   else if(k==='r'||k==='R'){ev.preventDefault();cal(ST.i)}
@@ -208,7 +209,7 @@ $('bit').onclick=async()=>{if(!ST.plan)return;$('bit').disabled=true;ST.kayit=L(
 function yz(x){return x==null?'—':'%'+(x*100).toFixed(1).replace('.',',')}
 function sonucGoster(j){const o=j.olcum||{},w=o.wer||{},ad=o.ad||{}
   $('snb').innerHTML=`<div class=oz>${L('{a} satır dinlendi, {b} düzeltme. Ölçüm, sözlük adayları ve eğitim havuzu güncellendi.',{a:j.dinlenen,b:j.duzeltme})}</div><table><tr><th>${L('Kaynak')}</th><th>${L('Sözcük hatası')}</th><th>${L('Ad isabeti')}</th></tr>`
-   +['whisper','gemini','teams'].map(k=>`<tr><td>${k==='whisper'?'Whisper':k==='gemini'?'Gemini':'Teams '+L('altyazısı')}</td><td>${yz(w[k])}</td><td>${ad.n&&ad[k]!=null?ad[k]+'/'+ad.n:'—'}</td></tr>`).join('')+`</table>
+   +['whisper','gemini','teams'].concat(o.claude_meetings_satir?['claude_meetings']:[]).map(k=>`<tr><td>${k==='whisper'?'Whisper':k==='gemini'?'Gemini':k==='claude_meetings'?'Claude Meetings':'Teams '+L('altyazısı')}</td><td>${yz(w[k])}</td><td>${ad.n&&ad[k]!=null?ad[k]+'/'+ad.n:'—'}</td></tr>`).join('')+`</table>
    <div class=oz>${L('5 dk bloklarla; yalnız dinlediğin satırlar sayıldı.')}${j.havuz?' '+L('{n} ses parçası eğitim havuzuna arka planda ekleniyor.',{n:j.havuz}):''}</div><div class=oz id=snsz></div>`;$('sn').showModal()
   // düzeltmelerden çıkan sözlük adayları öğrenme döngüsü çalışınca gelir: birkaç kez bak
   szIzle([3000,8000,15000,30000],()=>{const n=szBekleyen();const e=$('snsz');if(!e||!n)return;e.textContent='';const b=document.createElement('button');b.type='button';b.textContent=L('Sözlük adaylarına bak ({n})',{n});b.onclick=()=>{$('sn').close();szAc()};e.append(L('Düzeltmelerinden sözlük adayı çıktı.')+' ',b)})}
@@ -252,7 +253,7 @@ function kur(){const T=(id,m)=>{$(id).textContent=L(m)}
   T('bsl','Döküm kontrolü');T('sZ','Zaman sırası');T('sP','Öncelik sırası');T('lo','Seçince kendiliğinden çal');T('li','Bitince sonrakine geç');T('bit','Bitir ve kaydet');T('snh','Kaydedildi');T('snk','Tamam');T('szh',SZ.tum?'Sözlük adayları · bütün toplantılar':'Sözlük adayları');T('szk','Kapat')
   $('szu').textContent=L('Düzeltmelerinden çıkan yazım farkları. "Sözlüğe ekle" dersen kural bundan sonra bütün dökümlerde uygulanır; yalnız bu konuşmaya özel düzeltmeyi (ör. "abone ol → abi") "Bu sefere özel" ile geç.')
   $('tp').title=$('tp').ariaLabel=L('Toplantı');$('g1').ariaLabel=L('Satır kümesi');$('g2').ariaLabel=L('Sıra');$('hz').title=$('hz').ariaLabel=L('Çalma hızı');document.title=L('Döküm kontrolü')+' · Suflor.me'
-  const K=[['Boşluk','çal / durdur'],['Enter','doğru, sonraki satır'],['E','düzelt (yazınca Enter kaydeder ve geçer, Esc vazgeçer)'],['1','Whisper\'ı al'],['2','Gemini\'yi al'],['3','Teams\'i al'],['↑ ↓','önceki / sonraki'],['R','yeniden çal'],['[ ]','hız'],['T','öncelikli ↔ tümü'],['S','sıra']]
+  const K=[['Boşluk','çal / durdur'],['Enter','doğru, sonraki satır'],['E','düzelt (yazınca Enter kaydeder ve geçer, Esc vazgeçer)'],['1','Whisper\'ı al'],['2','Gemini\'yi al'],['3','Teams\'i al'],['4','Claude Meetings\'i al'],['↑ ↓','önceki / sonraki'],['R','yeniden çal'],['[ ]','hız'],['T','öncelikli ↔ tümü'],['S','sıra']]
   $('ks').textContent='';K.forEach(([k,m],i)=>{if(i)$('ks').append(' · ');const e=document.createElement('kbd');e.textContent=k==='Boşluk'?L('Boşluk'):k;$('ks').append(e,' '+L(m))})
   bosYaz(L('Yükleniyor…'))}
 kur()

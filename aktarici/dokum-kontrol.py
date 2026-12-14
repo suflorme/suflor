@@ -7,7 +7,7 @@
 import bisect
 import hashlib
 import shutil
-DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 3  # 2 (14 Aralık): Gemini önerisi sözcük hizalamasıyla; 3: Teams önerisi de; eski plan açılınca yenilenir (dk_plan_al)
+DK_PLAN, DK_DURUM, DK_ELLE, DK_OLCUM, DK_SURUM = "kontrol-plan.json", "kontrol-durum.json", "duzeltme-elle.json", "dokum-olcum.jsonl", 4  # 2 (14 Aralık): Gemini önerisi sözcük hizalamasıyla; 3: Teams önerisi de; 4: Claude Meetings önerisi (c); eski plan açılınca yenilenir (dk_plan_al)
 DK_HEDEF = 200; DK_BLOK_SN = 300; DK_BAND = 80
 DK_ALT_SABIT = 4.0; DK_DIS_PARCA = 8; DK_DIS_PAY = 20.0; DK_DIS_YAKIN = 8.0  # Teams/dış döküm hizalaması (_dk_dis_hizala): sabitleme bekleyişi (sn), dilim sözcüğü, eşleşen sözcük için zaman kaba sınırı, karşılıksız sözcük için (sn)
 DK_GEMINI_FARK = 0.22; DK_KARAR_PENCERE_SN = 40; DK_HIZ = 1.25; DK_KARAR_SN = 2.5  # tahmin: ses süresi / hız + satır başına karar süresi
@@ -15,7 +15,12 @@ DK_GERIDE_GUN = 7  # 12 Kasım: bitmemiş kontrol bu kadar günden eskiyse panod
 DK_BITIS_DK = 15; DK_BEKLE_SAAT = 3; DK_ARALIK_SN = 300; DK_TARAMA_GUN = 12
 DK_RX_AD = re.compile(r"^[^\W\d_][\w.\-]*$"); DK_SOZ_RX = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)?|\d+")
 DK_NEDEN_AD = {"gemini": "Gemini farklı", "gemini_bos": "Gemini boş", "atlandi": "Whisper atladı", "ad": "ad/terim", "ad_gemini": "ad Gemini'de farklı", "karar": "karar/iş", "dil": "dil uyuşmuyor",
-               "tekrar": "tekrar", "hiz": "hız tuhaf", "teams": "Teams farklı"}
+               "tekrar": "tekrar", "hiz": "hız tuhaf", "teams": "Teams farklı", "cm": "Claude Meetings farklı", "ad_cm": "ad Claude'da farklı"}
+DK_CM_PUAN = 2.0; DK_CM_UYUSMA = 2.0; DK_CM_AD_PUAN = 0.3  # Claude Meetings ayrışması: puan += DK_CM_PUAN × min(ce + cf, 1); birebir uyuşma −DK_CM_UYUSMA; Whisper'da olmayan bilinen ad +DK_CM_AD_PUAN
+# Gerekçe (14 Aralık, Claude Meetings dosyası olan 4 toplantıda dinlenen 453 satır, taban düzeltme oranı 0,51): ce+cf 0 → 0,06 (3/52); 0–0,2 → 0,22; 0,2–0,4 → 0,55; 0,4–0,7 → 0,66; 0,7+ → 0,71
+# (doyuyor: sınır 1). "cm" etiketli 0,68, etiketsiz 0,39. Toplantı etkisi ayıklanmış lojistik: Gemini farklı +0,75, ce+cf +0,44/birim, uyuşma −1,9, ad_cm +0,09 (ad_cm tek başına 0,64 ama
+# ayrışmayla örtüşüyor: hafif puan, etiket kullanıcıya ipucu). Claude Meetings sessiz parça 0,53 ≈ taban: puan yok. Sıralama isabeti (AUC) dört toplantıda 0,015–0,05 arttı (11 satırlık birinde 0,13).
+DK_CM_KLASOR = "claude-meetings"; DK_CM_SON_SN = 4.0; DK_CM_BOY = 20 * 1024 * 1024  # 14 Aralık: Claude Meetings dökümü (canli/claude-meetings/<toplantı>.jsonl); son satırın süresi; dosya üst sınırı
 def dk_acik():  # → (açık mı, neden)
     if AYAR.get("dokum_kontrol") is False: return False, "kapali"
     if not ("gelistirici_mi" in globals() and gelistirici_mi()): return False, "beta"
@@ -109,6 +114,36 @@ def _dk_altyazi(md, T0):  # canlı klasördeki <toplantı>.altyazi.log: captions
         except ValueError: t2 = t
         out.append((t, t2, str(j.get("speaker") or ""), str(j["text"])))
     return sorted(out)
+def _dk_claude_meetings(md, T0):  # 14 Aralık: canli/claude-meetings/<toplantı>.jsonl → [(t_bas, t_son, metin)] epoch, zaman sırasıyla; dosya yoksa ya da ad uygun değilse []
+    # Satır {"saat": "SS:DD:ss" yerel saat, "kim", "metin"}; tarih toplantı adının başında. Satırın sonu = sonraki satırın başı (son satır DK_CM_SON_SN). "kim" kullanılmaz (konuşmacı adı Mac'te kalır, öneri yalnız metin).
+    # Toplantı başlangıcından 2 saatten fazla önceki saat gece yarısını geçmiş sayılır (ertesi gün).
+    ad = str(md or "")[:-3] if str(md or "").endswith(".md") else ""
+    if not ad or ad != os.path.basename(ad) or ad.startswith(("_", ".")) or "\x00" in ad or not re.match(r"\d{4}-\d\d-\d\d-\d{4}", ad): return []
+    kok = os.path.realpath(_so_yol(DK_CM_KLASOR)); yol = os.path.realpath(os.path.join(kok, ad + ".jsonl"))
+    if os.path.dirname(yol) != kok or not os.path.isfile(yol): return []
+    try:
+        if os.path.getsize(yol) > DK_CM_BOY: return []
+        gun = datetime.date(int(ad[:4]), int(ad[5:7]), int(ad[8:10])); bas = datetime.datetime.combine(gun, datetime.time(int(ad[11:13]) % 24, int(ad[13:15]) % 60)).timestamp()
+    except (OSError, ValueError): return []
+    L = []
+    try:
+        for l in open(yol, encoding="utf-8", errors="replace"):
+            try: j = json.loads(l)
+            except ValueError: continue
+            if not isinstance(j, dict): continue
+            m = " ".join(str(j.get("metin") or "").split()); sa = re.fullmatch(r"(\d{1,2}):(\d\d)(?::(\d\d))?", str(j.get("saat") or "").strip())
+            if not m or not sa: continue
+            h, mi, sn = int(sa.group(1)), int(sa.group(2)), int(sa.group(3) or 0)
+            if h > 23 or mi > 59 or sn > 59: continue
+            t = datetime.datetime.combine(gun, datetime.time(h, mi, sn)).timestamp()
+            if t < bas - 7200: t = datetime.datetime.combine(gun + datetime.timedelta(days=1), datetime.time(h, mi, sn)).timestamp()
+            L.append((t, m))
+    except OSError: return []
+    L.sort(key=lambda x: x[0])
+    return [(t, max(t, L[i + 1][0]) if i + 1 < len(L) else t + DK_CM_SON_SN, m) for i, (t, m) in enumerate(L)]
+def _dk_ayrisma(a, b):  # Whisper sözcükleri a, dış döküm sözcükleri b → (a'da olup b'de olmayan oran, tersi); 5 harflik köklerle (ek farkı sayılmaz)
+    ka, kb = {x[:5] for x in a}, {x[:5] for x in b}
+    return sum(1 for x in a if x[:5] not in kb) / len(a), sum(1 for x in b if x[:5] not in ka) / len(b)
 def _dk_dis_hizala(P, satirlar):  # 14 Aralık: dış döküm (Teams altyazısı; ölçümde başka dökümler) → parçalara, Gemini'deki gibi sözcük hizalamasıyla (_hk_sozcuk_dagit, sozluk-hakem.py)
     # satirlar: [(t_bas, t_son, metin)] epoch. Teams satırı çok parçayı kapsar (medyan 8 sn, en çok 3,5 dk) ve zamanı yalnız başı ile sonudur: satırın tamamını tek parçaya yazmak öneriyi
     # komşu satırların sözcükleriyle dolduruyordu. Satır ~DK_DIS_PARCA sözcüklük dilimlere bölünür, her dilime aralık içinde doğrusal saat verilir; dilimler saate göre (çakışan konuşmacılar sırayla)
@@ -179,6 +214,7 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     G = _hk_gemini_hizala(P, H); alt = _dk_altyazi(md, T0)
     # Teams altyazısı → satır: 14 Aralık'tan sözcük hizalamasıyla (_dk_dis_hizala; eskiden satırın tamamı ilk görülme saatine en yakın tek parçaya yazılıyordu, Teams satırı çoğu kez 3–30 parçayı kapsar)
     TA = {i: m for i, (m, n) in enumerate(_dk_dis_hizala(P, [(t, t2, tx) for t, t2, _, tx in alt])) if n}
+    cm = _dk_claude_meetings(md, T0); CA = {i: m for i, (m, n) in enumerate(_dk_dis_hizala(P, cm)) if n}  # 14 Aralık: Claude Meetings dökümü aynı hizalamayla (dördüncü öneri)
     sat = []
     for i, p in enumerate(P):
         m = " ".join(str(p.get("metin") or "").split()); w = _dk_norm(m); kayit = p["dosya"] in H; ham = " ".join(str((H.get(p["dosya"]) or {}).get("metin") or "").split()); hw = _dk_norm(ham)
@@ -196,13 +232,19 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
             if fark >= DK_GEMINI_FARK and max(len(w), len(gw)) >= 3: ne.append("gemini"); puan += 2.5 + 0.5 * fark
         tw = _dk_norm(TA.get(i, ""))  # Teams: Whisper sözcüklerinin Teams'te bulunmayan oranı (te) ve tersi (tf); 5 harflik köklerle (ek farkı sayılmaz)
         if tw and w:
-            kt, kw = {x[:5] for x in tw}, {x[:5] for x in w}; te = sum(1 for x in w if x[:5] not in kt) / len(w); tf = sum(1 for x in tw if x[:5] not in kw) / len(tw)
+            te, tf = _dk_ayrisma(w, tw)
             puan += 2.5 * te + 2.5 * tf
             if te == 0 and tf == 0: puan -= 1.5  # Whisper ve Teams birebir uyuşuyor
             elif te >= 0.3 or tf >= 0.4: ne.append("teams")
-        sw = {_so_k(x) for x in w}; sg = {_so_k(x) for x in _dk_norm(g)}
+        cw = _dk_norm(CA.get(i, ""))  # Claude Meetings: Teams'teki gibi iki yönlü ayrışma; ağırlıklar ve gerekçesi DK_CM_PUAN satırında (14 Aralık ölçümü)
+        if cw and w:
+            ce, cf = _dk_ayrisma(w, cw); puan += DK_CM_PUAN * min(ce + cf, 1.0)
+            if ce == 0 and cf == 0: puan -= DK_CM_UYUSMA  # Whisper ve Claude Meetings birebir uyuşuyor
+            elif ce >= 0.3 or cf >= 0.4: ne.append("cm")
+        sw = {_so_k(x) for x in w}; sg = {_so_k(x) for x in _dk_norm(g)}; sc = {_so_k(x) for x in cw}
         if sw & adlar: ne.append("ad"); puan += 0.3
         elif sg & adlar: ne.append("ad_gemini"); puan += 1.0
+        if (sc & adlar) - sw: ne.append("ad_cm"); puan += DK_CM_AD_PUAN  # Claude Meetings'te Whisper'da olmayan bilinen ad/terim var
         if w and any(abs(p["t0"] - k) <= DK_KARAR_PENCERE_SN for k in karar): ne.append("karar"); puan += 1.5
         if w and p.get("dil") and p.get("dil_istek") and p["dil"] != p["dil_istek"]: ne.append("dil"); puan += 0.3
         if _dk_tekrar(w): ne.append("tekrar"); puan += 2.0
@@ -210,13 +252,13 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
         if w and sn >= 1.5 and (len(w) / sn > 5.5 or (sn >= 3 and len(w) / sn < 0.4)): ne.append("hiz"); puan += 1.0
         if p["kanal"] == "ben": puan -= 1.5  # kendi mikrofonu: yakın ses, düzeltme oranı daha düşük
         sat.append({"d": p["dosya"], "k": p["kanal"], "s": _dk_saat(p["t0"]), "o": round(p["t0"] - T0, 2), "n": round(sn, 2), "m": m, "g": g if " ".join(_dk_norm(g)) != " ".join(w) else "",
-                    "t": TA.get(i, "")[:400], "ne": ne, "p": round(puan, 2), "e": kayit})
+                    "t": TA.get(i, "")[:400], "c": CA.get(i, "")[:400], "ne": ne, "p": round(puan, 2), "e": kayit})
     sirali = sorted((s for s in sat if s["p"] > 1.0), key=lambda s: (-s["p"], s["o"]))
     hedef = int(AYAR.get("dokum_kontrol_satir") or DK_HEDEF); sec = {s["d"] for s in sirali[:hedef]}
     tahmin = lambda L: round(sum(s["n"] / DK_HIZ + DK_KARAR_SN for s in L) / 60, 1)
     tam = any(f.startswith("tam") and f.endswith((".m4a", ".wav")) for f in os.listdir(kl))
     if not tam and "_tp_tam_json" in globals(): tam = bool(_tp_tam_json(md[:-3])) or os.path.isfile(_tp_m4a(md[:-3]))  # 12 Aralık: tam kayıt canli/toplantilar/<id>/ altında (toplantilar.py kaynak bulucu)
-    plan = {"surum": DK_SURUM, "toplanti": md, "t0": T0, "uretildi": datetime.datetime.now().isoformat(timespec="seconds"), "hakem": bool(hson), "teams": bool(alt), "tam": tam,
+    plan = {"surum": DK_SURUM, "toplanti": md, "t0": T0, "uretildi": datetime.datetime.now().isoformat(timespec="seconds"), "hakem": bool(hson), "teams": bool(alt), "claude_meetings": bool(cm), "tam": tam,
             "satirlar": sat, "oncelikli": [s["d"] for s in sat if s["d"] in sec], "tahmin_dk": {"oncelikli": tahmin([s for s in sat if s["d"] in sec]), "tumu": tahmin(sat)}}
     if kaydet: _so_yaz(os.path.join(kl, DK_PLAN), json.dumps(plan, ensure_ascii=False), 0o600)
     return plan
@@ -271,16 +313,18 @@ def dk_olcum(md, kl, plan, duz, din):  # → ölçüm kaydı (yalnız sayı; top
         if p["dosya"] in H: ref_g.append((b, rw, f)); Gm[b] += _dk_norm(G[i][0])
         else: ref_g.append((b, wm, False)); Gm[b] += wm  # hakem kaydı yok (kırpıldı): Gemini için hata sayılmaz
     alt = _dk_altyazi(md, T0); TH = _dk_dis_hizala(P, [(t, t2, tx) for t, t2, _, tx in alt])  # 14 Aralık: Teams sözcükleri de hizalandığı parçanın bloğuna
-    for i, p in enumerate(P): Tm[blok(p["t0"])] += _dk_norm(TH[i][0])
+    cm = _dk_claude_meetings(md, T0); CH = _dk_dis_hizala(P, cm); Cm = collections.defaultdict(list)  # 14 Aralık: Claude Meetings dökümü de aynı hizalamayla
+    for i, p in enumerate(P): Tm[blok(p["t0"])] += _dk_norm(TH[i][0]); Cm[blok(p["t0"])] += _dk_norm(CH[i][0])
     sis = {"whisper": (ref, W)}
     if any(p["dosya"] in H for p in P): sis["gemini"] = (ref_g, Gm)  # kaynağı olmayan sistem ölçülmez (null)
     if alt: sis["teams"] = (ref, Tm)
-    r = dk_hata_oranlari(sis, adlar); r = {a: r.get(a, {"hata": 0, "n": 0, "eksik": None, "fazla": None, "ad_n": 0, "ad_hit": None}) for a in ("whisper", "gemini", "teams")}
+    if cm: sis["claude_meetings"] = (ref, Cm)
+    r = dk_hata_oranlari(sis, adlar); r = {a: r.get(a, {"hata": 0, "n": 0, "eksik": None, "fazla": None, "ad_n": 0, "ad_hit": None}) for a in ("whisper", "gemini", "teams", "claude_meetings")}
     oran = lambda a, b: round(a / b, 4) if b else None
     sn = sum(S[x]["n"] for x in din if x in S); dz = [x for x in duz if x in din and x in S and " ".join(_dk_norm(duz[x])) != " ".join(_dk_norm(S[x]["m"]))]
     return {"t": datetime.datetime.now().isoformat(timespec="seconds"), "toplanti": md[:15], "tarih": md[:10], "dinlenen": len(din & set(S)), "toplam": len(S), "oncelikli": len(plan["oncelikli"]),
             "oncelikli_dinlenen": len(set(plan["oncelikli"]) & din), "duzeltme": len(dz), "sn_dinlenen": round(sn, 1), "kelime": r["whisper"]["n"], "gemini_kelime": r["gemini"]["n"],
-            "teams_altyazi": len(alt), "tam_kayit": bool(plan.get("tam")), "hakem": bool(plan.get("hakem")),
+            "teams_altyazi": len(alt), "claude_meetings_satir": len(cm), "tam_kayit": bool(plan.get("tam")), "hakem": bool(plan.get("hakem")),
             "wer": {a: oran(r[a]["hata"], r[a]["n"]) for a in r}, "torba": {a: {"eksik": r[a]["eksik"], "fazla": r[a]["fazla"]} for a in r},
             "ad": {"n": r["whisper"]["ad_n"], **{a: r[a]["ad_hit"] for a in r}}}
 def dk_olcum_yaz(kayit, kok=None):  # toplantı başına tek satır: aynı başlangıç dakikasının eski satırı yenisiyle değişir
@@ -361,7 +405,7 @@ def dk_bitir(ad, kuru_kok=None):  # kaydet düğmesi: duzeltme-elle.json + ölç
     d["bitti"] = datetime.datetime.now().isoformat(timespec="seconds"); d["kapatma"] = None; _so_yaz(os.path.join(kl, DK_DURUM), json.dumps(d, ensure_ascii=False), 0o600)
     if "so_tetik" in globals(): so_tetik()  # öğrenen sözlük bu toplantıyı elle düzeltmeyle yeniden işler (so_bekleyen)
     if kuru_kok is None and duz: threading.Thread(target=dk_temiz_yenile, args=(md,), daemon=True, name="dk-temiz").start()
-    print(f"DÖKÜM KONTROLÜ: kaydedildi · {len(din)} satır dinlendi · {len(e['duzeltmeler'])} düzeltme · hata Whisper {kayit['wer']['whisper']} Gemini {kayit['wer']['gemini']} Teams {kayit['wer']['teams']} · havuza {havuz} satır")
+    print(f"DÖKÜM KONTROLÜ: kaydedildi · {len(din)} satır dinlendi · {len(e['duzeltmeler'])} düzeltme · hata Whisper {kayit['wer']['whisper']} Gemini {kayit['wer']['gemini']} Teams {kayit['wer']['teams']} Claude Meetings {kayit['wer']['claude_meetings']} · havuza {havuz} satır")
     return {"ok": True, "dinlenen": len(din), "duzeltme": len(e["duzeltmeler"]), "olcum": kayit, "havuz": havuz}
 # --- hazırlık döngüsü ve panoya görünüm -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 def dk_bekleyen(simdi=None):  # plan hazırlanacak toplantılar (klasör adları): biten, ses arşivi var, gerçek, gizli değil, planı yok; hakem bitti ya da hakem çalışmayacak/uzun süre geçti
@@ -402,7 +446,7 @@ def dk_tur():
     return n
 DK_OLAY = threading.Event(); DK_GOR = {"v": None, "zt": 0}
 def dk_tetik(): DK_OLAY.set()
-def dk_liste(bugun=None):  # → [{ad, tarih, satir, oncelikli, dinlenen, duzeltme, tahmin_dk, bitti, kapatma, geride, yas_gun, hakem, teams}] yeniden eskiye; yalnız planı hazır toplantılar
+def dk_liste(bugun=None):  # → [{ad, tarih, satir, oncelikli, dinlenen, duzeltme, tahmin_dk, bitti, kapatma, geride, yas_gun, hakem, teams, claude_meetings}] yeniden eskiye; yalnız planı hazır toplantılar
     # geride: bitmemiş ve dk_gun_sinir() günden eski (toplantı tarihi klasör adından) — pano göstermez; kapatma: "elle" (kullanıcı × ile kapattı) ya da None
     acik, _ = dk_acik()
     if not acik: return []
@@ -419,7 +463,7 @@ def dk_liste(bugun=None):  # → [{ad, tarih, satir, oncelikli, dinlenen, duzelt
         except ValueError: yas = None
         out.append({"yas_gun": yas, "geride": bool(not d["bitti"] and yas is not None and yas > sinir), "kapatma": d["kapatma"], **{"ad": ad, "baslik": ad[16:].replace("-", " ") or ad, "tarih": ad[:10], "saat": ad[11:13] + ":" + ad[13:15] if re.match(r"\d{4}-\d\d-\d\d-\d{4}", ad) else "", "satir": len(plan["satirlar"]), "oncelikli": n_on,
                     "oncelikli_dinlenen": len(set(plan.get("oncelikli") or []) & din), "dinlenen": len(din), "duzeltme": len(d["duz"]), "tahmin_dk": (plan.get("tahmin_dk") or {}).get("oncelikli"), "bitti": d["bitti"],
-                    "hakem": bool(plan.get("hakem")), "teams": bool(plan.get("teams"))}})
+                    "hakem": bool(plan.get("hakem")), "teams": bool(plan.get("teams")), "claude_meetings": bool(plan.get("claude_meetings"))}})
     return out
 def dk_view():  # /status dokum_kontrol: panoda "Döküm kontrolü" (yalnız geliştirici + ses arşivi açık); 30 sn önbellek (kaydet/bitir sıfırlar)
     if not dk_acik()[0]: return None

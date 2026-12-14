@@ -51,8 +51,8 @@ P += [("karsi", "bu hafta stok sayımı bitiyor", "bu hafta stok sayımı bitiyo
       ("karsi", "cuma günü rapor hazır olacak", "rapor hazır olacak", 2.0, False)]                                  # 13
 P += [("ben" if i % 3 == 0 else "karsi", FILLER[i % 7], FILLER[i % 7], 1.5, False) for i in range(14, 30)]
 P += [("karsi", "uzakta bir cümle daha geldi burada", None, 2.0, False)]                                           # 30: hakem kaydı yok
-def toplanti(ad, p=P, gizli=False, yapi_saat=None, yas_dk=90):
-    md = f"2026-11-04-0900-{ad}.md"; kl = os.path.join(canli, "ses-arsivi", md[:-3]); os.makedirs(kl)
+def toplanti(ad, p=P, gizli=False, yapi_saat=None, yas_dk=90, on="2026-11-04-0900"):
+    md = f"{on}-{ad}.md"; kl = os.path.join(canli, "ses-arsivi", md[:-3]); os.makedirs(kl)
     satirlar = [{"id": f"{ad}/{i}", "speaker": "Konuşmacı", "time": "09:00:00", "text": t, "kanal": "karsi" if i % 2 == 0 else "ben", "src": "whisper"} for i, (k, t, g, sn, u) in enumerate(p)]
     with open(os.path.join(canli, md[:-3] + ".jsonl"), "w", encoding="utf-8") as f: f.write("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in satirlar))
     open(os.path.join(canli, md), "w", encoding="utf-8").write(f"# Canlı transkript — {ad}\n\n| Saat | Konuşmacı | Metin | İşaret |\n|---|---|---|---|\n" + ("| 09:00:00 | **GİZLİ** | açıldı — kapanana kadar hiçbir şey kaydedilmez | |\n" if gizli else "")
@@ -89,6 +89,7 @@ try:
     AYAR["dokum_kontrol_satir"] = 12
     kl = os.path.join(canli, "ses-arsivi", md[:-3]); plan = N["dk_plan_uret"](md)
     S = {s["d"]: s for s in plan["satirlar"]}; sat = plan["satirlar"]; ne = lambda i: S[[s["d"] for s in sat if s["o"] == round(i * 7, 2)][0]]["ne"] if any(s["o"] == round(i * 7, 2) for s in sat) else None
+    ok("Claude Meetings dosyası yokken eski davranış: plan bayrağı kapalı, öneri boş, yeni etiket yok", plan["claude_meetings"] is False and all(s["c"] == "" and not {"cm", "ad_cm"} & set(s["ne"]) for s in plan["satirlar"]))
     ok("plan dosyası yazıldı (0600) ve hakem/teams/tam bilgisi", os.path.exists(os.path.join(kl, "kontrol-plan.json")) and oct(os.stat(os.path.join(kl, "kontrol-plan.json")).st_mode & 0o777) == "0o600" and plan["hakem"] and plan["teams"] and not plan["tam"])
     ok("Whisper ve Gemini'nin ikisi de boş satır listede yok; 31 parçanın hepsi sesli", len(sat) == 31 or len(sat) == 30, str(len(sat)))
     ok("hemfikir satır etiketsiz", ne(20) == [] and ne(25) == [] and ne(27) == [])
@@ -146,7 +147,8 @@ try:
     # Whisper hatası: Belvora→Pelvora (1) + atlanan satırın 3 sözcüğü + Kalvoro→Kalvero (1) = 5; Gemini: Gemini boş satırı (3 sözcük) — hakem kaydı olduğu için sayılır; kayma blokta sıfır
     ok("ölçüm: Whisper hatası beklenen sayıda (5 sözcük)", abs(o["wer"]["whisper"] - 5 / kelime) < 1e-3, f"{o['wer']['whisper']} ≠ {5 / kelime}")
     ok("ölçüm: Gemini kayması blokta hata sayılmaz; yalnız boş kalan satır (3 sözcük) + Kalvero satırı Gemini'de doğru", abs(o["wer"]["gemini"] - 3 / kelime) < 1e-3, f"{o['wer']['gemini']} ≠ {3 / kelime}")
-    ok("ölçüm: Teams alanı var (satır 0-2 altyazılı), torba ve ad isabeti sayıları", o["teams_altyazi"] == 3 and set(o["torba"]) == {"whisper", "gemini", "teams"} and "n" in o["ad"] and o["tam_kayit"] is False)
+    ok("ölçüm: Teams alanı var (satır 0-2 altyazılı), torba ve ad isabeti sayıları", o["teams_altyazi"] == 3 and set(o["torba"]) == {"whisper", "gemini", "teams", "claude_meetings"} and "n" in o["ad"] and o["tam_kayit"] is False
+       and o["wer"]["claude_meetings"] is None and o["claude_meetings_satir"] == 0, str(o["wer"]))
     N["dk_olcum_yaz"](dict(o, dinlenen=10))
     ok("aynı toplantının ölçümü yenilenir (çoğalmaz)", len(open(os.path.join(canli, "dokum-olcum.jsonl"), encoding="utf-8").read().splitlines()) == 1)
     ok("duzeltme-elle.json dinlenen listesi olmayan eski biçim okunur (ilk N satır)", (lambda x: x is not None)(N["dk_elle_oku"](kl)))
@@ -276,6 +278,40 @@ try:
     ok("plan: uzun Teams satırı satırlara bölünür; 'Teams farklı' yalnız gerçekten farklı satırda (burada hiçbiri)",
        [s["t"] for s in S_] == [P[0][1], P[1][1], P[2][2]] and not any("teams" in s["ne"] for s in S_) and pt_["surum"] == N["DK_SURUM"] >= 3, str([(s["t"], s["ne"]) for s in S_]))
     shutil.rmtree(kt_); [os.remove(os.path.join(canli, mt_[:-3] + e_)) for e_ in (".md", ".jsonl", ".altyazi.log")]
+    # 4e) 14 Aralık: Claude Meetings dökümü dördüncü öneri (canli/claude-meetings/<toplantı>.jsonl; saat yerel, tarih adın başında). Kurgu ad ve metin.
+    cmk = os.path.join(canli, "claude-meetings"); os.makedirs(cmk, exist_ok=True)
+    def cm_yaz(ad, satirlar): open(os.path.join(cmk, ad + ".jsonl"), "w", encoding="utf-8").write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in satirlar))
+    sa_ = lambda x: datetime.datetime.fromtimestamp(T0 + x).strftime("%H:%M:%S"); on_ = datetime.datetime.fromtimestamp(T0).strftime("%Y-%m-%d-%H%M")
+    mc = toplanti("Kurgu-CM", on=on_); klc = os.path.join(canli, "ses-arsivi", mc[:-3]); p0 = N["dk_plan_uret"](mc, kaydet=False)
+    CMM = {i: (P[i][2] or P[i][1]) for i in range(14)}; CMM[2] = "Pelvora ekranında stok görünmüyor bugün"; CMM[12] = "yarın sabah kargo depoya ulaşacak"; CMM[7] = P[7][1]
+    cm_yaz(mc[:-3], [{"saat": sa_(i * 7), "kim": "Kurgu Kisi", "metin": CMM[i]} for i in range(14)] + [{"saat": "xx", "metin": "bozuk"}, "dizi", {"saat": sa_(200), "metin": ""}])
+    cml = N["_dk_claude_meetings"](mc, T0)
+    ok("Claude Meetings okuma: geçerli 14 satır, saat yerel → epoch, satır sonu sonraki satırın başı, son satır birkaç sn", len(cml) == 14 and abs(cml[0][0] - int(T0)) <= 1 and cml[0][1] == cml[1][0] and cml[-1][1] - cml[-1][0] == N["DK_CM_SON_SN"], str(cml[:2]))
+    ok("Claude Meetings okuma: güvensiz ad boş döner (yol gezintisi, alt klasör, nokta/alt çizgiyle başlayan, tarihsiz)",
+       all(N["_dk_claude_meetings"](x, T0) == [] for x in ("../" + mc, "ses-arsivi/" + mc, "_" + mc, "." + mc, "Kurgu-CM.md", mc[:-3], "")))
+    cm_yaz("2026-11-04-2350-Kurgu-Gece", [{"saat": "23:59:58", "metin": "bir"}, {"saat": "00:00:03", "metin": "iki"}])
+    g_ = N["_dk_claude_meetings"]("2026-11-04-2350-Kurgu-Gece.md", 0); os.remove(os.path.join(cmk, "2026-11-04-2350-Kurgu-Gece.jsonl"))
+    ok("Claude Meetings okuma: gece yarısını geçen satır ertesi güne (5 sn sonra)", len(g_) == 2 and g_[1][0] - g_[0][0] == 5 and g_[0][1] == g_[1][0], str(g_))
+    pc = N["dk_plan_uret"](mc, kaydet=False); Sc = {s["o"]: s for s in pc["satirlar"]}; S0 = {s["o"]: s for s in p0["satirlar"]}
+    ok("plan: Claude Meetings bayrağı ve satıra hizalanmış öneri (c)", pc["claude_meetings"] is True and Sc[0.0]["c"] == P[0][1] and Sc[14.0]["c"] == CMM[2] and Sc[84.0]["c"] == CMM[12], str((Sc[0.0]["c"], Sc[14.0]["c"])))
+    ok("plan: ayrışan satırda 'cm' etiketi ve puan artar", "cm" in Sc[84.0]["ne"] and Sc[84.0]["p"] > S0[84.0]["p"] + 1.5, str((Sc[84.0]["ne"], Sc[84.0]["p"], S0[84.0]["p"])))
+    ok("plan: Claude Meetings'te Whisper'da olmayan bilinen ad → 'ad_cm' etiketi (Belvora/Pelvora)", "ad_cm" in Sc[14.0]["ne"], str(Sc[14.0]["ne"]))
+    ok("plan: birebir uyuşan satırda puan DK_CM_UYUSMA kadar düşer, etiket yok", abs(Sc[49.0]["p"] - (S0[49.0]["p"] - N["DK_CM_UYUSMA"])) < 1e-6 and not {"cm", "ad_cm"} & set(Sc[49.0]["ne"]), str((Sc[49.0], S0[49.0]["p"])))
+    ok("plan: Claude Meetings satırı olmayan parçada öneri boş, puan değişmez", Sc[140.0]["c"] == "" and Sc[140.0]["p"] == S0[140.0]["p"], str(Sc[140.0]))
+    ok("plan: öneri 400 karakterle sınırlı", all(len(s["c"]) <= 400 for s in pc["satirlar"]))
+    # eski sürüm plan (Claude Meetings önerisi yok) açılınca bir kez yenilenir; kullanıcının işi korunur
+    p3 = json.loads(json.dumps(p0)); p3["surum"] = 3; p3.pop("claude_meetings", None); [s.pop("c", None) for s in p3["satirlar"]]; dc_ = Sc[14.0]["d"]
+    json.dump(p3, open(os.path.join(klc, "kontrol-plan.json"), "w"), ensure_ascii=False)
+    json.dump({"dinlenen": [dc_], "duz": {dc_: "Pelvora ekranında stok yok"}, "konum": dc_, "mod": "tumu"}, open(os.path.join(klc, "kontrol-durum.json"), "w"), ensure_ascii=False)
+    jc = N["dk_istek"]("/dokum-kontrol/plan", f"/dokum-kontrol/plan?t={mc[:-3]}"); yc = jc["plan"]
+    ok("sürüm 3 plan yenilenir: sürüm 4, Claude Meetings önerisi geldi, düzeltme/dinlenen/konum/mod korunur, dinlenen satır öncelikli kalır",
+       yc["surum"] == N["DK_SURUM"] == 4 and yc["claude_meetings"] and {s["d"]: s for s in yc["satirlar"]}[dc_]["c"] == CMM[2] and jc["durum"]["duz"] == {dc_: "Pelvora ekranında stok yok"}
+       and jc["durum"]["konum"] == dc_ and jc["durum"]["mod"] == "tumu" and dc_ in yc["oncelikli"] and json.load(open(os.path.join(klc, "kontrol-plan.json")))["surum"] == 4, str(yc["surum"]))
+    ok("liste: Claude Meetings bayrağı", any(x["ad"] == mc[:-3] and x["claude_meetings"] for x in N["dk_liste"]()))
+    oc = N["dk_olcum"](mc, klc, yc, {Sc[84.0]["d"]: CMM[12]}, {Sc[84.0]["d"], Sc[0.0]["d"]})  # dinlenen satırda doğru metin Claude Meetings'inki
+    ok("ölçüm: Claude Meetings sistemi (satır sayısı, hata oranı; uyuşan dökümde Whisper'dan az hata)", oc["claude_meetings_satir"] == 14 and oc["wer"]["claude_meetings"] is not None
+       and oc["wer"]["claude_meetings"] < oc["wer"]["whisper"] and oc["ad"]["claude_meetings"] is not None and "Kurgu" not in json.dumps(oc), str(oc["wer"]))
+    shutil.rmtree(klc); os.remove(os.path.join(cmk, mc[:-3] + ".jsonl")); [os.remove(os.path.join(canli, mc[:-3] + e_)) for e_ in (".md", ".jsonl", ".altyazi.log")]
     # eski sürüm plan (kaymış öneri) açılınca yenilenir; kullanıcının düzeltmesi, dinlediği satır ve öncelikli listedeki ilerlemesi korunur
     mu = toplanti("Kurgu-Yukselt"); klu = os.path.join(canli, "ses-arsivi", mu[:-3]); pu = N["dk_plan_uret"](mu); pyol = os.path.join(klu, "kontrol-plan.json")
     eski = json.loads(json.dumps(pu)); eski["surum"] = 1; d12 = [s["d"] for s in eski["satirlar"] if s["o"] == 84.0][0]; d0 = eski["satirlar"][0]["d"]
