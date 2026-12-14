@@ -437,8 +437,6 @@ def dk_ses(ad, dosya):  # → wav baytları ya da None; yalnız plandaki satır�
 # biçimde cevap.jsonl'e satır olarak eklenir (kaynak_turu "kullanici" → katman kaynağı "ohot:kullanici") ve öğrenme döngüsü tetiklenir; karar yolu (so_karar) aynıdır.
 # Sorusu yazılmamış aday (bekliyor, ör. kapali_kume_disi): yeni soru üretmek defteri yazmak demek (öğrenme döngüsüyle yarışır); bunun yerine cevap aday kimliğiyle yazılır,
 # so_karar soru kimliği olmayan adayda aday kimliğine bakar. Defter burada yalnız okunur.
-DK_SO_ID_RX = re.compile(r"a[0-9a-f]{8}(?:-\d{1,4})?"); DK_SO_BICIM_RX = re.compile(r"[\w .'’&+-]+")  # biçim deseni so_cevaplar ile aynı
-DK_SO_ACIK = ("soruldu", "bekliyor", "bulunamadi")
 def _dk_so_uygun(a, md, cev):  # → (kimlik, kullanıcı cevabı ya da None) — bu toplantıda kanıtı olan ve sayfada gösterilecek aday; değilse None
     if not any(k.get("toplanti") == md for k in a.get("kanit") or []): return None
     kid = a.get("soru_id") or a["id"]; c = cev.get(kid); kul = c if c and c.get("kaynak_turu") == "kullanici" else None
@@ -472,23 +470,11 @@ def dk_so_adaylar_tum():  # GET /dokum-kontrol/sozluk?t=* → bütün toplantıl
             break
     out.sort(key=lambda x: (x["cevap"] is not None, not x["elle"], tuple(-ord(c) for c in x["tarih"]), x["yanlis"].lower()))
     return {"ok": True, "adaylar": out, "tum": True}
-def dk_so_cevap(ad, p):  # POST /dokum-kontrol {islem: sozluk, t, id, sonuc: dogru|yanlis|bulunamadi, dogru_bicim?} → cevap.jsonl satırı + so_tetik
-    kid, sonuc = str(p.get("id") or ""), p.get("sonuc")
-    if not DK_SO_ID_RX.fullmatch(kid): return {"ok": False, "err": "id"}
-    if sonuc not in SO_SONUC: return {"ok": False, "err": "sonuc"}
-    db = p.get("dogru_bicim") or ""
-    if not isinstance(db, str): return {"ok": False, "err": "dogru_bicim"}
-    db = " ".join(db.split())
-    if db and (len(db) > 60 or not DK_SO_BICIM_RX.fullmatch(db)): return {"ok": False, "err": "dogru_bicim"}
+def dk_so_cevap(ad, p):  # POST /dokum-kontrol {islem: sozluk, t, id, sonuc: dogru|yanlis|bulunamadi, dogru_bicim?} → cevap.jsonl satırı + so_tetik (14 Aralık: yazma, denetim ve tetik so_cevap_yaz'da — Sözlük onayıyla tek kod)
+    kid = str(p.get("id") or "")
+    if not SO_CEVAP_ID_RX.fullmatch(kid): return {"ok": False, "err": "id"}
     md = ad + ".md"; cev = so_cevaplar(); a = next((a for a in _so_defter_oku().values() if (_dk_so_uygun(a, md, cev) or ("",))[0] == kid), None)
-    if a is None: return {"ok": False, "err": "aday"}
-    if a.get("durum") not in DK_SO_ACIK: return {"ok": False, "err": "karar_verildi", "durum": a.get("durum")}  # kabul/ret sonrası: geri alma ayrı (toplanti-claude.py sozluk --geri-al)
-    if sonuc != "dogru" or db == a["dogru"]: db = ""
-    satir = {"id": kid, "t": datetime.datetime.now().isoformat(timespec="seconds"), "sonuc": sonuc, **({"dogru_bicim": db} if db else {}), "tur": "", "kaynak_turu": "kullanici"}
-    _so_ekle(os.path.join(so_kanal_kur(), "cevap.jsonl"), json.dumps(satir, ensure_ascii=False) + "\n")
-    if "so_tetik" in globals(): so_tetik()  # döngü cevap dosyasının değişme saatinden yeniden çalışır (canlı toplantıda bekler)
-    print(f"DÖKÜM KONTROLÜ: sözlük adayı cevaplandı ({sonuc})")
-    return {"ok": True, "id": kid, "sonuc": sonuc}
+    return so_cevap_yaz(a, kid, p.get("sonuc"), p.get("dogru_bicim") or "", "DÖKÜM KONTROLÜ")
 def dk_istek(yol, tam_yol):  # GET /dokum-kontrol/liste | /dokum-kontrol/plan?t=<klasör> | /dokum-kontrol/sozluk?t=<klasör>
     from urllib.parse import urlsplit, parse_qs
     sorgu = parse_qs(urlsplit(tam_yol).query); acik, neden = dk_acik()

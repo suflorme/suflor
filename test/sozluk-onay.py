@@ -85,7 +85,7 @@ try:
     ok("cevabı okuyan so_cevaplar aynı satırları görür; cevaplananlar bekleyenden düşer", ns["so_cevaplar"]()["a10000001-1"]["dogru_bicim"] == "Kalendix Pro"
        and [x["id"] for x in ns["so_onay_bekleyen"]()] == ["a10000003-1"])
     dk = open(os.path.join(AK, "dokum-kontrol.py"), encoding="utf-8").read()
-    ok("döküm kontrolünün cevap satırı aynı alanlarla (birleştirilene dek iki yer; bkz. so_cevap_yaz)", '"sonuc": sonuc, **({"dogru_bicim": db} if db else {}), "tur": "", "kaynak_turu": "kullanici"}' in dk
+    ok("döküm kontrolü cevabı ortak so_cevap_yaz ile yazar (kopya satır yok)", "return so_cevap_yaz(" in dk and '"kaynak_turu": "kullanici"' not in dk
        and '"sonuc": sonuc, **({"dogru_bicim": db} if db else {}), "tur": "", "kaynak_turu": "kullanici"}' in open(os.path.join(AK, "sozluk-ogren.py"), encoding="utf-8").read())
 
     # --- 2) yalıtılmış aktarıcı ----------------------------------------------------------------------------------------------------------------------------------------------
