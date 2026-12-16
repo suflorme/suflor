@@ -897,7 +897,7 @@ def _isci_dongu():
         w["istem_dusen"] = j.get("istem_dusen", 0)
         w["durgun_max"] = max(w.get("durgun_max") or 0, round(is_["t_wh"] - is_["t_al"], 1))  # tek parçanın en uzun işçi süresi (6 Ekim: 47 sn tıkanma)
         sonuc = "uydurma" if j.get("atlanan") else "bos"
-        if metin and is_.get("dil_kilit") and dk_cokme(metin, j.get("lp"), j.get("kp")): print(f"WHISPER: dil kilidi şüphesi ({is_.get('kanal')} kanalı, '{metin}' lp {j.get('lp')} kp {j.get('kp')} süre {round(is_.get('t1', 0) - is_.get('t0', 0), 2)} sn) — metin boş bırakıldı")  # 27 Kasım: süre eşik ölçümü için; metin = ""; is_["kilit_supheli"] = True
+        if metin and is_.get("dil_kilit") and dk_cokme(metin, j.get("lp"), j.get("kp")): print(f"WHISPER: dil kilidi şüphesi ({is_.get('kanal')} kanalı, '{metin}' lp {j.get('lp')} kp {j.get('kp')} süre {round(is_.get('t1', 0) - is_.get('t0', 0), 2)} sn) — yalnız ölçüm, metin korundu")  # 27 Kasım'dan beri yalnız ölçüm: metin silinmez (silme kapalı; 16 Aralık: mesaj "boş bırakıldı" diyordu, beta raporunda gerçek "Evet"ler silinmiş sanıldı — 14 Aralık'ta üç vakanın biri açıkça kullanıcının kendi sözüydü, silme açılmamalı)
         if j.get("atilan"):  # süzgecin attığı metin (v0.32.12): uydurma listesini kendi kayıtlarımızdan büyütmek için; yalnız bu Mac'te, döndürülür
             try: _log("uydurma-adaylari.jsonl", {"t": round(time.time(), 1), "kanal": is_.get("kanal"), "atilan": j["atilan"], "satir": bool(metin)})
             except Exception: pass
