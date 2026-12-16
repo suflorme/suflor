@@ -120,8 +120,10 @@ ak["YANKI_KARSI"].append((10.0, 13.0, ak["_yk"]("Bütçeyi gelecek hafta netleş
 wy = ak["whisper_yaz"]; ECHO = "Bütçeyi gelecek hafta netleştireceğiz teklif cuma gelir"
 bak("akış: bölgesiz (geri düşüş) yankı metni eskisi gibi atılır", wy(ben_is("a", 10.1, 13.0), ECHO) == "yanki")
 bak("akış: karşı sessizken (yankısız) aynı metin atılmaz, bekletilmez", wy(ben_is("b", 10.1, 13.0, "yankisiz", "karsi_sessiz"), ECHO) == "satir" and yaz[-1] == ("b", ECHO))
-# 14 Kasım: tutarlılık düşük ama karşı konuşuyorsa (ör. web'de Chrome AEC artığı) eski metin süzgeci güvence olarak çalışır
-bak("akış: tutarlılıkla yankısız ama karşı konuşurken metin süzgeci yine çalışır", wy(ben_is("b2", 10.1, 13.0, "yankisiz"), ECHO) == "yanki")
+# 14 Kasım'da tutarlılık düşük ama karşı konuşurken eski metin süzgeci "güvence" olarak çalışıyordu; 16 Aralık: kulaklıkta kullanıcının kısa sözlerini
+# atıyordu (yanlış YANKI kartı) → ses düzeyi yankısız dediyse metin süzgeci uygulanmaz (whisper-hat.py yanki_metin_kurali; test/yanki-toplanti.py)
+bak("akış: tutarlılıkla yankısız, karşı konuşurken de metin süzgeci uygulanmaz (16 Aralık)", wy(ben_is("b2", 10.1, 13.0, "yankisiz"), ECHO) == "satir" and yaz[-1] == ("b2", ECHO))
+bak("akış: yankısız bölgede kullanıcının tek \"Evet.\"i atılmaz", wy(ben_is("b3", 10.1, 11.0, "yankisiz"), "Evet.") == "satir" and yaz[-1] == ("b3", "Evet."))
 bak("akış: ara bölgede yankı sözcükleri çıkar, kullanıcının sözü yazılır", wy(ben_is("c", 10.1, 13.0, "ara"), "Bütçeyi gelecek hafta netleştireceğiz tamam ben bakarım") == "satir" and yaz[-1] == ("c", "tamam ben bakarım"), yaz[-1])
 bak("akış: ara bölgede tamamı yankıysa atılır (yankı sayılır)", wy(ben_is("d", 10.1, 13.0, "ara"), ECHO) == "yanki")
 ak["KANALLAR"]["karsi"] = type("K", (), {"konusuyor": True, "t0": 20.0})()

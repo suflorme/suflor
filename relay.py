@@ -2306,6 +2306,9 @@ def _baslat(p):
         if yeni and not ek_:  # konusuz yeni toplantı: ad takvimden, yoksa "<Platform> toplantısı HH:MM"
             k_ = yeni_toplanti_adi(p.get("platform") if p.get("platform") in PLATFORM_AD else None, haric=a.get("olay") or (TOPLANTI.get("onceki") or {}).get("olay")); p = dict(p, konu=k_)
     suren = not yeni and (a.get("durum") in ("algilandi", "suruyor") or (a.get("durum") == "bitiyor" and (not k_ or k_ == a.get("ad"))))
+    if not p.get("_ertelendi") and oturum_bayat():  # 16 Aralık: önceki toplantının sonunu bitirmiş, izlemeyen oturuma katılmaz (aynı ad dahil) — kapanır, yenisi açılır
+        print("BAŞLAT: önceki toplantının oturumu toplantı sonunu bitirmiş ve izlemiyor — kapatılıyor, yeni oturum açılacak")
+        toplanti_oturum_kapat("yeni başlatma")
     if not yeni and not p.get("_ertelendi") and (STATE.get("izle_seen") and time.time() - STATE["izle_seen"] < 60 or (topo_canli() and (not k_ or k_ == TOPO.get("konu") or suren))):
         try: a = toplanti_baslatta(k_, takvim_olay(str(p.get("olay") or "")) if p.get("olay") else None, p.get("platform") if p.get("platform") in PLATFORM_ANA else None, None) or {}  # kayıt yoksa ya da bitmekteyse
         except Exception as e: print(f"BAŞLAT: toplantı kaydı hatası {e.__class__.__name__}: {e}")

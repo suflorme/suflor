@@ -416,7 +416,7 @@ def whisper_view():
             "atlanan": w.get("atlanan", 0), "son_sn": w.get("son_sn"), "gecikme_max": w.get("gecikme_max"), "durgun_max": w.get("durgun_max"),
             "yavas": bool(w.get("yavas")), "parca": w.get("parca"), "eski_atlanan": w.get("eski_atlanan"), "birlesen": w.get("birlesen"),
             "motor": w.get("motor"), "istenen_motor": wh_motor(), "cpp": w.get("cpp"), **({"istem": w["istem_ozet"]} if w.get("istem_ozet") else {}),  # 4 Kasım: istem özeti {kip, terim, baglam, yasli} (istem kurulduysa)
-            "ses_model": STATE["ses_model"]["durum"], "yanki": w.get("yanki", 0), "yanki_tanima": w.get("yanki_tanima"), "yerel": yerel_ses_durum(), "yerel_akiyor": now - (STATE["yerel_ses"].get("son") or 0) < 5, "kumeler": {k: kume_adi(k) for k in sorted({k for _, _, k in KUME_BEKLEYEN} | set(KUME_AD))}}
+            "ses_model": STATE["ses_model"]["durum"], "yanki": w.get("yanki", 0), **yanki_toplanti_view(), "yanki_tanima": w.get("yanki_tanima"), "yerel": yerel_ses_durum(), "yerel_akiyor": now - (STATE["yerel_ses"].get("son") or 0) < 5, "kumeler": {k: kume_adi(k) for k in sorted({k for _, _, k in KUME_BEKLEYEN} | set(KUME_AD))}}
 # 3 Kasım (gerçek Teams denemesi: kullanıcı "Deniz T" + misafir hesabı "Deniz"): eski kural son altyazı konuşmacılarından ilk adı uyanı döndürüyordu; misafir son
 # konuştuysa "ben" o oldu, misafirin soruları kullanıcı sorusu sayıldı (karşı taraf onay kapısı atlandı). Sıra: tam ad (sadeleştirilmiş) → ayardaki adın her sözcüğü
 # altyazıdaki adın sözcüklerinin başı ("Deniz T" → "Deniz Txxx"; tek aday) → yalnız ilk ad (tek aday). İki aday kalırsa ayardaki ad. Whisper satırında kanal esastır (ben_satiri).
@@ -897,7 +897,7 @@ def _isci_dongu():
         w["istem_dusen"] = j.get("istem_dusen", 0)
         w["durgun_max"] = max(w.get("durgun_max") or 0, round(is_["t_wh"] - is_["t_al"], 1))  # tek parçanın en uzun işçi süresi (6 Ekim: 47 sn tıkanma)
         sonuc = "uydurma" if j.get("atlanan") else "bos"
-        if metin and is_.get("dil_kilit") and dk_cokme(metin, j.get("lp"), j.get("kp")): print(f"WHISPER: dil kilidi şüphesi ({is_.get('kanal')} kanalı, '{metin}' lp {j.get('lp')} kp {j.get('kp')} süre {round(is_.get('t1', 0) - is_.get('t0', 0), 2)} sn) — yalnız ölçüm, metin korundu")  # 27 Kasım'dan beri yalnız ölçüm: metin silinmez (silme kapalı; 16 Aralık: mesaj "boş bırakıldı" diyordu, beta raporunda gerçek "Evet"ler silinmiş sanıldı — 14 Aralık'ta üç vakanın biri açıkça kullanıcının kendi sözüydü, silme açılmamalı)
+        if metin and is_.get("dil_kilit") and dk_cokme(metin, j.get("lp"), j.get("kp")): is_["kilit_supheli"] = True; print(f"WHISPER: dil kilidi şüphesi ({is_.get('kanal')} kanalı, '{metin}' lp {j.get('lp')} kp {j.get('kp')} süre {round(is_.get('t1', 0) - is_.get('t0', 0), 2)} sn) — yalnız ölçüm, metin korundu")  # 27 Kasım'dan beri yalnız ölçüm: metin silinmez (silme kapalı; 16 Aralık: mesaj "boş bırakıldı" diyordu, beta raporunda gerçek "Evet"ler silinmiş sanıldı — 14 Aralık'ta üç vakanın biri açıkça kullanıcının kendi sözüydü, silme açılmamalı)
         if j.get("atilan"):  # süzgecin attığı metin (v0.32.12): uydurma listesini kendi kayıtlarımızdan büyütmek için; yalnız bu Mac'te, döndürülür
             try: _log("uydurma-adaylari.jsonl", {"t": round(time.time(), 1), "kanal": is_.get("kanal"), "atilan": j["atilan"], "satir": bool(metin)})
             except Exception: pass
@@ -1460,16 +1460,37 @@ def _karsi_bekleniyor(t0, t1):
     with WH_Q.mutex: q = list(WH_Q.queue)
     # beta #78: kuyrukta iki tür öğe var (ses parçası ve {"isinma": True, ...} ısınma öğesi); ısınma öğesinde kanal/t0/t1 yok
     return any(x.get("kanal") == "karsi" and not x.get("isinma") and min(x.get("t1", 0), t1) - max(x.get("t0", 0), t0) >= 0.5 for x in q)
+# Toplantıya özgü yankı sayacı (16 Aralık): whisper.yanki aktarıcı açık kaldıkça toplantılar boyu birikiyordu, her yeni izle ilk turda önceki toplantıların
+# sayısıyla YANKI kartı veriyordu. YANKI_TP kayıt kimliğine bağlı: yeni kayıt açılınca (toplanti.py _kayit_ac → yanki_toplanti_sifirla) ve kimlik değişince
+# sıfırlanır. /status whisper.yanki_toplanti (metin + ses düzeyi) ve whisper.yanki_ses_toplanti (yalnız ses düzeyinde tanınan); whisper.yanki eskisi gibi toplam.
+YANKI_TP = {"kayit": None, "n": 0, "ses": 0}
+def _yanki_kayit():
+    try: return ((globals().get("TOPLANTI") or {}).get("aktif") or {}).get("id")
+    except Exception: return None
+def yanki_toplanti_sifirla(kayit=None): YANKI_TP.update(kayit=kayit if kayit is not None else _yanki_kayit(), n=0, ses=0)
+def yanki_toplanti_view():
+    if YANKI_TP["kayit"] != _yanki_kayit(): return {"yanki_toplanti": 0, "yanki_ses_toplanti": 0}  # sayaç başka (önceki) kaydın: bu toplantıda henüz yankı yok
+    return {"yanki_toplanti": YANKI_TP["n"], "yanki_ses_toplanti": YANKI_TP["ses"]}
 def _yanki_say(metin, ses=False):
     STATE["whisper"]["yanki"] += 1; n = STATE["whisper"]["yanki"]
+    k = _yanki_kayit()
+    if YANKI_TP["kayit"] != k: YANKI_TP.update(kayit=k, n=0, ses=0)
+    YANKI_TP["n"] += 1; YANKI_TP["ses"] += bool(ses)
     if "beta_olay" in globals(): beta_olay("yanki")  # v0.238.3: toplantı başına yankı sayısı (beta_kalite; kulaklıksız toplantı işareti) — yalnız sayaç, metin yok
     if n == 1 or n % 10 == 0: print(f"YANKI: ben kanalında karşı tarafın sözleri ({n}. kez, yazılmadı) — " + ("ses düzeyinde tanındı, Whisper'a gitmedi" if ses else f"\"{metin[:60]}\""))
+# Metin kuralı hangi parçada uygulanır (16 Aralık). Ses düzeyi parçaya "yankisiz" dediyse metin kuralı uygulanmaz: kulaklıkla toplantıda (2–16 Aralık, 588 parçada
+# ses düzeyinde 0 yankı) kullanıcının tek sözcüklük "Evet."leri, karşının aynı anda süren cümlesinde "evet" geçince _yanki_mi'den (tek sözcükte 1 ortak sözcük
+# yeter) atılıyor, sayaç da şişiyordu. "ara" bölgenin kendi süzgeci var (_yt_ara_suz). "yanki" bölgesi Whisper'a hiç gitmez (yt_yanki_at). Bölge yoksa (None:
+# numpy yok, ayar kapalı, karşı tampon eksik ya da parça karşı akmazken kesildi) eski metin kuralı aynen: ses kanıtı olmadan hoparlörlü toplantıdaki tek
+# güvence o; tek sözcüklük yankı ("Evet." ↔ "Evet.") hoparlörde gerçekten çift satır yapıyor. Bu yolun yanlış pozitifi artık kart üretmez: kart kulaklık
+# algılanınca ses düzeyinde yankı ister (toplanti-claude.py yanki_kart_mi).
+def yanki_metin_kurali(bolge): return bolge not in ("yankisiz", "ara")
 def _yanki_bosalt(zorla=False):
     now = time.time(); yaz = []
     with YANKI_LOCK:
         for b in list(YANKI_BEKLEYEN):
             m = (b[0]["t0"], b[0]["t1"], _yk(b[1]))
-            if b[0].get("yt_bolge") != "ara" and any(_yanki_mi(m, k) for k in YANKI_KARSI): YANKI_BEKLEYEN.remove(b); _yanki_say(b[1])
+            if yanki_metin_kurali(b[0].get("yt_bolge")) and any(_yanki_mi(m, k) for k in YANKI_KARSI): YANKI_BEKLEYEN.remove(b); _yanki_say(b[1])
             elif zorla or now >= b[4] or not _karsi_bekleniyor(b[0]["t0"], b[0]["t1"]): YANKI_BEKLEYEN.remove(b); yaz.append(b)
     for b in yaz:
         metin = _yt_ara_suz(b[0], b[1]) if b[0].get("yt_bolge") == "ara" else b[1]  # ara bölge: parça bütün atılmaz, yalnız karşı metinde sırayla geçen sözcükler çıkar
@@ -1630,13 +1651,13 @@ def whisper_yaz(is_, metin, ses=None, model=None):
         kalan = _yt_ara_suz(is_, metin)
         if not kalan: _yanki_say(metin); return "yanki"
         metin = kalan
-    # yalnız karşı sessizken (yankı olamaz) metin süzgeci ve bekletme atlanır. Tutarlılığı düşük ama karşı konuşurken (ör. web'de Chrome'un
-    # yankı gidericisinden kalan artık yankı, ölçülmedi) eski metin süzgeci güvence olarak kalır (14 Kasım, kod denetimi)
-    yt_sessiz = bolge == "yankisiz" and (is_.get("yt") or {}).get("neden") == "karsi_sessiz"
-    if kanal == "ben" and karsi_akiyor and not yt_sessiz:
+    # 14 Kasım: yalnız karşı sessizken metin süzgeci ve bekletme atlanıyordu; tutarlılığı düşük ama karşı konuşurken eski metin süzgeci "artık yankıya güvence"
+    # kalmıştı (artık yankı ölçülmemişti). 16 Aralık: o güvence kulaklıkta kullanıcının kısa sözlerini atıyordu → ses düzeyi "yankisiz" dediğinde (karşı sessiz
+    # ya da tutarlılık düşük) metin süzgeci de bekletme de yok; "ara" bölge bekletilir, kendi süzgeciyle; bölge yoksa eski yol (yanki_metin_kurali)
+    if kanal == "ben" and karsi_akiyor and bolge != "yankisiz":
         m = (is_["t0"], is_["t1"], _yk(metin))
         with YANKI_LOCK:
-            if bolge != "ara" and any(_yanki_mi(m, k) for k in YANKI_KARSI): _yanki_say(metin); return "yanki"
+            if yanki_metin_kurali(bolge) and any(_yanki_mi(m, k) for k in YANKI_KARSI): _yanki_say(metin); return "yanki"
             # 28 Ekim (kullanıcı isteği): asistana seslenilen satır yankı için 4 sn bekletilmez (gecikmenin en büyük kalemiydi); gelmiş karşı satırıyla yankı denetimi yine yapılır
             hitapli = "_hitap_alt" in globals() and re.search(r"(?<!\w)" + _hitap_alt() + r"(?!\w)", metin, re.I)
             if not hitapli and _karsi_bekleniyor(is_["t0"], is_["t1"]):

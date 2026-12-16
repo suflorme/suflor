@@ -127,7 +127,8 @@ Satırlar paketle gelir: kart adayı (soru, sistem adı) varsa hemen; yalnız ra
   "Ayşe bitirsin — sözünü kesme". Karşı taraf kullanıcıyı kesiyorsa gerekirse `soyle` "söz ver, ne eklemek istediğini sor".
   Kullanıcı sunum/açıklama yapıyorsa gönderme.
 - `YANKI: …`: karşı tarafın sesi kullanıcının mikrofonuna giriyor → tek `dur` "Hoparlör sesi mikrofona giriyor — kulaklık tak ya
-  da sesi kıs".
+  da sesi kıs". Olay yalnız aktarıcının bu toplantıda yazmadan attığı yankı parçalarından gelir (sayaç toplantıya özgü); kulaklık
+  takılıyken yalnız ses ölçümü de yankı gördüyse verilir. Dökümde iki kanalda üst üste görünen satırlar yankı değildir.
 - `ROL`, `DOSYA`, `KART ✓/👁/✕/⏸/↩`: bilgi; dönüş anlamları §2. `KART ↩ geri geldi`: konu artık kapandıysa yeni kart yazma.
 - `SESSİZ: …` (Option + Shift + M ya da 🔇; 10 dk ya da kullanıcı yeniden basana kadar): yalnız `dur` ve sorulara (SORU, NE DİYEYİM, ❓ satırı)
   `cevap`; başka kart gönderme, söyleyeceklerini biriktir (gönderirsen aktarıcı bekletir). Sohbete de yazma.

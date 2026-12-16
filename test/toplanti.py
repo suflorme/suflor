@@ -15,6 +15,8 @@
 #     gönderse de 3. bitmez. Oturum sahte (aktarıcının deneme kopyasında toplanti_oturum_ac yerine `cat` süreci).
 #  P) 3 Kasım canlı: 1. bitiyor'dayken 2. Başlat (1. kapanır, 2. aynı anda açılır) → izle 1.'nin TOPLANTI BİTTİ'sini verir, 2.'nin dosyasına geçmez; özet hiç gelmezse
 #     2.'nin oturumu bekleme süresi dolunca açılır; özetten sonra eski oturumun süren turu kısa süre bitirilir; terminal kipinde 2. Başlat beklemez.
+#  S) 16 Aralık canlı: özeti gelmiş, izlemeyen eski oturum aynı adlı yeni toplantıya (kendiliğinden ya da elle Başlat) katılmaz — kapanır, yeni oturum açılır;
+#     özet gelmeden erteleme aynen.
 # aktarici/toplanti.py, ingest/not/kanıt yönlendirmesi, /ping, /masaustu, /ses-yerel değişince koştur:  PYTHONDONTWRITEBYTECODE=1 python3 test/toplanti.py
 import base64, datetime, glob, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
@@ -473,7 +475,50 @@ def senaryo_R():
         ok("R9 hata yok", "Traceback" not in R.gunluk())
     finally: R.kapat(); R.sil()
 
-for s in [s for s in (senaryo_JK, senaryo_A, senaryo_B, senaryo_CDE, senaryo_FG, senaryo_H, senaryo_L, senaryo_M, senaryo_N, senaryo_O, senaryo_P, senaryo_Q, senaryo_R) if not sys.argv[1:] or s.__name__[8:] in sys.argv[1:]]:  # ör. test/toplanti.py L M
+def senaryo_S():
+    print("— S) 16 Aralık canlı: önceki toplantının oturumu toplantı sonunu bitirmiş (özet geldi), izlemiyor — aynı adlı yeni toplantı ona katılmaz, yeni oturum açılır")
+    def bitir_ozetle(R, DUR, T, ozet, son_dosya, sekme):
+        f = R.durum().get("dosya"); DUR["sekme"] = None; R.cik("teams", DUR["baslik"], sekme)
+        bekle(lambda: R.durum()["durum"] == "bos", 40)
+        c = subprocess.run([sys.executable, "-B", os.path.join(T, "toplanti-claude.py"), "--dir", R.canli, "--relay", R.U, "ozet-hazir", ozet(f"Deneme-{sekme}-ozeti.md")],
+                           capture_output=True, text=True, timeout=30, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SUFLOR_AYAR=os.path.join(T, "ayar.json")))
+        time.sleep(6.5)  # OZET_SONRASI_SN (deneme 5 sn): önceki oturumun turu bitirilir
+        return c.returncode == 0 and son_dosya() == f
+    T, R, DUR, acildi, ozet, son_dosya = oturumlu()
+    try:
+        R.istek("/baslat", {"konu": "Toplantı bir", "platform": "teams"}); DUR.update(sekme="t1", baslik="Toplantı bir | Microsoft Teams"); time.sleep(1.5)
+        R.altyazi("birinci toplantının satırı", DUR["baslik"]); ok("S1 1. toplantı sürüyor, oturum açık (sahte)", R.durum().get("durum") == "suruyor" and acildi() == 1, str(R.durum()))
+        ok("S2 1. bitti, özeti geldi", bitir_ozetle(R, DUR, T, ozet, son_dosya, "t1"), R.gunluk()[-600:])
+        ok("S3 oturum hâlâ açık (bayat), yeni toplantı yok", (R.istek("/status").get("toplanti_oturum") or {}).get("durum") not in (None, "kapali") and R.durum()["durum"] == "bos", str(R.istek("/status").get("toplanti_oturum")))
+        g0 = len(R.gunluk()); DUR.update(sekme="t2", baslik="Toplantı bir | Microsoft Teams"); time.sleep(1.5); R.altyazi("ikinci toplantının satırı", DUR["baslik"])
+        ok("S4 aynı adlı 2. toplantı kendiliğinden tanındı: bayat oturum kapandı, yeni oturum açıldı", bekle(lambda: acildi() == 2, 15)
+           and "toplantı sonunu bitirmiş ve izlemiyor" in R.gunluk()[g0:] and "oturum zaten var" not in R.gunluk()[g0:] and "zaten açık" not in R.gunluk()[g0:], R.gunluk()[g0:][-900:])
+        d = R.durum(); ok("S5 kayıtta oturum var, neden yok", d.get("durum") == "suruyor" and d.get("oturum") and not d.get("neden") and not d.get("oturum_dosya"), str(d))
+        ok("S hata yok (kendiliğinden)", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: DUR["sekme"] = "dur"; R.kapat(); R.sil()
+    # elle Başlat (oto_toplanti kapalı): toplantı tanınmış, oturum açılmamış; süren toplantıya Başlat bayat oturuma "katıldı" demez
+    T, R, DUR, acildi, ozet, son_dosya = oturumlu({"oto_toplanti": False})
+    try:
+        R.istek("/baslat", {"konu": "Toplantı bir", "platform": "teams"}); DUR.update(sekme="t1", baslik="Toplantı bir | Microsoft Teams"); time.sleep(1.5)
+        R.altyazi("birinci toplantının satırı", DUR["baslik"]); bitir_ozetle(R, DUR, T, ozet, son_dosya, "t1")
+        DUR.update(sekme="t2", baslik="Toplantı bir | Microsoft Teams"); time.sleep(1.5); R.altyazi("ikinci toplantının satırı", DUR["baslik"])
+        ok("S6 2. toplantı tanındı, oturum açılmadı (ayar kapalı)", bekle(lambda: R.durum().get("durum") == "suruyor", 10) and acildi() == 1, str(R.durum()))
+        r = R.istek("/baslat", {"platform": "teams"})  # konusuz Başlat: süren toplantının adıyla (eskiden bayat oturuma "zaten açık — katıldı")
+        ok("S7 süren toplantıda elle Başlat: katılmadı, bayat oturum kapandı, yeni oturum açıldı", r.get("ok") and not r.get("katildi") and acildi() == 2
+           and "toplantı sonunu bitirmiş ve izlemiyor" in R.gunluk(), f"{r} " + R.gunluk()[-700:])
+        ok("S hata yok (elle)", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: DUR["sekme"] = "dur"; R.kapat(); R.sil()
+    # toplantı sonu sürerken (özet gelmedi) erteleme aynen: aynı adlı 2. toplantıda oturum ertelenir, bayat sayılmaz
+    T, R, DUR, acildi, ozet, son_dosya = oturumlu()
+    try:
+        R.istek("/baslat", {"konu": "Toplantı bir", "platform": "teams"}); DUR.update(sekme="t1", baslik="Toplantı bir | Microsoft Teams"); time.sleep(1.5)
+        R.altyazi("birinci toplantının satırı", DUR["baslik"]); DUR["sekme"] = None; R.cik("teams", DUR["baslik"], "t1"); bekle(lambda: R.durum()["durum"] == "bos", 40)
+        g0 = len(R.gunluk()); DUR.update(sekme="t2", baslik="Toplantı bir | Microsoft Teams"); time.sleep(1.5); R.altyazi("ikinci toplantının satırı", DUR["baslik"])
+        ok("S8 özet gelmeden aynı adlı 2. toplantı: oturum ertelendi (bayat sayılmadı)", bekle(lambda: "önceki toplantının sonu bitince açılacak" in R.gunluk()[g0:], 10)
+           and acildi() == 1 and "toplantı sonunu bitirmiş" not in R.gunluk(), R.gunluk()[g0:][-700:])
+    finally: DUR["sekme"] = "dur"; R.kapat(); R.sil()
+
+for s in [s for s in (senaryo_JK, senaryo_A, senaryo_B, senaryo_CDE, senaryo_FG, senaryo_H, senaryo_L, senaryo_M, senaryo_N, senaryo_O, senaryo_P, senaryo_Q, senaryo_R, senaryo_S) if not sys.argv[1:] or s.__name__[8:] in sys.argv[1:]]:  # ör. test/toplanti.py L M
     try: s()
     except Exception as e: ok(f"{s.__name__} istisna {e.__class__.__name__}: {e}", False)
 print(f"toplantı kaydı: {len(HATA)} sorun" + "".join(f"\n  KALDI: {h}" for h in HATA) if HATA else "toplantı kaydı: ✓ tüm senaryolar")

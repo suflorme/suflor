@@ -1214,9 +1214,11 @@ class Kesinlik:
 # konuşuyorsa kesen değildir.
 KESME_PENCERE_SN = 300; KESME_ESIK = 3; KESME_ARALIK_SN = 300; DINLE_ARALIK_SN = 300; KESME_ONAY_SN = 2.0; KESME_UST_SN = 2.5
 KESME_AKIS_SN = 1.5; KESME_DEVAM_SN = 15.0; KESME_BEKLE_SN = 10.0  # parça satırı bitişinde gelir: geç gelen parçayı bekle
-def _kel(t): return set(w for w in re.findall(r"\w+", kucuk(t or "")) if len(w) > 2)
 class Kesme:
-    def __init__(s, ben): s.ben = ben; s.son = {"ben": [], "karsi": []}; s.olay = []; s.aday = []; s.bildirim = {}; s.yanki = 0; s.yanki_bildirildi = False
+    # 16 Aralık: metinden yankı sayımı kalktı. İki kanalın üst üste satırlarında ortak sözcük kümesi (tek "evet" bile) yankı sayılıyordu; kulaklıkla 9 yanlış
+    # DUR kartı (2–16 Aralık, hepsi yanlış). Gerçek yankıyı aktarıcı yazmadan atar (whisper-hat.py _yanki_mi + ses düzeyi), izlemeye iki kanalda ulaşan satır
+    # yankı değildir. YANKI olayı yalnız aktarıcının toplantıya özgü sayacından (yanki_kart_mi). yanki_bildirildi: o olayın bir kez verilmesi.
+    def __init__(s, ben): s.ben = ben; s.son = {"ben": [], "karsi": []}; s.olay = []; s.aday = []; s.bildirim = {}; s.yanki_bildirildi = False
     def _akis(s, x, geri):  # x'in kanalında x'i içeren kesintisiz konuşmanın başı (geri) ya da sonu
         t = x["t0"] if geri else x["t1"]; ys = [y for y in s.son[kanal_n(x.get("kanal"))] if y is not x]; degisti = True
         while degisti:
@@ -1240,14 +1242,6 @@ class Kesme:
         for o in s.son[obur]:
             ust = min(r["t1"], o["t1"]) - max(r["t0"], o["t0"])
             if ust <= 0.5: continue
-            a, b = _kel(r.get("text")), _kel(o.get("text"))
-            if a and b and len(a & b) / max(1, min(len(a), len(b))) >= 0.5:
-                s.yanki += 1
-                if s.yanki >= 2 and not s.yanki_bildirildi:
-                    s.yanki_bildirildi = True
-                    out.append("YANKI: karşı tarafın sesi kullanıcının mikrofonuna da giriyor (aynı sözler iki kanalda, üst üste) — satırlar çift "
-                               "görünebilir → kullanıcıya bir kez DUR kartı: \"Hoparlör sesi mikrofona giriyor — kulaklık tak ya da sesi kıs\"")
-                continue
             ilk, sonra = (o, r) if o["t0"] <= r["t0"] else (r, o)
             if sonra["t0"] - ilk["t0"] >= 0.5 and ilk["t1"] - sonra["t0"] >= KESME_UST_SN and sonra["t1"] - sonra["t0"] >= KESME_ONAY_SN \
                     and s._akis(sonra, True) > ilk["t0"] + 0.5:
@@ -1267,7 +1261,24 @@ class Kesme:
                     out.append(f"KESME: son {KESME_PENCERE_SN // 60} dk'da {kim}, kullanıcının sözünü {len(xs)} kez kesti — itiraz, acele ya da söylemek istediği "
                                f"bir şey olabilir → gerekirse SÖYLE kartı: \"{kim.split(' ')[0]}'e söz ver, ne eklemek istediğini sor\"")
         return out
-    def ozet(s): return {"ben_kesti": sum(1 for x in s.olay if x[3] == "ben"), "karsi_kesti": sum(1 for x in s.olay if x[3] == "karsi"), "yanki": s.yanki}
+    def ozet(s): return {"ben_kesti": sum(1 for x in s.olay if x[3] == "ben"), "karsi_kesti": sum(1 for x in s.olay if x[3] == "karsi")}
+
+# YANKI olayı (16 Aralık): aktarıcının /status whisper.yanki sayacı toplantılar boyu birikiyordu (yeniden başlatılana dek); her yeni izle ilk turda
+# önceki toplantıların sayısıyla YANKI veriyordu. Artık toplantıya özgü sayaç (whisper.yanki_toplanti: metin + ses düzeyi, whisper.yanki_ses_toplanti: yalnız
+# ses düzeyi; aktarıcı yeni kayıtta sıfırlar). Eski aktarıcıda alan yoksa izlenin ilk gördüğü whisper.yanki taban sayılır (taban: {"n": ilk değer}).
+# Kulaklık algılandıysa ve ses düzeyi tanıma bu toplantıda hiç yankı görmediyse kart yok: kulaklıkta hoparlör sesi mikrofona girmez, metin kuralının
+# kalan eşleşmeleri ("Evet." gibi kısa ortak sözler) yanlış pozitiftir. Dönüş: karta konacak parça sayısı ya da 0.
+def yanki_kart_mi(wv, s, taban):
+    wv = wv or {}; s = s or {}
+    n = wv.get("yanki_toplanti")
+    if n is None:
+        if "yanki" not in wv: return 0
+        if taban.get("n") is None: taban["n"] = wv.get("yanki") or 0
+        n = (wv.get("yanki") or 0) - taban["n"]
+    if n < 2: return 0
+    kulak = (s.get("konus") or {}).get("kulaklik") is True or (s.get("masaustu_mic") or {}).get("kulaklik") is True
+    if kulak and not (wv.get("yanki_ses_toplanti") or 0): return 0
+    return n
 
 def kart_adayi(r, sis):
     # kapıcı: satır kart çıkarabilir mi — soru (❓ ile aynı kural), projedeki sistem adı, rakam/kesinlik iddiası (IDDIA_RX)
@@ -1330,7 +1341,7 @@ def izle():
     except Exception: sis = {}
     son_ara = {}; buf_recs = []; kokler = []; guclu = []; kok_pen = []; aktif_i = None; aktif_t = 0.0; kok_sig = None
     sesler = []  # pakete eklenen sinyal olayları (YANKI, DİNLE)
-    kesme = Kesme(BEN); dinle_son = 0.0  # DİNLE (söz kesme + konuşma payı) en çok DINLE_ARALIK_SN'de bir
+    kesme = Kesme(BEN); yanki_taban = {"n": None}; dinle_son = 0.0  # DİNLE (söz kesme + konuşma payı) en çok DINLE_ARALIK_SN'de bir
     import collections; konusan = collections.Counter()  # karşıdaki kişi = kullanıcı dışında en çok konuşan
     katilimci = set(); izle_bas = time.time(); bitti_son = None  # bu toplantı dosyasında görülen konuşmacılar (KATILIMCI yalnız ilk görünüşte)
     def gercek_ad(ad):  # yer tutucu ad, kullanıcının kendisi ya da boş → None
@@ -1500,9 +1511,10 @@ def izle():
                 elif yeni: emit(f"SÜRE: {({'yari': 'sürenin yarısı geçti', '15': '15 dk kaldı', '5': '5 dk kaldı', 'bitti': 'SÜRE DOLDU'})[yeni[-1]]} · kalan {kal} dk (bitiş {sv['bitis']}) · {gun}{acik_m}")
                 elif sv.get("kayma", 0) >= 2 and time.time() - kayma_son >= 600:
                     emit(f"SÜRE: gündem kayması — {sv['kayma']} madde geride · kalan {kal} dk · {gun}{acik_m}"); kayma_son = time.time()
-            if (wv.get("yanki") or 0) >= 2 and not kesme.yanki_bildirildi:  # aktarıcı yankı satırlarını yazmıyor, sayıyor
+            yk_n = yanki_kart_mi(wv, s, yanki_taban)  # aktarıcı yankı satırlarını yazmıyor, toplantıya özgü sayıyor
+            if yk_n and not kesme.yanki_bildirildi:
                 kesme.yanki_bildirildi = True
-                sesler.append(f"YANKI: karşı tarafın sesi kullanıcının mikrofonuna giriyor ({wv['yanki']} parça; aktarıcı bu satırları yazmadı) → kullanıcıya bir kez "
+                sesler.append(f"YANKI: karşı tarafın sesi kullanıcının mikrofonuna giriyor (bu toplantıda {yk_n} parça; aktarıcı bu satırları yazmadı) → kullanıcıya bir kez "
                               "DUR kartı: \"Hoparlör sesi mikrofona giriyor — kulaklık tak ya da sesi kıs\"")
             pv = s.get("pay")  # konuşma payı — yalnız yürütücüde, kullanıcı son 10 dk'da çok konuşuyorsa, 10 dk'da bir (DİNLE)
             if pv and rol == "yurutucu" and pv.get("ben_son") is not None and pv["ben_son"] >= 60 and pv.get("kelime_son", 0) >= 150 and time.time() - pay_son >= 600 \
@@ -1514,6 +1526,7 @@ def izle():
             if f and f != cur:
                 if EB["bekle"]: emit(*ekran_ek(True))  # toplantı değişiyor: biriken ekran kaybolmasın
                 EB["ozet"] = {}; EB["son"] = 0.0
+                kesme.yanki_bildirildi = False; yanki_taban["n"] = None  # YANKI toplantı başına bir kez (sayaç da toplantıya özgü)
                 cur = f; jl = os.path.join(A.dir, f.replace(".md", ".jsonl"))
                 t_tail = Tail(jl, from_end=False); old = [r for r in t_tail.new() if "note" not in r and "kanit" not in r]
                 e_tail = Tail(os.path.join(A.dir, "kanit", f[:-3], "ekran.jsonl"))  # v0.187.0: paylaşılan ekranın yazısı (aktarici/ekran.py); izle yeniden açılınca eskiler yinelenmez
@@ -2584,7 +2597,7 @@ def koc_yaz(md):
     print(f"  dolgu sesi: {dol} ({dol / max(1, kel) * 100:.1f} / 100 kelime)")
     print(f"  soru: {len(sorular)} · açık uçlu {len(acik)} (%{round(len(acik) / max(1, len(sorular)) * 100)}) · 30 kelimeden uzun soru {len(uzun)}")
     if uzun: print(f"    en uzun soru: \"{max(uzun, key=lambda r: len(r['text']))['text'][:160]}\"")
-    print(f"  söz kesme: {ben} karşı tarafı {n_m} kez kesti · karşı taraf {ben}'i {n_k} kez kesti · yankı {kz.yanki} parça")
+    print(f"  söz kesme: {ben} karşı tarafı {n_m} kez kesti · karşı taraf {ben}'i {n_k} kez kesti")
 def anlar_yaz(md, n, kes):
     rs = [r for r in _jl_kayit(md) if "text" not in r] + _son_hal(_jl_kayit(md))  # not/kanıt + satırların son hâli (çift satır yok)
     dk = {}; taban = {}  # dakika → puan, nedenler, örnek satırlar

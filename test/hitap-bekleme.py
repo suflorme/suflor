@@ -14,6 +14,7 @@ ns = {"STATE": {"whisper": {"kanallar": {}}}, "time": time, "re": re, "threading
       "_yk": lambda m: m.lower().split(), "_kendi_mi": lambda m, k: False, "_yanki_mi": lambda m, k: m[2] == k[2], "_yanki_say": lambda m: None,
       "_karsi_bekleniyor": lambda t0, t1: True, "_yanki_bosalt": lambda: None, "_whisper_yaz": lambda is_, m, *a: yazilan.append(m),
       "_hitap_alt": lambda: "(?:SERA|LALE)"}
+exec(s[s.index("def yanki_metin_kurali("):].split("\n", 1)[0], ns)  # 16 Aralık: bölgeye göre metin kuralı (whisper-hat.py; gerçek tanım)
 exec(src, ns)
 ok_ = []
 def ok(ad, c): print(("✓ " if c else "✗ ") + ad); ok_.append(c)

@@ -184,6 +184,7 @@ def _kayit_ac(kaynak, platform, guvenli, olay=None, konu=None, platform_kaynak=N
     _sekme_isle(a, (sinyaller() if kaynak == "eklenti" else {}).get("eklenti"))
     if b: b["kayit"] = a["id"]
     TOPLANTI["aktif"] = a
+    if "yanki_toplanti_sifirla" in globals(): yanki_toplanti_sifirla(a["id"])  # 16 Aralık: YANKI sayacı toplantıya özgü (whisper-hat.py YANKI_TP)
     x = STATE.get("extension") or {}
     src = (None if x.get("panel") else "captions" if x.get("captions") else "oto") if kaynak == "eklenti" else "oto"
     md = os.path.join(BASE, dosya); hdr = ensure_header(md, ad, {"platform": a["platform"]}, src)
@@ -407,6 +408,18 @@ def onceki_sonu_suruyor():  # son biten toplantının Claude oturumu vardı ve �
 def oturum_onceki():
     o = TOPLANTI.get("onceki")
     return o if onceki_sonu_suruyor() and topo_canli() and (TOPO.get("t0") or 0) <= (o.get("t_kapanis") or 0) + 1 else None
+# 16 Aralık canlı: önceki toplantının oturumu toplantı sonunu bitirmiş (özet gelmiş), izlemeden açık bekliyordu (/status toplanti_oturum.durum "bekliyor",
+# claude_age_s ~3900); aynı adlı yeni toplantı başlayınca _oto_oturum_ "oturum zaten var", _baslat "zaten açık — katıldı" dedi → toplantı boyunca kart yok.
+# Bayat oturum: canlı, son toplantı kapanmadan açılmış (TOPO.t0 ≤ onceki.t_kapanis), o toplantının sonu sürmüyor (onceki_sonu_suruyor değil: özet geldi
+# ve OZET_SONRASI_SN geçti, ya da GOSTER_SN doldu) ve izle 60 sn'dir yok. Yeni toplantı için açık oturum sayılmaz: _baslat onu kapatıp yenisini açar
+# (toplantı sonu işleri yeniden yapılmaz; aynı adlı ardışık toplantıda da). Toplantı sonu sürerken oturum_onceki/baslat_ertelenen erteleme yolu aynen.
+def oturum_bayat():
+    o = TOPLANTI.get("onceki")
+    if not (o and o.get("t_kapanis") and topo_canli()) or TOPO.get("durum") == "aciliyor": return False
+    if (TOPO.get("t0") or 0) > o["t_kapanis"] + 1: return False  # oturum son toplantı kapandıktan sonra açıldı: yeni toplantınındır
+    if STATE.get("izle_seen") and time.time() - STATE["izle_seen"] < 60: return False  # izle sürüyor: oturum toplantıyı izliyor
+    if onceki_sonu_suruyor(): return False
+    return bool(o.get("ozet")) or time.time() - o["t_kapanis"] >= GOSTER_SN
 def oto_baslat(p, kayit=None):  # kendiliğinden ya da öneriyle açılan oturum: oturum önceki toplantının sonunu yapıyorsa bu toplantınınki o bitince (relay baslat_ertelenen)
     if kayit and oturum_onceki():
         STATE["baslatma"] = {"at": time.time(), "oto": True, "konu": p.get("konu"), "olay": p.get("olay"), "baglanti": None, "ana": False, "platform": None, "baslangic": None, "kayit": kayit}
@@ -424,7 +437,7 @@ def _oto_oturum_(a, s, elle):
     now = time.time()
     if AYAR.get("oto_toplanti") is False: a["neden"] = "ayar kapalı (oto_toplanti)"; a["karar"] = True
     elif a["haric"]: a["neden"] = f"hariç ({a['haric']})"; a["karar"] = True
-    elif elle or (not oturum_onceki() and (topo_canli() or (STATE.get("izle_seen") and now - STATE["izle_seen"] < 60))) or (TOPO.get("durum") == "aciliyor"):  # önceki toplantının oturumu sayılmaz
+    elif elle or (not oturum_onceki() and not oturum_bayat() and (topo_canli() or (STATE.get("izle_seen") and now - STATE["izle_seen"] < 60))) or (TOPO.get("durum") == "aciliyor"):  # önceki toplantının oturumu (sonu süren ya da bitmiş/bayat) sayılmaz
         a["neden"] = "oturum zaten var (Başlat)"; a["oturum"] = True; a["karar"] = True
     elif deneme_aktarici() and os.environ.get("SUFLOR_TEST_OTO") != "1": a["neden"] = "deneme aktarıcısı"; a["karar"] = True
     elif not s.get("guvenli"):
