@@ -26,12 +26,12 @@ ok("çok kısa (2 kök) soru birleştirilmez", not yine(kok("Evet mi?"), kok("Ev
 ok("aynı kökte ama ters/başka ek sözcüklü uzun soru birleşmez", not yine(kok("Kerem Bey'in saydığı riskler neydi?"), kok("Kerem Bey'in saydığı riskler neydi, hangisi en ciddi, kim sorumlu, ne zaman kapanır?")))
 # gerçek akış: 19:41:22 → 19:41:31 (farklı konuşmacı adı) → 19:41:32 (sıraya girecekti)
 ok("ilk soru Claude'a gider", sor(S1, kim="Kerem") == 1)
-ok("9 sn sonra aynı soru (+ 'Teşekkür ediyorum', başka konuşmacı adı) ikinci cevap üretmez", sor(S1 + " Teşekkür ediyorum.", kim="ümit") == 0)
+ok("9 sn sonra aynı soru (+ 'Teşekkür ediyorum', başka konuşmacı adı) ikinci cevap üretmez", sor(S1 + " Teşekkür ediyorum.", kim="özgür") == 0)
 ns["_KS"]["tur"] = {"kaynak": "karsi"}  # önceki cevap sürerken gelen: sıraya girmeden elenir (iki kart bu yoldan çıkmıştı)
-ok("cevap sürerken gelen üçüncü varyant da sıraya girmez", sor(S1 + " Çok nazik seni.", kim="ümit") == 0 and True)
+ok("cevap sürerken gelen üçüncü varyant da sıraya girmez", sor(S1 + " Çok nazik seni.", kim="özgür") == 0 and True)
 ns["_KS"]["tur"] = None
 ok("yalnız bir çağrı yapıldı", len(CAGRI) == 1)
-ok("farklı soru normal gider", sor("Bu hafta hangi risk en ciddi?", kim="ümit") == 1)
+ok("farklı soru normal gider", sor("Bu hafta hangi risk en ciddi?", kim="özgür") == 1)
 # zaman penceresi
 t0 = time.time(); ns["_SORU_SON"].clear()
 ok("pencere içinde (60 sn) benzer: önceki döner", ns["soru_yine_mi"]("Panel'ta chat sayısı var mı bugün?", "karsi", t0) is None and ns["soru_yine_mi"]("Panel'ta chat sayısı var mı bugün? Lütfen", "karsi", t0 + 60) is not None)

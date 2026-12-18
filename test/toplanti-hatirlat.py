@@ -44,7 +44,7 @@ def sifirla():
 # ---------- 1) cümle parçaları ----------
 N = ns_kur([])
 ile = N["that_ile"]
-ok("'ile' eki: ünlü uyumu ve kaynaştırma", [ile(x) for x in ("Ayşe", "Can", "Deniz", "Oya", "Okan", "Kerem", "Ali", "Ümit")] == ["Ayşe'yle", "Can'la", "Deniz'le", "Oya'yla", "Okan'la", "Kerem'le", "Ali'yle", "Ümit'le"], [ile(x) for x in ("Ayşe", "Can", "Deniz", "Oya", "Okan", "Kerem", "Ali", "Ümit")])
+ok("'ile' eki: ünlü uyumu ve kaynaştırma", [ile(x) for x in ("Ayşe", "Can", "Deniz", "Oya", "Okan", "Kerem", "Ali", "Özgür")] == ["Ayşe'yle", "Can'la", "Deniz'le", "Oya'yla", "Okan'la", "Kerem'le", "Ali'yle", "Özgür'le"], [ile(x) for x in ("Ayşe", "Can", "Deniz", "Oya", "Okan", "Kerem", "Ali", "Özgür")])
 ki = N["that_kisiler"]
 ok("kişiler: tek, iki, üç, çok", [ki(["Ayşe Deneme"])[0], ki(["Ayşe Deneme", "Can Örnek"])[0], ki(["Ayşe Deneme", "Can Örnek", "Deniz Kurgu"])[0], ki(["A1 B", "C1 B", "D1 B", "E1 B"])[0]] == ["Ayşe'yle", "Ayşe ve Can'la", "Ayşe, Can ve Deniz'le", "4 kişiyle"], [ki(["Ayşe Deneme", "Can Örnek"])[0], ki(["Ayşe Deneme", "Can Örnek", "Deniz Kurgu"])[0]])
 ok("kişiler: 'Soyad, Ad' ve e-posta biçimi ilk ada çevrilir", ki(["Yılmaz, Ayşe"])[1] == ["Ayşe"] and ki(["can.ornek" + AT + "firma.test"])[1] == ["Can"])
