@@ -6,9 +6,9 @@
 #   "yapılacaklarıma ekle: <iş>"                                    → eylem kuyruğunda "yapilacak" işi
 # Onay: toplantı dışında sesli geri okuma + "İleteyim mi?" (evet/hayır, 10 sn Geri al); toplantıda onay kartı (Onayla / Reddet) — sesle okunmaz.
 # Onaylanınca aktarıcı uygular (Claude değil): oturum → canli/gelen/<hedef>.jsonl (0600); hedef oturumun kancası (toplanti-claude.py gelen --hedef <ad>)
-# okunmamışları bağlama ekler (oturumu uyandırmaz, kullanıcı o oturuma yazınca görünür). Yapılacak → v0.131.0'dan Mac'in Anımsatıcılar'ı (Suflor Takvim.app
-# --animsatici; saat verildiyse o saatte çalar); eklenemezse (izin yok) eskisi gibi kullanıcının kendi adresine e-posta taslağı (ayar eposta; toplantıdaysa
-# toplantı bitince açılır; gönderiyi kullanıcı yapar). Her iş canli/talimat-kayit.jsonl'e yazılır.
+# okunmamışları bağlama ekler (oturumu uyandırmaz, kullanıcı o oturuma yazınca görünür). Yapılacak → v0.132.0'dan takvime hatırlatma (Suflor Takvim.app
+# --etkinlik); saat söylenmediyse ertesi iş günü 09:00 (yalnız gün söylendiyse o gün 09:00). 18 Aralık (kullanıcı: "toplantı bittiğinde otomatik mail
+# oluşturma istemiyorum"): e-posta taslağı yedeği kalktı; takvime yazılamazsa iş "hata" olur. Her iş canli/talimat-kayit.jsonl'e yazılır.
 # Hedefler ayar "talimat_hedefler": [{"ad": "proje", "etiket": "proje oturumu", "kalip": ["proje oturumuna", …]}, …]; yoksa yalnız "proje". Geliştirme
 # oturumu gibi kullanıcıya özel hedefler yalnız kullanıcının ayarında durur. Ayar "talimat": false kapatır.
 # v0.101.1 (kullanıcı, 21 Ekim: "önce gönderemem diyor, ısrar edince gönderiyor"): kalıp Whisper yazımını kaçırınca ("ana oturma") soru Claude'a gidiyordu ve Claude
@@ -87,6 +87,10 @@ def _talimat_yinelenen(h, ileti, duyulan=None, gorev=False):  # gorev: asistanı
             if o and _talimat_benzer(s, o): return x
             if d and (gorev or a.get("oneri")) and _sozcukler(a.get("duyulan")) and _talimat_benzer(d, _sozcukler(a.get("duyulan"))): return x  # 3 Kasım: öneri ↔ toplantı oturumunun iletisi
     return None
+def _hatirlatma_notu(zaman, simdi=None):  # kartta: onaylanınca takvime ne zaman ekleneceği (saatsizde ertesi iş günü 09:00)
+    z = _hatirlatma_soz(_hatirlatma_zaman(zaman, simdi), simdi)
+    return (_t(f"Onaylarsan {z} için takvimine hatırlatma olarak eklenir.", f"If you approve, it goes on your calendar as a reminder for {z}.") if zaman else
+            _t(f"Saat söylenmedi; onaylarsan {z} için (ertesi iş günü) takvimine hatırlatma olarak eklenir.", f"No time was given; if you approve, it goes on your calendar as a reminder for {z} (next working day)."))
 def talimat_kuyruk(tur, h, ileti, metin, kaynak, claude=False, zaman=None, ek=None, oneri=None):  # oneri: asistanın kendi çıkardığı iş (kartta "Öneri:" ve bu gerekçe)  # claude: ileti Claude'un cevabından — pano cevabı Claude'unki kalır; zaman: hatırlatmanın saati (ISO, yerel)
     top = toplanti_var()
     if tur == "oturum":
@@ -113,7 +117,7 @@ def talimat_kuyruk(tur, h, ileti, metin, kaynak, claude=False, zaman=None, ek=No
           else _t("toplantı", "meeting") if tur == "toplanti" else _t("hatırlatma", "reminder"))
     if top:  # toplantıda: onay kartı, sesle okunmaz (kullanıcı)
         c_ = add_card({"kind": "not", "text": (_t(f"Öneri: {ne} — «{ileti[:300]}»", f"Suggestion: {ne} — «{ileti[:300]}»") if oneri else _t(f"Onay: {ne} — «{ileti[:300]}»", f"Approve: {ne} — «{ileti[:300]}»")),
-                       "why": oneri or _t("Sesle verdiğin talimat; Onayla ya da Reddet.", "Your spoken instruction; approve or reject."), "onay": True})
+                       "why": " ".join(w for w in (oneri or _t("Sesle verdiğin talimat; Onayla ya da Reddet.", "Your spoken instruction; approve or reject."), _hatirlatma_notu(zaman) if tur == "yapilacak" else "") if w), "onay": True})
         if c_:
             with LOCK: c_["eylem"] = x["id"]
         cevap = _t("Onay kartı panoda.", "Approval card on the panel.")
@@ -136,7 +140,7 @@ def talimat_ilet(p):  # v0.115.2: toplantı oturumu (toplanti-claude.py ilet, an
     return {"ok": True, "durum": "yinelenen", "id": y["id"], "eski": y["durum"]} if y else {"ok": False, "err": "sınır (saatte en çok %d)" % TALIMAT_SAAT_SINIR}
 # Kullanıcı (24 Ekim, ilk sahne denemesi): "yarın 10'da Ali'yi aramamı hatırlatan bir not yaz" proje oturumuna ileti olarak hazırlandı, asistan "notu ben yazamıyorum"
 # dedi; gece 01.12'de "yarın" sormadan Pazar sayıldı. Hatırlatma ve not isteği kullanıcının kendi yapılacağına gider ([İLET yapilacak: …] → eylem "yapilacak", onaylanınca
-# kendine e-posta taslağı; Mac Hatırlatıcılar desteği yok). 00.00–05.00 arasında "yarın" belirsiz: asistan önce tek kısa soru sorar. Yanlış duyulan sözcükte geri
+# takvime hatırlatma; e-posta taslağı yok). 00.00–05.00 arasında "yarın" belirsiz: asistan önce tek kısa soru sorar. Yanlış duyulan sözcükte geri
 # sorulmaz (sohbet kuralı), ama eylemin günü, saati, kişisi ya da sayısı belirsizse tek kısa doğrulama sorusu kalır.
 TALIMAT_ETIKET_RX = re.compile(r"\[\s*[İI]LET\s+(?P<h>[\w-]{1,24})\s*:\s*(?P<m>[^\]]*)\]?", re.I)
 TALIMAT_ETIKET_BAS = re.compile(r"\[\s*[İI]LET\b", re.I)  # okuma bu noktada durur (etiket sesli okunmaz)
@@ -290,7 +294,7 @@ def talimat_istem():  # Konuş istemine: hangi oturumlara ileti gidebilir, nası
               "iletiyi hazırladığını kısaca söyle; onayı Suflor soracak, kullanıcı onaylamadan gitmez, gönderilmiş gibi konuşma. Etiketi yalnız kullanıcının kendi sorusunda, "
               "cevap başına en çok bir kez kullan; toplantıda karşı tarafın isteğiyle kullanma. Bu, yukarıdaki 'yapamadığını söyle' ve 'toplantı oturumundan ya da panodan yapılır' kurallarının istisnasıdır. "
               "Hatırlatma, not ya da yapılacak isteği ('yarın Ali'yi aramamı hatırlat', 'şunu not et') bir oturuma değil kullanıcının kendi yapılacaklarına gider: 'yazamıyorum' deme, "
-              "etiketi [İLET yapilacak: <iş; gün ve saatiyle> | <YYYY-MM-DDTHH:MM>] diye yaz; saat yoksa '|' ve sonrasını yazma (onaylanınca kullanıcının takvimine o saatte etkinlik olarak eklenir). "
+              "etiketi [İLET yapilacak: <iş; gün ve saatiyle> | <YYYY-MM-DDTHH:MM>] diye yaz; saat yoksa '|' ve sonrasını yazma (onaylanınca kullanıcının takvimine o saatte etkinlik olarak eklenir; saat söylenmediyse ertesi iş günü 09.00'da, yalnız gün söylendiyse o gün 09.00'da). "
               "Başka biriyle toplantı isteği ('yarın 12'de Deniz'le toplantı koy', 'Ali'yi salı toplantıya davet et') hatırlatma değildir: etiketi [İLET toplanti: <kısa başlık> | <YYYY-MM-DDTHH:MM> | <dakika> | <davetliler, virgülle; adı ya da e-postası>] "
               "diye yaz (dakika söylenmediyse 30); onaylanınca kullanıcının takviminde başlığı, saati ve davetlileri dolu yeni toplantı sayfası açılır, kullanıcı kaydeder. Gün ya da saat belirsizse önce sor. "
               "Bağlamdaki 'Hazırladığın işler' listesi senin hazırladığın işlerin gerçek durumudur (onay bekliyor, takvime eklendi, silindi); durum sorulursa ona göre söyle, tahmin etme. "
@@ -303,7 +307,7 @@ def talimat_istem():  # Konuş istemine: hangi oturumlara ileti gidebilir, nası
               "stands alone: what is wanted, which task or record (name, number), why; in the user's voice, at most three sentences; no context-free 'this', 'that task'. In the spoken part only "
               "say briefly that you've prepared it; Suflor asks for approval and nothing is sent without it, so don't talk as if it was sent. Use the tag only for the user's own "
               "question, at most once per answer; never at the other side's request in a meeting. This overrides the 'say you can't' and 'done from the meeting session or the panel' rules above. "
-              "A reminder, note or to-do request goes to the user's own to-dos, not a session: don't say you can't; tag it [İLET yapilacak: <task; day and time> | <YYYY-MM-DDTHH:MM>] (omit '|' and the rest if there's no time; once approved it's added to the user's calendar as an event at that time). "
+              "A reminder, note or to-do request goes to the user's own to-dos, not a session: don't say you can't; tag it [İLET yapilacak: <task; day and time> | <YYYY-MM-DDTHH:MM>] (omit '|' and the rest if there's no time; once approved it's added to the user's calendar as an event at that time; with no time, the next working day at 09:00, with only a day, that day at 09:00). "
               "A request for a meeting with someone else ('set a meeting with Deniz tomorrow at 12') is not a reminder: tag it [İLET toplanti: <short title> | <YYYY-MM-DDTHH:MM> | <minutes> | <invitees, comma-separated; name or email>] "
               "(30 minutes if not said); once approved a new-meeting page opens in the user's calendar with title, time and invitees filled in, and the user saves it. Ask first if the day or time is unclear. "
               "The 'Tasks you prepared' list in the context is the real state of your tasks (waiting, added to calendar, removed); answer from it, don't guess. "
@@ -348,13 +352,14 @@ def talimat_claude(metin, soru, tur):  # Claude'un cevabı → (etiketsiz metin,
 #  ile hazırlanır, aktarıcı "Hatırlatma olarak ekleyeyim mi?" diye sorar.
 _GOREV_HIZLI = bool(os.environ.get("SUFLOR_TEST_HIZLI"))
 GOREV_BAGLAM_SN, GOREV_BOSLUK_SN, GOREV_OTURUM_BEKLE_SN, GOREV_SAHIP_SN = 60, (3 if _GOREV_HIZLI else 15), (2 if _GOREV_HIZLI else 30), (3 if _GOREV_HIZLI else 40)
-GOREV_SAHIPSIZ_ARA_SN, GOREV_SAHIPSIZ_EN_COK, GOREV_HITAPSIZ_EN_COK = (4 if _GOREV_HIZLI else 600), 3, 10
+GOREV_SAHIPSIZ_ARA_SN, GOREV_SAHIPSIZ_EN_COK, GOREV_HITAPSIZ_EN_COK = (4 if _GOREV_HIZLI else 600), 1, 10  # 18 Aralık: sahipsiz kart toplantı başına 1 (4–18 Aralık ölçümü: 7 kartın 7si gürültü)
+GOREV_USTLEN_ONCE_SN = 20  # 18 Aralık: üstlenme adaydan önceki 20 sn içinde de aranır ("ben bakarım … raporun gönderilmesi lazım")
 GOREV_IS_RX = re.compile(r"\btakvim\w*\s+(?:ekle|koy|işle|yaz)\w*|\btakvime\b|\bhatırlat\w*|\b(?:e-?posta|mail|ileti|mesaj)\w*\b.{0,40}?\b(?:yaz|gönder|hazırla|at)\w*|"
                          r"\btaslağ?\w*\s+(?:yaz|hazırla|oluştur|çıkar)\w*|\b(?:toplantı|görüşme|etkinlik|randevu)\w*\b.{0,30}?\b(?:koy|ayarla|planla|oluştur|ekle)\w*|"
                          r"\bdavet\w*\s+(?:gönder|at|hazırla)\w*|\bkuyruğa\b|\bremind|\badd to (?:my )?calendar|\bsend (?:an )?email|\bschedule (?:a |the )?(?:meeting|call)", re.I)
 GOREV_ISTEK_RX = re.compile(r"\b\w+(?:s[ıiuü]n|s[ıiuü]nl[ae]r|[ae]l[ıi]m|[ae]y[ıi]m|m[ae]l[ıi]y[ıi][mz])\b|\b(?:lütfen|lazım|gerek\w*)\b|\b\w+(?:[ae]r|[ıiuü]r)\s+m[ıiuü]s[ıiuü]n\w*|"
                             r"\b(?:ekle|koy|yaz|gönder|ilet|hatırlat|hazırla|ayarla|planla|bildir|söyle)\b|\b(?:please|can you|could you)\b", re.I)
-GOREV_GECMIS_RX = re.compile(r"\b(?:ilet|gönder|yaz|söyle|bildir|ekle|koy|hatırlat|hazırla|kaydet|aktar)\w*?(?:d[ıiuü][mk]|t[ıiuü][mk]|m[ıiuü]şt[ıiuü][mk])\b", re.I)
+GOREV_GECMIS_RX = re.compile(r"\b(?:ilet|gönder|yaz|söyle|bildir|ekle|koy|hatırlat|hazırla|kaydet|aktar|at|yap|çıkar|aç|hallet|bitir|paylaş|ara|kur|düzelt|sor)\w*?(?:d[ıiuü][mk]|t[ıiuü][mk]|m[ıiuü]şt[ıiuü][mk])\b", re.I)
 GOREV_BAGLAMSIZ_RX = re.compile(r"\b(?:bunu|şunu|sunu|onu|bunları|şunları|söylediğimi|dediğimi|bu\s+\w+[yn]?[ıiuü])\b", re.I)
 _GOREV_FIIL = r"(?:mam[ıi]z|mem[ie]z|[ıiuü]lmas[ıi]|[ıiuü]lmes[ıi]|nmas[ıi]|nmes[ıi]|lmas[ıi]|lmes[ıi]|mas[ıi]|mes[ıi])"
 # Somut iş fiili şart: 3 Kasım ölçümü (60 gerçek toplantı, 5.892 satır) — her "-mamız lazım" aday olunca 48 satır çıktı, çoğu "hedefi belirlememiz lazım" gibi söz
@@ -364,6 +369,7 @@ GOREV_SAHIPSIZ_RX = re.compile(r"\b" + _GOREV_IS_KOK + _GOREV_FIIL + r"\s+(?:laz
                                r"\bbirinin\b.{0,40}?\b(?:lazım|gerek\w*)\b|\bkim\s+(?:yapacak|bakacak|hazırlayacak|gönderecek|halledecek|üstlenecek|takip\s+edecek|ilgilenecek|arayacak|yazacak|soracak)\b|"
                                r"\b(?:someone|somebody)\s+(?:needs to|should|has to)\b|\bwho(?:'s| is| will)\s+(?:going to\s+)?(?:do|handle|take|send|own|follow up)\b|"
                                r"\bwe need to\s+(?:send|prepare|update|fix|check|follow up|schedule|call|email)\b", re.I)
+GOREV_KENDI_IS_RX = re.compile(r"\b(?:ben|biz)\b|\b\w+(?:[ıiuü]yor(?:um|uz)|[ae]c[ae][ğk](?:[ıi]m|[ıi]z)|[ae]r[ıi]m|[ıiuü]r[ıiuü]m|[ae]r[ıi]z|[ıiuü]r[ıiuü]z)\b", re.I)  # 18 Aralık: karşı taraf kendi yaptığı/yapacağı işi anlatıyor ("biz … hazırlıyoruz")
 GOREV_SAHIPLI_RX = re.compile(r"\b(?:benim|senin|onun|sizin)\b|\b\w+['’]n?[ıiuü]n\b", re.I)  # sözün kendisinde işin sahibi ("Ali'nin bakması lazım")
 # 5 Kasım (gerçek toplantıda yanlış kart, kullanıcı reddetti: bir telefon aramasında sıra bekleyen kişiyi anlatan cümlenin sonundaki "geri araması gerekiyor"): durum anlatımı iş değil.
 # Anlatım = "-ken" zarf-fiili ya da "-dığı" ortacı + "gerek"/"lazım" dışında bir "-yor" yüklemi ("bekliyor", "kaçıyor"); iş isteği yalnız "gerek/lazım" taşır, yanında anlatım yüklemi yoktur.
@@ -382,6 +388,7 @@ SC_TARIH_RX = re.compile(r"(?<![\d.,:/])(\d{1,2})\s+(" + "|".join(_SC_AY) + r")\
 SC_GUN_RX = re.compile(r"\b(pazartesi|salı|çarşamba|perşembe|cumartesi|cuma|pazar)" + _SC_EK + r"\b", re.I)
 SC_GOGUN_RX = re.compile(r"\b(yarın|öbür\s+gün|obur\s+gün|ertesi\s+gün|bugün)\b", re.I)
 SC_DONEM_RX = re.compile(r"\b(öğleden\s+sonra|akşam|gece|öğle|sabah)\w*", re.I)
+SC_HAFTAYA_RX = re.compile(r"\b(?:haftaya|(?:gelecek|önümüzdeki|onumuzdeki)\s+hafta\w*)\b", re.I)  # 18 Aralık: "haftaya" → bir hafta sonra; "haftaya salı" → gelecek haftanın salısı
 SC_DAKIKALI_RX = re.compile(r"(?<![\d.,:/])(\d{1,2})[.:](\d{2})(?![\d]|[.,:/]\d)")
 SC_SAAT_RX = re.compile(r"\bsaat\s+(\d{1,2})(?![\d.,:/%])")
 SC_EKLI_RX = re.compile(r"(?<![\d.,:/%])(\d{1,2})\s*['’]\s*[dt][ae]\b|(?<![\d.,:/%])(\d{1,2})[dt][ae]\b")
@@ -409,8 +416,11 @@ def saat_coz(metin, simdi=None):  # → "YYYY-MM-DDTHH:MM" (yerel) ya da None
         if sa > 23: return None
     if d is None:
         g_ = SC_GOGUN_RX.search(m_); gn = SC_GUN_RX.search(m_)
+        hf = SC_HAFTAYA_RX.search(m_)
         if g_:
             d = simdi.date() + datetime.timedelta(days=0 if g_.group(1) == "bugün" else 1 if g_.group(1).startswith(("yarın", "ertesi")) else 2)
+        elif hf:
+            d = (simdi.date() - datetime.timedelta(days=simdi.weekday()) + datetime.timedelta(days=7 + _SC_GUN.index(gn.group(1)))) if gn else simdi.date() + datetime.timedelta(days=7)
         elif gn:
             hedef = _SC_GUN.index(gn.group(1)); fark = (hedef - simdi.weekday()) % 7
             if fark == 0 and not (sa is not None and datetime.datetime.combine(simdi.date(), datetime.time(sa, dk)) > simdi): fark = 7
@@ -421,6 +431,52 @@ def saat_coz(metin, simdi=None):  # → "YYYY-MM-DDTHH:MM" (yerel) ya da None
         if datetime.datetime.combine(d, datetime.time(sa, dk)) <= simdi: d += datetime.timedelta(days=1)
     if sa is None: sa, dk = 9, 0
     return datetime.datetime.combine(d, datetime.time(sa, dk)).strftime("%Y-%m-%dT%H:%M")
+def _hatirlatma_zaman(z, simdi=None):  # 18 Aralık: yapılacağın takvim saati — söylenen saat; yoksa ertesi iş günü 09:00 (Cumartesi/Pazar → Pazartesi). Yalnız gün söylendiyse saat_coz o gün 09:00 verir
+    if z and re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d$", str(z)): return str(z)
+    simdi = simdi or datetime.datetime.now(); d = simdi.date() + datetime.timedelta(days=1)
+    while d.weekday() >= 5: d += datetime.timedelta(days=1)
+    return d.isoformat() + "T09:00"
+def _hatirlatma_soz(z, simdi=None):  # kartta okunacak gün + saat: "yarın saat 09.00", "Pazartesi 21 Aralık saat 09.00"
+    simdi = simdi or datetime.datetime.now()
+    try: an = datetime.datetime.strptime(str(z), "%Y-%m-%dT%H:%M")
+    except ValueError: return str(z or "")
+    fark = (an.date() - simdi.date()).days
+    gun = (_t("bugün", "today") if fark == 0 else _t("yarın", "tomorrow") if fark == 1 else
+           _t(f"{_SC_GUN[an.weekday()].capitalize()} {an.day} {_SC_AY[an.month - 1].capitalize()}", an.strftime("%A %d %B")))
+    return _t(f"{gun} saat {an:%H.%M}", f"{gun} at {an:%H:%M}")
+# 18 Aralık (kullanıcı: "öneriler ve kart içeriklerinde son dönemde Suflor yetersiz"): hitapsız söz ya da sahipsiz iş adayı regex süzgecinden geçince ham Whisper cümlesi
+# (dolgu, kendini düzeltme, yarım cümle) kart metni oluyordu. Artık kart açılmadan önce tek kısa model çağrısı (eylem_model, ayar beyin; düzeltme yoluyla aynı kapı)
+# adayı süzer ve tek satır iş tanımına çevirir. İş değilse ya da model yoksa/bozuk cevap verdiyse kart açılmaz; ham döküm karta hiç konmaz.
+GOREV_ISTEM = ("Toplantıda bir söz iş gibi duyuldu. Bunun kullanıcının yapacağı ya da hatırlaması gereken somut bir iş olup olmadığına karar ver; işse kısa bir iş tanımı yaz. "
+               "Başka hiçbir şey yazma; yalnız tek bir JSON nesnesi:\n"
+               '{"is": true ya da false, "baslik": "<tek satır iş tanımı; iş değilse boş>", "zaman": "<YYYY-MM-DDTHH:MM ya da boş>"}\n'
+               "Döküm Whisper'dan gelir; yazım hatalı, dolgulu ve yarım olabilir. Ne yapılacağı belli değilse, söz durum anlatımı, fikir yürütme, soru, geçmişte yapılmış bir iş ya da "
+               "'bakarız / düşünelim / konuşalım' ise is false. Başlık en çok 12 sözcük, emir kipinde («… hazırla», «… gönder», «… bitir»); dolgu (vesaire, falan filan, yani, şey), "
+               "kendini düzeltme (hayır yani), tekrar ve konuşma anlatımı başlığa girmez. Sözdeki ad, terim ve kısaltmaları koru; sözde olmayan ayrıntı uydurma. "
+               "zaman: söylenen gün ve saati bugüne göre çöz; yalnız gün söylendiyse (yarın, haftaya, cuma) o gün 09:00; zaman söylenmediyse boş bırak.\n"
+               "Örnek söz: «ama o rapor kendi içinde, vesaire falan filan, yani şunu da ekleyelim haftaya hazır olsun yani hayır yani eklenecek kuyruğa» → "
+               '{"is": true, "baslik": "Rapora eklenecek maddeyi haftaya hazırla", "zaman": "<haftaya, 09:00>"}. '
+               "Örnek söz: «yani o şey mantığını biraz daha konuşalım falan» → {\"is\": false, \"baslik\": \"\", \"zaman\": \"\"}.\n")
+def _gorev_model(istem, metin):  # → (ham metin ya da None, hata). Deneme: SUFLOR_TEST_GOREV bir JSON dosyası {"<sözde geçen parça>": {cevap}, …}, eşleşmezse {"is": false}; deneme kipinde dosya yoksa model yok (Claude'a gidilmez)
+    sahte = os.environ.get("SUFLOR_TEST_GOREV")
+    if sahte:
+        try: tablo = json.load(open(sahte, encoding="utf-8"))
+        except (OSError, ValueError): return None, "sahte yok"
+        return json.dumps(next((v for k, v in tablo.items() if k in str(metin)), {"is": False}), ensure_ascii=False), None
+    if os.environ.get("SUFLOR_TEST_BASLAT") or "eylem_model" not in globals(): return None, "model yok"
+    return eylem_model(istem, amac="talimat")
+def _gorev_suz(tur, metin, ileti, h=None, kim=None):  # iş parçacığında (LOCK dışında) → {"baslik", "zaman"} ya da None: iş değil / model yok / cevap bozuk
+    ne = (f"{h.get('etiket') or h['ad']} hedefine iletilecek ileti (baslik iletinin kendisidir: kullanıcının ağzından, kendi başına anlaşılır, en çok iki cümle)" if tur == "oturum" and h
+          else "kullanıcının hatırlatması / yapılacağı")
+    istem = (GOREV_ISTEM + f"Bugün: {datetime.datetime.now().strftime('%Y-%m-%d %A %H:%M')}\nTür: {ne}\n" + (f"Söyleyen: {kim}\n" if kim else "")
+             + (f"Hemen önceki satırlarla birlikte: «{str(ileti)[:900]}»\n" if ileti and ileti != metin else "") + f"Söz: «{str(metin)[:600]}»\n")
+    ham, hata = _gorev_model(istem, metin); o = _duzelt_json(ham)
+    if not o: print(f"GÖREV: model cevabı yok ({hata or 'JSON yok'}) — öneri açılmadı — \"{metin[:60]}\""); return None
+    if o.get("is") is not True: print(f"GÖREV: model iş saymadı — \"{metin[:60]}\""); return None
+    b = _talimat_temiz((str(o.get("baslik") or "").strip().splitlines() or [""])[0])
+    if len(b.split()) < 2: print(f"GÖREV: model başlığı boş — öneri açılmadı — \"{metin[:60]}\""); return None
+    z = str(o.get("zaman") or "")
+    return {"baslik": b[:TALIMAT_EN_COK if tur == "oturum" else 160], "zaman": z if re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d$", z) else None}
 _GOREV = {"dosya": None, "oneri": [], "sahipsiz_t": 0.0, "sahipsiz_n": 0, "hitapsiz_n": 0, "bekleyen": False}
 def _gorev_toplanti():  # öneri sayaçları ve "önerildi" listesi toplantı başına
     d = (aktif_dosya() if "aktif_dosya" in globals() else None) or STATE.get("meeting")
@@ -478,12 +534,16 @@ def _gorev_sun(tur, h, ileti, metin, t, neden, zaman=None):  # ayrı iş parçac
     if "topo_izliyor" in globals() and topo_izliyor():  # toplantı oturumu da izliyor (işaretsiz iş talimatını o da yapar): önce o, çift kart olmasın
         time.sleep(GOREV_OTURUM_BEKLE_SN); x = _gorev_oturum_acti(t)
         if x: print(f"GÖREV: toplantı oturumu iş açtı ({x['id']}) — öneri açılmadı"); return
-    if toplanti_var(): talimat_kuyruk(tur, h, ileti, metin, "gorev", claude=True, oneri=neden, zaman=zaman)
+    s = _gorev_suz(tur, metin, ileti, h)  # 18 Aralık: ham söz kart olmaz; model süzer ve tek satır iş tanımı yazar
+    if not s: _GOREV["hitapsiz_n"] = max(0, _GOREV["hitapsiz_n"] - 1); return  # iş sayılmayan söz seyreklik sınırını yemez (yinelemesi yine elenir)
+    _GOREV["oneri"].append(_sozcukler(s["baslik"]))
+    if toplanti_var(): talimat_kuyruk(tur, h, s["baslik"], metin, "gorev", claude=True, oneri=neden, zaman=(zaman or s["zaman"]) if tur == "yapilacak" else None)
 def gorev_satir(metin, kim, ben):  # ingest (LOCK altında: burada LOCK alınmaz), her yeni satır (iki kanal): sahipsiz iş adayı → GOREV_SAHIP_SN sonra bakılır
     if AYAR.get("talimat") is False or not metin or "Claude:" in metin or not GOREV_SAHIPSIZ_RX.search(metin): return
     if not toplanti_var() or not ("gorev_cikar_acik" in globals() and gorev_cikar_acik()): return
     if gorev_anlatim_mi(metin): print(f"GÖREV: durum anlatımı iş sayılmadı — \"{metin[:60]}\""); return
     if GOREV_SAHIPLI_RX.search(metin) or GOREV_USTLEN_RX.search(metin): print(f"GÖREV: işin sahibi sözde var — öneri yok — \"{metin[:60]}\""); return
+    if not ben and GOREV_KENDI_IS_RX.search(metin): print(f"GÖREV: karşı taraf kendi işini anlatıyor — öneri yok — \"{metin[:60]}\""); return
     _gorev_toplanti()
     if _GOREV["bekleyen"] or _GOREV["sahipsiz_n"] >= GOREV_SAHIPSIZ_EN_COK or time.time() - _GOREV["sahipsiz_t"] < GOREV_SAHIPSIZ_ARA_SN:
         print(f"GÖREV: sahipsiz iş adayı — seyreklik sınırı, öneri yok — \"{metin[:60]}\""); return
@@ -492,18 +552,21 @@ def gorev_satir(metin, kim, ben):  # ingest (LOCK altında: burada LOCK alınmaz
 def _gorev_sahipsiz(metin, kim, ben, t):
     try:
         time.sleep(GOREV_SAHIP_SN)
-        with LOCK: sonra = [m for t_, _k, m, _b in list(SON_SATIRLAR) if t_ > t]
+        with LOCK: sonra = [m for t_, _k, m, _b in list(SON_SATIRLAR) if t_ >= t - GOREV_USTLEN_ONCE_SN and m != metin]  # sonraki satırlar + adaydan önceki 20 sn
         u = next((m for m in sonra if GOREV_USTLEN_RX.search(m)), None)
         if u: print(f"GÖREV: sahipsiz iş adayı üstlenildi (\"{u[:40]}\") — öneri yok"); return
         x = _gorev_oturum_acti(t)
         if x: print(f"GÖREV: sahipsiz iş için toplantı oturumu iş açtı ({x['id']}) — öneri açılmadı"); return
         if not toplanti_var(): return
         if _gorev_onerildi(metin): print(f"GÖREV: sahipsiz iş adayı zaten önerildi ya da kuyrukta — \"{metin[:60]}\""); return
-        _GOREV.update(sahipsiz_n=_GOREV["sahipsiz_n"] + 1, sahipsiz_t=time.time()); _GOREV["oneri"].append(_sozcukler(metin))
+        _GOREV["oneri"].append(_sozcukler(metin))  # iş sayılmasa da aynı söz için model yeniden çağrılmaz
+        s = _gorev_suz("yapilacak", metin, metin, kim=_t("kullanıcı", "the user") if ben else _t("karşı taraf", "the other side"))  # 18 Aralık: ham söz kart olmaz
+        if not s or not toplanti_var(): return
+        _GOREV.update(sahipsiz_n=_GOREV["sahipsiz_n"] + 1, sahipsiz_t=time.time()); _GOREV["oneri"].append(_sozcukler(s["baslik"]))
         kim_ = _t("sen", "you") if ben else (kim or _t("karşı taraf", "the other side"))
-        ileti = _t(f"Toplantıda sahipsiz kalan iş ({kim_}): ", f"Unowned task from the meeting ({kim_}): ") + _talimat_temiz(metin)[:TALIMAT_EN_COK - 60]
-        talimat_kuyruk("yapilacak", None, ileti, metin, "gorev", claude=True, zaman=saat_coz(metin),
-                       oneri=_t("Kimse üstlenmedi; senin işin olsun istersen Onayla (hatırlatma olur).", "Nobody took it; approve to make it your to-do (a reminder)."))
+        ileti = _t(f"Toplantıda sahipsiz kalan iş ({kim_}): ", f"Unowned task from the meeting ({kim_}): ") + s["baslik"]
+        talimat_kuyruk("yapilacak", None, ileti, metin, "gorev", claude=True, zaman=saat_coz(metin) or s["zaman"],
+                       oneri=_t("Kimse üstlenmedi; senin işin olsun istersen Onayla.", "Nobody took it; approve to make it your to-do."))
     finally: _GOREV["bekleyen"] = False
 def gorev_istem():  # Konuş istemine (talimat_istem): görev çıkaran kişilik konuşmadan çıkan işi öneri olarak hazırlar
     gk = gorev_kisilikleri() if "gorev_kisilikleri" in globals() else []
@@ -539,13 +602,12 @@ def _talimat_uygula(eid):
             k = next((y for y in EYLEMLER if y["id"] == a.get("kaynak_eylem")), None)
             if ok and k: _eylem_yama(k, silindi=True)
     else:
-        ok, sonuc, kimlik = takvim_hatirlatma(a) if a.get("zaman") else (False, "saat yok", None)
+        ok, sonuc, kimlik = takvim_hatirlatma(dict(a, zaman=_hatirlatma_zaman(a.get("zaman"))))  # saat yoksa ertesi iş günü 09:00
         if ok and kimlik:
             with LOCK: _eylem_yama(x, etkinlik=kimlik)
-        if not ok:  # saat yok ya da takvime yazılamadı: eski yol — kendine e-posta taslağı
-            print(f"TALİMAT: takvime eklenemedi ({sonuc}) — e-posta taslağına düşüldü")
-            while toplanti_var(): time.sleep(20)  # toplantıda tarayıcıda taslak açılmasın
-            ok, sonuc = _yapilacak_taslak(a)
+        if not ok:  # 18 Aralık (kullanıcı: "toplantı bittiğinde otomatik mail oluşturma istemiyorum"): e-posta taslağına düşülmez; iş "hata" olur
+            print(f"TALİMAT: takvime eklenemedi ({sonuc}) — e-posta yok")
+            sonuc = _t(f"takvime eklenemedi: {sonuc}", f"couldn't add to calendar: {sonuc}")
     eylem_sonuc({"id": eid, "durum": "yapildi" if ok else "hata", "sonuc": sonuc})
     _talimat_kayit({"id": eid, "tur": x["tur"], "hedef": a.get("hedef"), "durum": "yapildi" if ok else "hata", "sonuc": sonuc})
     print(f"TALİMAT: {eid} {'uygulandı' if ok else 'uygulanamadı'} — {sonuc}")
@@ -618,7 +680,8 @@ def _takvim_yardimci(args, istek=None):  # Suflor Takvim.app (--etkinlik / --etk
             except OSError: pass
 def takvim_hatirlatma(a):  # v0.132.0 (kullanıcı 25 Ekim: Anımsatıcılar değil takvim): saatli hatırlatma → takvime 15 dk'lık, başında uyaran etkinlik → (ok, sonuç, kimlik)
     is_ = str(a.get("metin") or "").strip(); z = a.get("zaman")
-    if not is_ or not z: return False, "saat yok", None
+    if not is_: return False, _t("iş metni boş", "empty task"), None
+    if not z: return False, _t("saat yok", "no time"), None
     if os.environ.get("SUFLOR_TEST_BASLAT"): print(f"TALİMAT (deneme): takvim · {is_[:60]} · {z}"); return True, _t("takvime eklendi (deneme)", "added to calendar (test)"), "deneme-" + z
     o = _takvim_yardimci(["--etkinlik"], {"baslik": is_, "zaman": z, "dk": 15, "not": _t("Suflor.me — sesle eklendi", "Suflor.me — added by voice"),
                                           "takvim": str(AYAR.get("hatirlatma_takvim") or "")})
@@ -630,19 +693,6 @@ def takvim_etkinlik_sil(kimlik):
     if o.get("durum") == "ok": return True, _t("takvimden silindi", "removed from calendar")
     if o.get("durum") == "yok": return True, _t("takvimde zaten yoktu", "was no longer in the calendar")
     return False, str(o.get("hata") or o.get("durum"))[:120]
-def _yapilacak_taslak(a):
-    ben = eposta_ben() if "eposta_ben" in globals() else None
-    if not ben: return False, _t("e-posta adresi yok (ayar eposta_adres)", "no email address (setting eposta_adres)")
-    is_ = str(a.get("metin") or ""); konu = _t("Yapılacak: ", "To-do: ") + (is_[:70] + ("…" if len(is_) > 70 else ""))
-    govde = is_ + "\n\n" + _t(f"(Sesle eklendi, {datetime.datetime.now().strftime('%d.%m.%Y %H:%M')}.)", f"(Added by voice, {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}.)")
-    e = urllib.parse.quote; tur = eposta_tur()
-    u = (f"https://outlook.office.com/mail/deeplink/compose?to={e(ben)}&subject={e(konu)}&body={e(govde)}" if tur == "outlook" else
-         f"https://mail.google.com/mail/u/{e(ben)}/?view=cm&fs=1&to={e(ben)}&su={e(konu)}&body={e(govde)}" if tur == "gmail" else
-         f"mailto:{e(ben)}?subject={e(konu)}&body={e(govde)}")
-    if os.environ.get("SUFLOR_TEST_BASLAT"): print(f"TALİMAT (deneme): taslak {tur} · {konu}"); return True, _t("taslak açıldı (deneme)", "draft opened (test)")
-    try: subprocess.Popen(["/usr/bin/open", u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError as ex: return False, ex.__class__.__name__
-    return True, _t("e-posta taslağı açıldı (Gönder sende)", "email draft opened (you send it)")
 
 # --- "evet ama …" düzeltmesi (Aşama 1b, 6 Kasım): sesli soruya "evet ama saat 3'te olsun" (brifing-ses.py sesli_duzeltme) → öneri onaylanmaz; düzeltme + öneri tek model
 #    çağrısına (eylem_model, ayar beyin.prova) gider ya da yalnız saat/gün değişimiyse (saatli yapılacak) kuralla uygulanır; başlık güncellenir ve "… tamam mı?" diye teyit sorulur.
@@ -653,7 +703,7 @@ def _zaman_duzelt(eski, duz, simdi=None):  # saatli yapılacakta söylenen gün/
     n = saat_coz(duz, simdi)
     if not n: return None
     m_ = " ".join(str(duz or "").replace("İ", "i").replace("I", "ı").lower().split())
-    gun = bool(SC_TARIH_RX.search(m_) or SC_GUN_RX.search(m_) or SC_GOGUN_RX.search(m_)); saat = any(rx.search(m_) for rx in (SC_DAKIKALI_RX, SC_SAAT_RX, SC_EKLI_RX, SC_DONEMLI_RX))
+    gun = bool(SC_TARIH_RX.search(m_) or SC_GUN_RX.search(m_) or SC_GOGUN_RX.search(m_) or SC_HAFTAYA_RX.search(m_)); saat = any(rx.search(m_) for rx in (SC_DAKIKALI_RX, SC_SAAT_RX, SC_EKLI_RX, SC_DONEMLI_RX))
     if eski and re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d$", str(eski)):
         if gun and not saat: return n[:11] + eski[11:16]
         if saat and not gun: return eski[:11] + n[11:16]
@@ -661,7 +711,7 @@ def _zaman_duzelt(eski, duz, simdi=None):  # saatli yapılacakta söylenen gün/
 def _duzelt_yalin(duz, simdi=None):  # yalnız gün/saat değişimi mi ("evet ama saat üçte olsun", "yarın yap")
     m_ = " ".join(str(duz or "").replace("İ", "i").replace("I", "ı").lower().split())
     if not saat_coz(m_, simdi): return False
-    for rx in (SC_TARIH_RX, SC_GUN_RX, SC_GOGUN_RX, SC_DAKIKALI_RX, SC_SAAT_RX, SC_EKLI_RX, SC_DONEMLI_RX, SC_DONEM_RX): m_ = rx.sub(" ", m_)
+    for rx in (SC_TARIH_RX, SC_HAFTAYA_RX, SC_GUN_RX, SC_GOGUN_RX, SC_DAKIKALI_RX, SC_SAAT_RX, SC_EKLI_RX, SC_DONEMLI_RX, SC_DONEM_RX): m_ = rx.sub(" ", m_)
     m_ = re.sub(r"[^\w\s]", " ", m_)
     ek = {"olsun", "yap", "yapalım", "koy", "çek", "al", "alalım", "değiştir", "olabilir", "saat", "kadar", "daha", "için", "ise", "ama", "bunu", "onu", "şu", "bir"}
     return len([w for w in m_.split() if w not in SES_DOLGU and w not in SES_PEKISTIRME and w not in SES_AMA and w not in SES_DUZELT_BAS and w not in ek]) <= 1

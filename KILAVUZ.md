@@ -112,7 +112,7 @@ hiçbir ileti kendiliğinden gönderilmez; **Gönder'e her zaman sen basarsın.*
 
 ## İsteğe bağlı ayarlar
 **Sesle hatırlatma:** onayladığın saatli hatırlatma Mac Takvim'in varsayılan takvimine 15 dakikalık, başında uyaran bir etkinlik olarak eklenir
-(Exchange/Google takvimiyse telefonuna da eşitlenir); başka bir takvim için `"hatirlatma_takvim": "<takvim adı>"`. Saati olmayan istek kendine e-posta taslağı olur.
+(Exchange/Google takvimiyse telefonuna da eşitlenir); başka bir takvim için `"hatirlatma_takvim": "<takvim adı>"`. Saati söylenmeyen istek ertesi iş günü 09.00'a (Cumartesi ya da Pazar'a düşerse Pazartesi), yalnız gün söylenen istek o günün 09.00'ına eklenir; e-posta taslağı açılmaz.
 
 **Sesle toplantı:** "yarın on ikide Deniz'le toplantı koy" gibi başka biriyle toplantı isteği hatırlatma değil toplantı olur. Onaylayınca takviminde
 yeni toplantı sayfası açılır: başlık, saat, süre (söylenmezse 30 dk) ve davetliler dolu, Google'da Meet bağlantısıyla. Sen Kaydet'e basarsın. Davetlinin

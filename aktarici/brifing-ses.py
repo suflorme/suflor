@@ -1001,7 +1001,7 @@ SORU = {"liste": [], "aktif": None, "t": 0}; SORU_SN = 120
 EYLEM_SORU = {"kayit": ("Yazayım mı?", "Shall I record it?"), "belge": ("Yazayım mı?", "Shall I write it?"), "takvim": ("Takvime ekleyeyim mi?", "Shall I add it to the calendar?"),
               "eposta": ("Taslak olarak yazayım mı?", "Shall I write it as a draft?"), "takip": ("Taslak olarak yazayım mı?", "Shall I write it as a draft?"),
               "mesaj": ("Metni hazırlayayım mı?", "Shall I prepare the text?"), "diger": ("Yapayım mı?", "Shall I do it?"),
-              "oturum": ("İleteyim mi?", "Shall I send it?"), "yapilacak": ("E-posta taslağını açayım mı?", "Shall I open the email draft?")}
+              "oturum": ("İleteyim mi?", "Shall I send it?"), "yapilacak": ("Takvimine hatırlatma olarak ekleyeyim mi?", "Shall I add it to your calendar as a reminder?")}  # 18 Aralık: e-posta taslağı yolu kalktı
 # v0.131.0 (kullanıcı 24 Ekim: "evet, hayır ya da sus" hatırlatması çok robotik): soru ve cevap doğal konuşma gibi — adıyla, işin özü + tek soru; anlaşılmazsa
 # seçenek saymadan, her seferinde farklı bir cümleyle bir kez daha sorulur, ikincisinde iş panoda bekletilir. Tür başına (soru, onay sözü, red sözü) TR/EN.
 EYLEM_FIIL = {"kayit": (("Bunu kayda geçireyim mi?", "Kayda geçiriyorum.", "Peki, kayda geçirmiyorum."), ("Shall I record it?", "Recording it.", "Okay, not recording it.")),

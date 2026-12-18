@@ -3,7 +3,7 @@
 #  1) ayrıştırma tablosu (hedef kalıbı, ileti önde/arkada, yapılacak, kişilik adı, hitap olmayan cümle)
 #  2) yalıtılmış aktarıcı: toplantıda kendi "Claude: …" satırı → onay kartı (sesle okunmaz), eylem kuyruğunda yerel iş (toplantı oturumu görmez),
 #     Onayla → gelen kutusu (0600) → toplanti-claude.py gelen bir kez basar; Reddet → yazılmaz; karşı tarafın aynı sözü talimat sayılmaz;
-#     yapılacak → onay → toplantı bitince e-posta taslağı (deneme kipinde açılmaz, günlükte).
+#     yapılacak → onay → takvime hatırlatma; saatsizse ertesi iş günü 09:00 (18 Aralık: e-posta taslağı yedeği kalktı).
 #   PYTHONDONTWRITEBYTECODE=1 python3 test/talimat.py
 import json, os, re, shutil, stat, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
@@ -149,12 +149,16 @@ try:
     satir("ben", "Claude: yapılacaklarıma ekle: vergi beyannamesini kontrol et."); time.sleep(0.8)
     k3 = next((c for c in uc("/cards").get("cards") or [] if c.get("onay") and "vergi" in c.get("text", "") and c.get("status") == "acik"), None)
     ok("yapılacak → onay kartı", bool(k3))
+    import datetime as _dtk
+    _iy = _dtk.date.today() + _dtk.timedelta(days=1)
+    while _iy.weekday() >= 5: _iy += _dtk.timedelta(days=1)
+    ok(f"saatsiz yapılacak kartı: ertesi iş günü 09.00'da takvime ekleneceğini söyler ({k3.get('why')!r})", "Saat söylenmedi" in (k3.get("why") or "") and "saat 09.00 için" in (k3.get("why") or ""))
     uc("/card-ack", {"id": k3["id"], "status": "onaylandi"}, pano=True); time.sleep(2)
-    ok("toplantı sürerken taslak açılmadı", "taslak gmail" not in L())
+    ok(f"18 Aralık: saatsiz yapılacak → toplantı sürerken takvime ertesi iş günü 09:00 ({_iy}), e-posta taslağı yok",
+       f"TALİMAT (deneme): takvim · vergi beyannamesini kontrol et · {_iy.isoformat()}T09:00" in L() and "TALİMAT (deneme): taslak" not in L() and "e-posta taslağına" not in L())
     NABIZ.set(); t0 = time.time()
-    while time.time() - t0 < 40 and "taslak gmail" not in L(): time.sleep(0.5)  # SUFLOR_TEST_HIZLI: toplantı 6 sn nabızsız biter
-    ok(f"saatsiz yapılacak: toplantı bitince e-posta taslağı (kendi adresine) — {time.time() - t0:.0f} sn", "TALİMAT (deneme): taslak gmail · Yapılacak: vergi beyannamesini kontrol et" in L()
-       and "takvime eklenemedi (saat yok)" in L())
+    while time.time() - t0 < 40 and "suruyor → bitiyor" not in L(): time.sleep(0.5)  # SUFLOR_TEST_HIZLI: toplantı 6 sn nabızsız biter
+    time.sleep(1)
     # toplantı dışında: Konuş'a söylenen talimat → sesli geri okuma + "İleteyim mi?", panodan Onayla → gelen kutusu
     uc("/bas-konus", {"metin": "Proje oturumuna şunu söyle: haftalık raporu pazartesiye çek."}, pano=True); time.sleep(1)
     ok("toplantı dışında: sesli geri okuma ve 'İleteyim mi?'", "haftalık raporu pazartesiye çek. İleteyim mi?" in L())
@@ -206,6 +210,59 @@ ok("onaylanınca takvimden silindi, hatırlatma 'silindi' görünür", s_["durum
 with contextlib.redirect_stdout(io.StringIO()):
     t_, g_ = n3["talimat_claude"]("Tamam. [İLET sil: 999999]", "s", {"kaynak": "sohbet"})
 ok("bilinmeyen numara: silme işi açılmaz, etiket silinir", not g_ and t_ == "Tamam.")
+# 18 Aralık (kullanıcı: "toplantı bittiğinde otomatik mail oluşturma istemiyorum"): saatsiz hatırlatma takvime ertesi iş günü 09:00; takvim hatası e-posta açmaz
+import datetime as _d18
+ok("e-posta taslağı yolu kalktı (_yapilacak_taslak yok)", "_yapilacak_taslak" not in n3)
+_cuma, _pzt, _cmt = _d18.datetime(2026, 12, 18, 15, 0), _d18.datetime(2026, 12, 14, 15, 0), _d18.datetime(2026, 12, 19, 11, 0)
+ok("ertesi iş günü: Pazartesi → Salı 09:00, Cuma → Pazartesi 09:00, Cumartesi → Pazartesi 09:00; söylenen saat korunur",
+   n3["_hatirlatma_zaman"](None, _pzt) == "2026-12-15T09:00" and n3["_hatirlatma_zaman"](None, _cuma) == "2026-12-21T09:00" and n3["_hatirlatma_zaman"]("", _cmt) == "2026-12-21T09:00"
+   and n3["_hatirlatma_zaman"]("2026-12-24T15:30", _cuma) == "2026-12-24T15:30")
+ok("yalnız gün söylendi → o gün 09:00 ('yarın', 'haftaya', 'haftaya salı')", n3["saat_coz"]("yarın hazır olsun", _cuma) == "2026-12-19T09:00"
+   and n3["saat_coz"]("haftaya hazır olsun", _cuma) == "2026-12-25T09:00" and n3["saat_coz"]("haftaya salı bakalım", _cuma) == "2026-12-22T09:00")
+_not = n3["_hatirlatma_notu"](None, _cuma)
+ok(f"saatsiz kart notu: {_not!r}", _not.startswith("Saat söylenmedi") and "Pazartesi 21 Aralık saat 09.00" in _not and "takvimine hatırlatma" in _not)
+ok("saatsiz kart notu (Pazartesi): 'yarın saat 09.00'", "yarın saat 09.00 için" in n3["_hatirlatma_notu"](None, _pzt))
+_TK = []; _orj_tk, _orj_hz = n3["takvim_hatirlatma"], n3["_hatirlatma_zaman"]
+n3["takvim_hatirlatma"] = lambda a: (_TK.append(dict(a)), (True, "takvime eklendi (deneme)", "deneme-x"))[1]
+n3["_hatirlatma_zaman"] = lambda z, simdi=None: _orj_hz(z, _cuma)  # onay Cuma günü verilmiş gibi
+with contextlib.redirect_stdout(io.StringIO()):
+    n3["talimat_claude"]("Tamam. [İLET yapilacak: Sunumu gözden geçir]", "s", {"kaynak": "sohbet"})
+x = EY[-1]; x["durum"] = "onaylandi"; _c18 = io.StringIO()
+with contextlib.redirect_stdout(_c18): n3["_talimat_uygula"](x["id"])
+ok(f"Cuma günü saatsiz hatırlatma onayı → takvime Pazartesi 09:00, e-posta yok ({_TK[-1].get('zaman') if _TK else None})",
+   bool(_TK) and _TK[-1]["zaman"] == "2026-12-21T09:00" and x["durum"] == "yapildi" and "taslak" not in _c18.getvalue())
+n3["takvim_hatirlatma"] = lambda a: (False, "takvim izni yok", None)
+with contextlib.redirect_stdout(io.StringIO()):
+    n3["talimat_claude"]("Tamam. [İLET yapilacak: Faturayı kontrol et | 2026-12-22T10:00]", "s", {"kaynak": "sohbet"})
+x = EY[-1]; x["durum"] = "onaylandi"; _c18 = io.StringIO(); n3["toplanti_var"] = lambda: True
+_t0 = time.time()
+with contextlib.redirect_stdout(_c18): n3["_talimat_uygula"](x["id"])
+n3["toplanti_var"] = lambda: False
+ok(f"takvim hatası → iş 'hata', sonuç açık ({x.get('sonuc')!r}), e-posta açılmadı, toplantı bitimi beklenmedi",
+   x["durum"] == "hata" and x["sonuc"] == "takvime eklenemedi: takvim izni yok" and "taslak" not in _c18.getvalue() and "e-posta yok" in _c18.getvalue() and time.time() - _t0 < 2)
+n3["takvim_hatirlatma"], n3["_hatirlatma_zaman"] = _orj_tk, _orj_hz
+# 18 Aralık: hitapsız söz kartı model süzgecinden geçer; deneme kipinde sahte dosya yoksa model yok → kart yok (ham metin asla)
+_OLAY = ("ama o T1'ın kendi içerisinde kendi dinamikleriyle gelecek, planlamayı anlayacak, vesaire falan filan yani o şey mantığı bitmesi lazım "
+         "yani şunu da ekleyelim haftaya hazır olsun yani hayır yani eklenecek kuyruğa")
+os.environ.pop("SUFLOR_TEST_GOREV", None); _c18 = io.StringIO()
+with contextlib.redirect_stdout(_c18): _s18 = n3["_gorev_suz"]("yapilacak", _OLAY, _OLAY)
+ok("model yoksa (deneme kipi, sahte yok) süzgeç None, günlükte iz", _s18 is None and "GÖREV: model cevabı yok (model yok)" in _c18.getvalue())
+_sf = os.path.join(n3["BASE"], "gorev-sahte.json")
+json.dump({"T1'ın kendi içerisinde": {"is": True, "baslik": "T1'ın planlama mantığını haftaya bitir\nikinci satır", "zaman": "2026-12-25T09:00"},
+           "bozuk": "JSON değil", "baslıksız": {"is": True, "baslik": "Bitir"}}, open(_sf, "w", encoding="utf-8"), ensure_ascii=False)
+os.environ["SUFLOR_TEST_GOREV"] = _sf
+with contextlib.redirect_stdout(io.StringIO()): _s18 = n3["_gorev_suz"]("yapilacak", _OLAY, _OLAY)
+ok(f"olay cümlesi → temiz tek satır başlık ({_s18})", _s18 == {"baslik": "T1'ın planlama mantığını haftaya bitir", "zaman": "2026-12-25T09:00"})
+_c18 = io.StringIO()
+with contextlib.redirect_stdout(_c18):
+    _a = n3["_gorev_suz"]("yapilacak", "yani şey konuşalım falan", "yani şey konuşalım falan"); _b = n3["_gorev_suz"]("yapilacak", "bozuk söz", "bozuk söz")
+    _c = n3["_gorev_suz"]("yapilacak", "baslıksız söz", "baslıksız söz")
+ok("is:false → None + 'model iş saymadı'; bozuk cevap ve tek sözcüklük başlık → None", _a is None and _b is None and _c is None and "GÖREV: model iş saymadı" in _c18.getvalue()
+   and "GÖREV: model cevabı yok (JSON yok)" in _c18.getvalue() and "GÖREV: model başlığı boş" in _c18.getvalue())
+os.environ.pop("SUFLOR_TEST_GOREV", None)
+_ist = n3["GOREV_ISTEM"]
+ok("süzgeç istemi: JSON alanları, dolgu ve kendini düzeltme iş değil, uydurma yok, zaman kuralı", '"is": true ya da false' in _ist and "falan filan" in _ist and "hayır yani" in _ist
+   and "uydurma" in _ist and "o gün 09:00" in _ist)
 # v0.143.0: davetli toplantı — [İLET toplanti: başlık | zaman | dk | davetliler] → onay → takvimin dolu "yeni etkinlik" sayfası (hatırlatma değil)
 import urllib.parse as _up
 EP = lambda k: k + chr(64) + "ornek.test"  # adres kaynakta yazılmaz (açık depo taraması)
@@ -254,8 +311,15 @@ for g, b in [("bu bulguyu geliştirme oturumuna iletli hemen lütfen.", "oturum:
              ("sessiz kalırsa panoda uyaracaksın. Chrome'da başka bir mikrofon seçilir olabilir. Bugünkü sorunun kendinden", "is-yok"),  # 17:15:25 — ekrandaki metni sesli okuyordu
              ("Saat 9.45'te. Deniz'e de ileteyim. Takvime eklesin.", "yapilacak"), ("takvim eklesin.", "yapilacak"),  # 13.12 / 13.00 deneme toplantıları
              ("Toplantıyı takvime koymuştum zaten.", "istek-yok"), ("Geliştirme oturumuna ilettim bunu.", "is-yok"),
-             ("Yarın sabah Ayla'ya e-posta taslağı hazırla lütfen.", "yapilacak"), ("Bugün hava çok güzel.", "is-yok")]:
+             ("Yarın sabah Ayla'ya e-posta taslağı hazırla lütfen.", "yapilacak"), ("Bugün hava çok güzel.", "is-yok"),
+             ("Mail attım ben herkese.", "istek-yok"), ("biz ona", "is-yok")]:  # 18 Aralık: kart olmuş gürültü parçaları
     ok(f"görev (hitapsız): {g!r} → {gk(g)}", gk(g) == b)
+ok("18 Aralık: geçmiş zaman 'attım / yaptım / çıkardım / açtım' yakalanır, istek kipi yakalanmaz",
+   all(ng["GOREV_GECMIS_RX"].search(m) for m in ("Mail attım ben herkese", "Onu dün yaptım", "Raporu çıkardım", "Kaydı açtım", "Hallettim onu"))
+   and not any(ng["GOREV_GECMIS_RX"].search(m) for m in ("Mail atalım", "Raporu çıkaralım", "takvime ekle", "Kaydı açar mısın")))
+ok("18 Aralık: karşı tarafın kendi işi ('biz … hazırlıyoruz', 'ben çıkardım', 'yapacağız') tanınır; sahipsiz iş cümleleri tanınmaz",
+   all(ng["GOREV_KENDI_IS_RX"].search(m) for m in ("Biz zaten tedarikçinin aranması lazım diye listeyi hazırlıyoruz.", "Raporu ben çıkardım, ekibin bilgilendirilmesi lazım.", "Teklifi cumaya göndereceğiz, sözleşmenin okunması lazım."))
+   and not any(ng["GOREV_KENDI_IS_RX"].search(m) for m in ("Raporun cumaya kadar müşteriye gönderilmesi lazım.", "Bu sözleşmeye kim bakacak?", "Ekibin bilgilendirilmesi lazım.", "Faturanın kesilmesi lazım.")))
 ok("bağlamsız ileti ('bu bulguyu', 'bunu') tanınır", ng["GOREV_BAGLAMSIZ_RX"].search("bu bulguyu geliştirme oturumuna iletli") and ng["GOREV_BAGLAMSIZ_RX"].search("Bunu ana oturuma ilet")
    and not ng["GOREV_BAGLAMSIZ_RX"].search("panodaki düğme rengini koyulaştır"))
 def sk(m):  # sahipsiz iş: aday | sahipli | yok
@@ -298,7 +362,14 @@ PORT2 = bos_port(PORT + 1); ay2 = os.path.join(T2, "ayar.json")
 json.dump({"alan": "Deneme", "ad": "Deniz T", "port": PORT2, "uygulama": T2, "proje": T2, "talimat_hedefler": HEDEF, "kisilik": kis, "eposta": "gmail"}, open(ay2, "w"))
 for f in ("relay.py", "manifest.json", "whisper-isci.py", "baglam.py", "tur-isci.py", "toplanti-claude.py", "baglayici.py"): shutil.copy(os.path.join(KOD, f), T2)
 for d in ("aktarici", "pano"): shutil.copytree(os.path.join(KOD, d), os.path.join(T2, d))
-log2 = os.path.join(T2, "relay.log"); env2 = dict(env, SUFLOR_AYAR=ay2)
+# 18 Aralık: hitapsız/sahipsiz aday kart olmadan önce model süzgecinden geçer; deneme kipinde model sahte (sözde geçen parça → cevap; eşleşmeyen söz iş sayılmaz)
+SAHTE2 = os.path.join(T2, "gorev-sahte.json")
+json.dump({"bu bulguyu geliştirme oturumuna iletli": {"is": True, "baslik": "Test toplantısında asistan konuşurken araya girince konuşması kesildi; araya girme çalışıyor."},
+           "takvim eklesin": {"is": True, "baslik": "14 Kasım saat 9.45 toplantısını takvime ekle", "zaman": ""},
+           "T1'ın kendi içerisinde": {"is": True, "baslik": "T1'ın planlama mantığını haftaya bitir", "zaman": ""},
+           "Raporun cumaya kadar müşteriye": {"is": True, "baslik": "Raporu cumaya kadar müşteriye gönder", "zaman": ""},
+           "Faturanın kesilmesi": {"is": True, "baslik": "Faturayı kes", "zaman": ""}}, open(SAHTE2, "w", encoding="utf-8"), ensure_ascii=False)
+log2 = os.path.join(T2, "relay.log"); env2 = dict(env, SUFLOR_AYAR=ay2, SUFLOR_TEST_GOREV=SAHTE2)
 r2 = subprocess.Popen([sys.executable, "relay.py", "--dir", canli2, "--port", str(PORT2)], cwd=T2, env=env2, stdout=open(log2, "w"), stderr=subprocess.STDOUT)
 L2 = lambda: open(log2, encoding="utf-8", errors="replace").read()
 try:
@@ -344,18 +415,40 @@ try:
     ok("aynı iş yeniden söylenince ikinci öneri yok", len(oneri("hatırlatma")) == 1 and "GÖREV: benzer iş bu toplantıda önerildi" in L2())
     satir2("ben", "Toplantıyı takvime koymuştum zaten.")
     ok("geçmiş zaman ('koymuştum') öneri değil", "GÖREV: hitapsız söz iş sayılmadı (geçmiş zaman)" in L2())
-    # sahipsiz iş: kimse üstlenmezse öneri; üstlenilirse, sahibi söyleniyorsa ya da "konuşmamız lazım"sa yok; aynı iş ikinci kez önerilmez
+    satir2("ben", "Mail attım ben herkese.")  # 18 Aralık: kart olmuş gürültü
+    ok("18 Aralık: 'Mail attım ben herkese' geçmiş zaman, öneri değil", "GÖREV: hitapsız söz iş sayılmadı (geçmiş zaman) — \"Mail attım" in L2() and not oneri("attım"))
+    # 18 Aralık olayı: dolgulu, kendini düzelten cümle → model süzer; kartta temiz tek satır başlık, ham metin asla
+    time.sleep(3.5)
+    satir2("ben", "ama o T1'ın kendi içerisinde kendi dinamikleriyle gelecek, planlamayı anlayacak, vesaire falan filan yani o şey mantığı bitmesi lazım "
+                  "yani şunu da ekleyelim haftaya hazır olsun yani hayır yani eklenecek kuyruğa", bekle=1.0)
+    ko_ = oneri("T1'ın planlama mantığını haftaya bitir")
+    ok(f"olay cümlesi → temiz başlıklı öneri, ham metin yok ({ko_[0]['text'] if ko_ else None!r})", len(ko_) == 1 and "falan" not in ko_[0]["text"] and "hayır yani" not in ko_[0]["text"]
+       and "GÖREV: hitapsız iş sözü öneri adayı (yapilacak)" in L2())
+    import datetime as _dt2
+    zo_ = [json.loads(x["ayrinti"]).get("zaman") for x in (uc2("/cards").get("eylem") or {}).get("liste") or [] if "T1'ın planlama" in x.get("baslik", "")]
+    ok(f"olay cümlesi 'haftaya' → bir hafta sonra 09:00 ({zo_})", zo_ == [(_dt2.date.today() + _dt2.timedelta(days=7)).isoformat() + "T09:00"])
+    time.sleep(3.5); satir2("ben", "Ekipten biri onlara hatırlatsın işte falan.", bekle=1.0)
+    ok("model iş saymadı → kart yok, günlükte iz", "GÖREV: model iş saymadı — \"Ekipten biri onlara" in L2() and not [c for c in uc2("/cards").get("cards") or [] if "falan" in c.get("text", "")])
+    # sahipsiz iş: kimse üstlenmezse öneri (toplantı başına en çok 1); üstlenilirse (önce ya da sonra), sahibi söyleniyorsa, karşı taraf kendi işini anlatıyorsa ya da "konuşmamız lazım"sa yok
+    satir2("ben", "Ben hallederim onu.", bekle=0.5); satir2("karsi", "Sunum dosyasının güncellenmesi lazım.", kim="Ayla Ö", bekle=4.0)
+    ok("18 Aralık: üstlenme adaydan ÖNCE söylendi (20 sn içinde) → öneri yok", not oneri("Sunum dosyası") and "GÖREV: sahipsiz iş adayı üstlenildi (\"Ben hallederim onu.\")" in L2())
+    satir2("karsi", "Bütçe tablosunun güncellenmesi lazım.", kim="Ayla Ö", bekle=1.0); satir2("ben", "Tamam, ben bakarım.", bekle=4.0); t_ust = time.time() - 4.0
+    ok("üstlenme adaydan sonra → öneri yok", not oneri("Bütçe tablosu") and L2().count("GÖREV: sahipsiz iş adayı üstlenildi") == 2)
+    satir2("karsi", "Biz zaten tedarikçinin aranması lazım diye listeyi hazırlıyoruz.", kim="Ayla Ö"); satir2("karsi", "Raporu ben çıkardım, ekibin bilgilendirilmesi lazım.", kim="Ayla Ö", bekle=1.0)
+    ok("18 Aralık: karşı taraf kendi işini anlatıyor ('biz … hazırlıyoruz', 'ben çıkardım') → sahipsiz öneri yok", L2().count("GÖREV: karşı taraf kendi işini anlatıyor") == 2
+       and not oneri("tedarikçi") and not oneri("ekibin"))
+    satir2("karsi", "Deniz'in sözleşmeyi kontrol etmesi lazım.", kim="Ayla Ö"); satir2("karsi", "Bunu biraz daha konuşmamız lazım.", kim="Ayla Ö", bekle=1.0)
+    ok("sahibi söylenen iş ve 'konuşmamız lazım' önerilmedi", "GÖREV: işin sahibi sözde var" in L2() and not oneri("sözleşmeyi") and not oneri("konuşmamız"))
+    time.sleep(max(0, 21 - (time.time() - t_ust)))  # üstlenme sözleri 20 sn geriye bakış penceresinden çıksın
     satir2("karsi", "Raporun cumaya kadar müşteriye gönderilmesi lazım.", kim="Ayla Ö", bekle=4.5)
     k3_ = oneri("sahipsiz")
-    ok("sahipsiz iş (karşı taraf) → kimse üstlenmedi → hatırlatma önerisi", len(k3_) == 1 and "Ayla Ö" in k3_[0]["text"] and "gönderilmesi lazım" in k3_[0]["text"] and "Kimse üstlenmedi" in k3_[0].get("why", ""))
+    ok(f"sahipsiz iş (karşı taraf) → kimse üstlenmedi → temiz başlıklı hatırlatma önerisi ({k3_[0]['text'] if k3_ else None!r})", len(k3_) == 1 and "Ayla Ö" in k3_[0]["text"]
+       and "Raporu cumaya kadar müşteriye gönder" in k3_[0]["text"] and "lazım" not in k3_[0]["text"] and "Kimse üstlenmedi" in k3_[0].get("why", ""))
     zs_ = [json.loads(x["ayrinti"]).get("zaman") for x in (uc2("/cards").get("eylem") or {}).get("liste") or [] if x["tur"] == "yapilacak" and "sahipsiz" in x.get("baslik", "") + json.loads(x["ayrinti"]).get("metin", "")]
     ok(f"sahipsiz iş 'cumaya kadar' → öneride zaman dolu ({zs_})", any(z and "T09:00" in z for z in zs_))
-    time.sleep(4); satir2("karsi", "Evet, raporun cumaya kadar müşteriye gönderilmesi lazım bence.", kim="Ayla Ö", bekle=4.5)
-    ok("aynı sahipsiz iş ikinci kez önerilmedi", len(oneri("sahipsiz")) == 1 and "zaten önerildi" in L2())
-    time.sleep(4); satir2("karsi", "Sunum dosyasının güncellenmesi lazım.", kim="Ayla Ö", bekle=1.0); satir2("ben", "Tamam, ben bakarım.", bekle=4.0)
-    ok("üstlenilen iş önerilmedi", not oneri("Sunum dosyası") and "GÖREV: sahipsiz iş adayı üstlenildi" in L2())
-    satir2("karsi", "Deniz'in sözleşmeyi kontrol etmesi lazım.", kim="Ayla Ö"); satir2("karsi", "Bunu biraz daha konuşmamız lazım.", kim="Ayla Ö", bekle=4.0)
-    ok("sahibi söylenen iş ve 'konuşmamız lazım' önerilmedi", "GÖREV: işin sahibi sözde var" in L2() and not oneri("sözleşmeyi") and not oneri("konuşmamız"))
+    time.sleep(4); satir2("karsi", "Faturanın kesilmesi lazım.", kim="Ayla Ö", bekle=4.0)
+    ok("18 Aralık: toplantı başına en çok 1 sahipsiz öneri — ikinci (model iş sayardı) seyreklik sınırında kaldı", len(oneri("sahipsiz")) == 1 and not oneri("Fatura")
+       and "GÖREV: sahipsiz iş adayı — seyreklik sınırı, öneri yok — \"Faturanın" in L2())
     # toplantı oturumu izliyorsa: öneri bekler, oturum o arada iş açtıysa açılmaz (çift kart yok)
     uc2("/status", ek={"X-Suflor-Istemci": "izle"})
     satir2("ben", "Bunu proje oturumuna ilet lütfen, sunumu cumaya çekelim.", bekle=0.3)
