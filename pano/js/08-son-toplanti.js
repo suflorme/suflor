@@ -136,13 +136,13 @@ function rpKart(r,kisa){if(!r)return''
   const sec=ps.length?`<select class=rpSec data-rp=proje data-id="${esc(id)}" aria-label="${esc(L('Proje'))}"${gz?' disabled':''}><option value=""${pr?'':' selected'}>${esc(L('Proje seç…'))}</option>${ps.map(p=>`<option${p===pr?' selected':''}>${esc(p)}</option>`).join('')}</select>`:''
   const yol=gz?`<p class=rpNot>${esc(L('Gizli toplantı: rapor projeye gönderilmez, taslak açılmaz.'))}</p>`
     :!ps.length?`<p class=rpNot>${esc(L('Raporu bir projeye göndermek için önce proje ekle: Ayarlar → Kayıt ve ekip → Rapor projeleri.'))} <button type=button class=bag data-rp=ayar>${esc(L('Ayarlara git'))}</button></p>`:''
-  const gd=gon?`<span class=rpGon>${ic('check')}${esc(L('Gönderildi → {p}',{p:ds.proje||pr}))}</span>`:''
+  const gd=gon?`<span class=rpGon>${ic('check')}${esc(rpGonMetin(ds,pr))}</span>`:''
   const dug=(gz||!ps.length?'':`<button type=button class="${rpB(gon?'iki':'ana',kisa)}" data-rp=gonder data-id="${esc(id)}"${pr&&!rpBek.has(id+':g')?'':' disabled'}>${esc(gon?L('Yeniden gönder'):L('Projeye gönder'))}</button>`)
     +`<button type=button class="${rpB('sade',kisa)}" data-rp=ac data-id="${esc(id)}">${esc(L('Raporu aç'))}</button>`
     +(gz?'':`<button type=button class="${rpB('sade',kisa)}" data-rp=takip data-id="${esc(id)}"${rpBek.has(id+':t')?' disabled':''}>${(r.takip||{}).durum==='acildi'?ic('check'):''}${esc(L('Takip e-postası taslağı'))}</button>`)
   const hz=gz?'':(r.hizli||[]).map(x=>rpHizli(id,x,kisa)).join('')
   if(kisa)return `<div class=rpUst><b>${esc(L('Rapor hazır'))}</b><button type=button class="${rpB('sade',kisa)} rpX" data-rp=kapat data-id="${esc(id)}" aria-label="${esc(L('Kapat'))}" title="${esc(L('Kapat'))}">${ic('x')}</button></div><div class=rpBas>${esc(r.baslik||'')}</div>`
-    +(gz?yol:`<div class=rpPr>${sec||''}${gd}</div>`+(ps.length?'':yol))+`<div class=rpDug>${dug}</div>${hz?`<div class=rpHzl>${hz}</div>`:''}`
+    +(gz?yol:`<div class=rpPr>${sec||''}${gd}</div>`+(ps.length?'':yol)+rpMadde(r))+`<div class=rpDug>${dug}</div>${hz?`<div class=rpHzl>${hz}</div>`:''}`
   // 12 Aralık (yeni pano tasarımı, "Toplantı kapandı"): oluk künyesinde ✓ Kapandı + saat; serif başlık ve tek cümle; mono sayım (Son toplantılar kaydından); Proje seçici + "{asistan} önerdi"
   // (tahmin gerekçesi title'da); tek dolu düğme Projeye gönder, Raporu aç ve Takip e-postası taslağı eşit ikincil; Hızlı işler tam satır düğme (simge · tür · metin · kime · Taslağı aç ›)
   const sk=((last||{}).son_toplantilar||[]).find(x=>x.id===id||tpDos(x.dosya)===id),cs=r.cikti?ciktiS(r.cikti):sk&&sk.cikti?ciktiS(sk.cikti):(r.is?[L('{n} iş',{n:r.is})]:[])
@@ -156,16 +156,26 @@ function rpKart(r,kisa){if(!r)return''
   const hs=gz?'':(r.hizli||[]).map(x=>rpHizSatir(id,x)).join('')
   return `<section class="bolum bol rpk" aria-label="${esc(L('Toplantı kapandı'))}"><div class=kunye><div class=rpEt>${ic('check')}${esc(L('Kapandı'))}</div>${ks?`<div class="saat-b mono">${esc(bm&&sure&&bm[1]+':'+bm[2]!==ks?bm[1]+':'+bm[2]+'–'+ks:ks)}</div>`:''}${sure?`<div class=saat-k>${esc(bnSureY(sure))}</div>`:''}</div>`
     +`<div class=icb><div class=rpUst><h2 class=rpBas>${esc(r.baslik||'')}</h2><button type=button class="b-sade b-k b sade rpX" data-rp=kapat data-id="${esc(id)}" aria-label="${esc(L('Kapat'))}" title="${esc(L('Kapat'))}">${ic('x')}</button></div>${r.cumle?`<p class=rpCumle>${esc(r.cumle)}</p>`:''}${cs.length?`<p class="rpSay mono">${esc(cs.join(' · '))}</p>`:''}`
-    +(gz||!ps.length?yol:`<div class=rpPr><span class=rpEt2>${esc(L('Proje'))}</span>${sec}${on}${gd}</div>`)
+    +(gz||!ps.length?yol:`<div class=rpPr><span class=rpEt2>${esc(L('Proje'))}</span>${sec}${on}${gd}</div>`+rpMadde(r))
     +`<div class=rpDug>${dug2}</div></div>${hs?`<div class="kunye rpHk">${esc(L('Hızlı işler'))}</div><div class="icb rpHk"><div class=rpHzl>${hs}</div><p class=rpNot2>${esc(L('Hepsi taslak açar; sen göndermeden hiçbir şey gitmez.'))}</p></div>`:''}</section>`}
 const RP_GIT={eposta:'Taslağı aç',toplanti:'Daveti aç',belge:'Belgeyi aç'},RP_IC={eposta:'posta',toplanti:'takvim',belge:'belge'}
+// S353 (16 Aralık): madde başına proje — kartta yalnız ana projeden farklı etiketli madde varsa tek satır dağılım; değiştirme Toplantılar sayfasında maddenin etiketinde
+function rpMadde(r){const m=r&&!r.gizli&&r.maddeler;if(!m||!m.diger)return''
+  const ls=(m.dagilim||[]).map(d=>L('{p}: {n} madde',{p:d.ad||L('projesiz'),n:d.n})).join(' · ')
+  return`<p class=rpMd>${esc(ls)}. ${esc(L('Değiştirmek için raporda maddeye tıkla.'))}</p>`}
+function rpGonMetin(ds,pr){const ik=(ds.ikincil||[]).map(x=>L('{p}: {n} madde',{p:x.proje,n:x.madde}))
+  return ik.length?L('Gönderildi → {p} tam rapor · {x}',{p:ds.proje||pr,x:ik.join(' · ')}):L('Gönderildi → {p}',{p:ds.proje||pr})}
+function rpGonMsj(r){if(!r.ok)return''
+  const ik=(r.ikincil||[]).map(x=>L('{p}: {n} madde',{p:x.proje,n:x.madde})),hata=(r.ikincil_hata||[]).map(x=>L('{p} yazılamadı: {e}',{p:x.proje,e:x.err}))
+  return(ik.length?L('Rapor gönderildi: {p} tam rapor · {x}',{p:r.proje,x:ik.join(' · ')}):L('Rapor projeye gönderildi: {p}',{p:r.proje}))+(hata.length?' · '+hata.join(' · '):'')}
 function rpHizSatir(id,x){const bit=x.durum==='acildi'
   return `<button type=button class="rpHz${bit?' bitti':''}" data-rp=eylem data-id="${esc(id)}" data-i="${x.i}" title="${esc(x.metin+(x.kime?' · '+x.kime:''))}"${rpBek.has(id+':'+x.i)?' disabled':''}>${ic(RP_IC[x.tip]||'liste')}<span class=tur>${esc(L(RP_TIP[x.tip]||'Aç'))}</span><span class=mt>${esc(x.metin)}${x.kime?` <small>· ${esc(x.kime)}</small>`:''}</span><span class=git>${bit?ic('check')+esc(L('Açıldı')):esc(L(RP_GIT[x.tip]||'Aç'))+ic('ileri')}</span></button>`}
 async function rpIslem(b,d){const a=b.dataset.rp,id=b.dataset.id;let r={},msj=''
   if(a==='ayar'){if(typeof git==='function')git('ayar');return}
   if(a==='ac'){if(d!==document){try{await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'ac'})})}catch(e){}return}git('toplantilar',{id});return}
   const k=a==='gonder'?id+':g':a==='takip'?id+':t':a==='eylem'?id+':'+b.dataset.i:'';if(k){rpBek.add(k);b.disabled=true}
-  try{if(a==='gonder'){r=await j('/toplantilar/gonder',{method:'POST',body:JSON.stringify({id})});msj=r.ok?L('Rapor projeye gönderildi: {p}',{p:r.proje}):''}
+  try{if(a==='gonder'){r=await j('/toplantilar/gonder',{method:'POST',body:JSON.stringify({id})});msj=rpGonMsj(r)}
+    else if(a==='madde'){r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'madde',grup:b.dataset.g,i:+b.dataset.i,proje:b.value})});msj=r.ok?L('Madde: {p}',{p:r.proje||L('projesiz')}):''}
     else if(a==='proje'){r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'proje',proje:b.value})});msj=r.ok?(b.value?L('Proje: {p}',{p:b.value}):L('Proje seçimi kaldırıldı')):''}
     else if(a==='takip'||a==='kapat')r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:a})})
     else if(a==='eylem')r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'eylem',i:+b.dataset.i})})

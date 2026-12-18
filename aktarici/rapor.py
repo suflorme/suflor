@@ -76,6 +76,12 @@ def eylem_dogrula(e):  # hızlı eylem → (temiz, hata); tip: eposta {kime, kon
         else: return None, "belge eyleminde belge (ekran numarası ya da toplantıya eklenen dosyanın adı) gerekir"
     return out, None
 
+# S353 (16 Aralık): madde başına proje. Karar, iş ve açık kalan maddesinin "proje" alanı (ayardaki proje adı) yalnız raporun ana projesinden farklıysa
+# yazılır; alan yoksa madde ana projededir (eski raporlar dahil). "proje_kaynak": model (taslakta Claude yazdı) | tahmin (madde_proje_tahmin) | elle (panoda seçildi).
+MADDE_GRUP = ("kararlar", "isler", "acik_kalanlar")
+def _madde_pj(x):  # taslaktaki madde etiketi → {"proje": ad} | {} (ayarda olup olmadığını aktarıcı denetler)
+    pj = _m(x.get("proje"), 120) if isinstance(x, dict) else ""
+    return {"proje": pj} if pj else {}
 def taslak_dogrula(taslak):  # → (temiz, hatalar); temiz yalnız bilinen alanlar, bozuk öğe atılır (hatalarda yazar)
     hatalar = []
     if not isinstance(taslak, dict): return {}, ["taslak sözlük değil"]
@@ -125,7 +131,7 @@ def taslak_dogrula(taslak):  # → (temiz, hatalar); temiz yalnız bilinen alanl
             if eh: hatalar.append(f"isler[{i}]: {eh}; proje işi sayıldı"); tur = "proje"
             elif not ben: hatalar.append(f"isler[{i}]: hızlı eylem yalnız kullanıcının kendi işinde; proje işi sayıldı"); tur = "proje"; ey = None
         isl.append({"kim": _m(x.get("kim"), 80), "metin": me, "tarih": tr, "tarih_metin": _m(x.get("tarih_metin"), 80) or None,
-                    "saat": _saat_temiz(x.get("saat"), f"isler[{i}]", hatalar), "ben": ben, "tur": tur, **({"eylem": ey} if tur == "hizli" else {}),
+                    "saat": _saat_temiz(x.get("saat"), f"isler[{i}]", hatalar), "ben": ben, "tur": tur, **({"eylem": ey} if tur == "hizli" else {}), **_madde_pj(x),
                     **({"gonderim": {"hedef": _m(g.get("hedef"), 40) or None, "durum": _m(g.get("durum"), 40) or None, "id": _m(g.get("id"), 200) or None}} if g else {})})
     t["isler"] = isl
     ka = []
@@ -133,14 +139,14 @@ def taslak_dogrula(taslak):  # → (temiz, hatalar); temiz yalnız bilinen alanl
         if isinstance(x, str): x = {"metin": x}
         me = _m(x.get("metin"), 600) if isinstance(x, dict) else ""
         if not me: hatalar.append(f"kararlar[{i}]: metin yok"); continue
-        ka.append({"metin": me, "kim": _m(x.get("kim"), 80) or None, "saat": _saat_temiz(x.get("saat"), f"kararlar[{i}]", hatalar)})
+        ka.append({"metin": me, "kim": _m(x.get("kim"), 80) or None, "saat": _saat_temiz(x.get("saat"), f"kararlar[{i}]", hatalar), **_madde_pj(x)})
     t["kararlar"] = ka
     ac = []
     for i, x in enumerate(_liste(taslak, "acik_kalanlar", hatalar, 60)):
         if isinstance(x, str): x = {"metin": x}
         me = _m(x.get("metin"), 600) if isinstance(x, dict) else ""
         if not me: hatalar.append(f"acik_kalanlar[{i}]: metin yok"); continue
-        ac.append({"metin": me, "kim": _m(x.get("kim"), 80) or None})
+        ac.append({"metin": me, "kim": _m(x.get("kim"), 80) or None, **_madde_pj(x)})
     t["acik_kalanlar"] = ac
     tk = taslak.get("takip")
     if isinstance(tk, dict):
@@ -498,6 +504,7 @@ def rapor_md(r):  # rapor.json → Markdown (rapor.md); ekran görüntüleri ekr
     if bil: y += [" · ".join(bil), ""]
     if r.get("katilimcilar"): y += ["**Katılımcılar:** " + ", ".join(k.get("tam") or k.get("ad") for k in r["katilimcilar"]), ""]
     if (r.get("proje") or {}).get("ad"): y += [f"**Proje:** {r['proje']['ad']}", ""]
+    if r.get("ana_rapor"): y += [f"_Bu dosyada yalnız bu projeye atanan maddeler var. Ana rapor: {r['ana_rapor']}_", ""]
     oz = r.get("ozet") or {}
     if oz.get("cumle") or oz.get("maddeler"):
         y += ["## Özet", ""] + ([oz["cumle"], ""] if oz.get("cumle") else []) + [f"- {m}" for m in oz.get("maddeler") or []] + ([""] if oz.get("maddeler") else [])
@@ -557,6 +564,48 @@ def proje_tahmin(r, projeler, gecmis=None, takvim=None):
     puan.sort(key=lambda x: -x[0]); n, p, ned = puan[0]; ikinci = puan[1][0] if len(puan) > 1 else 0
     if n < 3 or n - ikinci < 2: return None
     return {"ad": _m(p["ad"], 120), "klasor": _m(p.get("klasor"), 400) or None, "neden": "; ".join(dict.fromkeys(ned))[:300] or None, "guven": round(min(1.0, n / 8.0), 2), "elle": False}
+
+# --- Madde başına proje (S353, 16 Aralık) --------------------------------------------------------------------------------------------------------------------
+# Toplantı birden çok projeyi ilgilendirince her karar, iş ve açık kalan ayrı projeye atanabilir. Ana proje tam raporu ve dökümü alır; öbür projeye yalnız kendi
+# maddeleri ve kısa bağlam (başlık, tarih, katılımcılar) gider: özet, bölümler, döküm, ekranlar, sorular ve öbür projenin maddeleri gitmez.
+# Madde tahmini yalnız madde metnine (ve işin sahibine) bakar: metinde proje adı 3, ipucu sözcüğü 3 (en çok 6), sahibi projenin kişisi 1. Emin değilse (en yüksek
+# puan 3'ten az ya da ikinciyle arası 2'den az) ya da sonuç ana projeyse None: madde ana projede kalır.
+def madde_projesi(x, ana=None):  # maddenin projesi: kendi etiketi, yoksa ana proje (eski rapor: hepsi ana projede)
+    pj = _m(x.get("proje"), 120) if isinstance(x, dict) else ""
+    return pj or (_m(ana, 120) or None)
+def madde_proje_tahmin(x, projeler, ana=None):
+    ps = [p for p in projeler or [] if isinstance(p, dict) and _m(p.get("ad"), 120)]
+    if len(ps) < 2 or not isinstance(x, dict): return None
+    me = _kucuk(x.get("metin")); kim = _kucuk(x.get("kim")).strip(); puan = []
+    for p in ps:
+        n = 3 if _gecer(p["ad"], me) else 0; ip = 0
+        for a in [str(a) for a in p.get("anahtar") or [] if isinstance(a, str)][:30]:
+            if _gecer(a, me): ip += 3
+        n += min(6, ip)
+        if kim and any(k and (k == kim or ("@" not in k and _gecer(k, kim))) for k in (_kucuk(v).strip() for v in p.get("kisiler") or [] if isinstance(v, str))): n += 1
+        puan.append((n, _m(p["ad"], 120)))
+    puan.sort(key=lambda v: -v[0]); n, ad = puan[0]
+    if n < 3 or n - puan[1][0] < 2 or ad == _m(ana, 120): return None
+    return ad
+def madde_dagilim(r):  # → [{ad, n}] maddeler projeye göre (ana proje başta; ad None = proje seçilmedi)
+    ana = (r.get("proje") or {}).get("ad") if isinstance(r, dict) else None; say = {}
+    for g in MADDE_GRUP:
+        for x in (r or {}).get(g) or []:
+            if isinstance(x, dict): k = madde_projesi(x, ana); say[k] = say.get(k, 0) + 1
+    return sorted(({"ad": k, "n": v} for k, v in say.items()), key=lambda d: (d["ad"] != ana, -d["n"]))
+def ikincil_projeler(r):  # ana projeden farklı etiketli maddelerin projeleri (sırası ilk geçiş)
+    ana = _m((r.get("proje") or {}).get("ad"), 120); out = []
+    for g in MADDE_GRUP:
+        for x in r.get(g) or []:
+            pj = madde_projesi(x, ana) if isinstance(x, dict) else None
+            if pj and pj != ana and pj not in out: out.append(pj)
+    return out
+def ikincil_rapor(r, ad, ana):  # öbür projeye giden rapor: kısa bağlam + yalnız o projenin maddeleri (özet, bölüm, döküm, ekran, soru, takip yok)
+    gizle = ("eylem", "gonderim", "proje", "proje_kaynak", "sn", "bolum", "saat_dogru")
+    sec = lambda ls: [{k: v for k, v in x.items() if k not in gizle} for x in ls or [] if isinstance(x, dict) and madde_projesi(x, ana) == ad]
+    return {"surum": SURUM, "tur": "rapor", "kapsam": "madde", "id": r.get("id"), "baslik": r.get("baslik"), "bas": r.get("bas"), "sure_sn": r.get("sure_sn"),
+            "platform": r.get("platform"), "katilimcilar": [k for k in r.get("katilimcilar") or [] if isinstance(k, dict)],
+            "kararlar": sec(r.get("kararlar")), "isler": sec(r.get("isler")), "acik_kalanlar": sec(r.get("acik_kalanlar")), "proje": {"ad": ad}, "ana_rapor": ana or None}
 
 # --- Takip e-postası (taslak yoksa aktarıcı kurar; gönderimi kullanıcı yapar) --------------------------------------------------------------------------------
 def takip_taslak(r, ben=None, en=False):
@@ -634,6 +683,7 @@ def rapor_html(r, resimler=None):  # tek dosya, kendi içinde: CSS gömülü, ek
     y = [f"<!doctype html><html lang=tr><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{e(r.get('baslik') or 'Toplantı')}</title>",
          f"<style>{_HTML_CSS}</style><main><h1>{e(r.get('baslik') or r.get('id') or 'Toplantı')}</h1><div class=kunye>{e(' · '.join(kun))}</div>"]
     if r.get("katilimcilar"): y.append(f"<div class=kunye>{e(', '.join(k.get('tam') or k.get('ad') or '' for k in r['katilimcilar']))}</div>")
+    if r.get("ana_rapor"): y.append(f"<div class=kunye>{e('Bu dosyada yalnız bu projeye atanan maddeler var. Ana rapor: ' + str(r['ana_rapor']))}</div>")
     oz = r.get("ozet") or {}
     if oz.get("cumle"): y.append(f"<p class=ozet>{e(oz['cumle'])}</p>")
     if oz.get("maddeler"): y.append("<ul>" + "".join(f"<li>{e(m)}</li>" for m in oz["maddeler"]) + "</ul>")

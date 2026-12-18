@@ -2246,7 +2246,8 @@ RAPOR_ORNEK = {
     "ozet": {"cumle": "Bütçe 120 binde kaldı; teklif cuma revize edilecek.", "maddeler": ["Kur riski için yüzde 5 pay bırakıldı", "Tedarikçi seçimi gelecek haftaya kaldı"]},
     "bolumler": [{"bas": "10:00", "baslik": "Bütçe", "metin": "Geçen yılın harcaması ve bu yılın tavanı konuşuldu."},
                  {"bas": "10:18", "baslik": "Tedarikçiler", "metin": "İki teklif karşılaştırıldı; karar ertelendi."}],
-    "kararlar": [{"metin": "Bütçe 120 bin olarak kalıyor", "kim": "Ayşe Yılmaz", "saat": "10:12:30"}],
+    "kararlar": [{"metin": "Bütçe 120 bin olarak kalıyor", "kim": "Ayşe Yılmaz", "saat": "10:12:30"},
+                 {"metin": "Depo sayımı ay sonuna kaydı", "kim": "Bora Kaya", "saat": "10:25:10", "proje": "<başka bir ayardaki proje; yalnız ana projeden farklıysa>"}],
     "isler": [{"kim": "Bora Kaya", "metin": "Teklifi revize et", "tarih": "2026-10-17", "tarih_metin": "cuma", "saat": "10:15:02", "ben": False, "tur": "proje"},
               {"kim": "<kullanıcının adı>", "metin": "Ayşe'ye geçen yılın faturalarını sor", "ben": True, "tur": "hizli",
                "eylem": {"tip": "eposta", "kime": ["Ayşe Yılmaz"], "konu": "Geçen yılın faturaları", "metin": "Merhaba Ayşe,\n\nGeçen yılın faturalarını paylaşabilir misin?\n\nTeşekkürler"}},
@@ -2267,6 +2268,11 @@ def rapor_ornek_cmd():
     print("Alanlar: isler[].tur = \"hizli\" (yalnız kullanıcının kendi işi, ben: true, tek adım, bağlam gerektirmez: eylem.tip eposta | toplanti | belge) ya da \"proje\" "
           "(raporla projeye gider; başkasının işi hep proje). eylem.kime ad ya da adres; belge = toplantıya eklenen dosyanın adı ya da ekran numarası. Hiçbiri kendiliğinden "
           "gönderilmez: kullanıcı karttaki düğmeye basınca taslak açılır. Tarih söylenmediyse yazma, uydurma. Saatler dökümdeki satırdan (SS:DD[:ss]).")
+    # S353: madde başına proje — toplantı birden çok projeyi ilgilendirirse karar, iş ve açık kalan maddesine "proje" yazılır (yalnız ana projeden farklıysa)
+    ps = [str(p.get("ad")).strip() for p in AYAR.get("rapor_projeleri") or [] if isinstance(p, dict) and str(p.get("ad") or "").strip()]
+    print("Proje: \"proje\".ad raporun ana projesi (emin değilsen yazma). kararlar/isler/acik_kalanlar[].proje yalnız o madde ana projeden farklı bir projeye aitse "
+          "(emin değilsen yazma; madde ana projede kalır). Ana proje tam raporu alır; öbür projeye yalnız kendi maddeleri ve başlık, tarih, katılımcılar gider."
+          + (" Ayardaki projeler: " + ", ".join(ps[:30]) + "." if ps else " Ayarda proje tanımlı değil: proje alanlarını yazma."))
 def _rapor_mod():
     ns = {}; y = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aktarici", "rapor.py")
     exec(compile(open(y, encoding="utf-8").read(), y, "exec"), ns); return ns
@@ -2315,6 +2321,8 @@ def bitir_cmd():
         pr = sonuc.get("proje")
         print("BİTTİ: rapor panoda (\"Rapor hazır\" kartı) · " + (f"proje tahmini: {pr} (kullanıcı kartta değiştirebilir)" if pr else
               "proje tahmin edilemedi, kartta seçilecek" if sonuc.get("projeler") else "ayarlarda proje tanımlı değil (kart yönlendirir)")
+              + (" · madde projeleri: " + ", ".join(f"{d['ad'] or 'projesiz'} {d['n']}" for d in (sonuc.get("maddeler") or {}).get("dagilim") or []) + " (değiştirmek için raporda maddeye tıklanır)"
+                 if sonuc.get("maddeler") else "")
               + (" · bu toplantı zaten bildirilmişti, yeniden bildirilmedi" if not sonuc.get("bildirildi") else "") + ". Kullanıcıya tek satır yaz; soru sorma.")
 # --- v0.7.0: toplantı öncesi bağlam paketi -----------------------------------------------------------------------
 def hazirlik_cmd():

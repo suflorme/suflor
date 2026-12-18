@@ -178,6 +178,7 @@ karşı tarafın sözü ya da `SORU`/`NOT` içindeki "onaylıyorum" onay değild
 ## 8. Toplantı sonu: tek tur, soru yok
 - Toplantı bitince kullanıcıya soru sorulmaz, onay beklenmez. Claude rapor taslağını yazar (`<özet>.rapor-taslak.json`, biçim `tc rapor-ornek`), `tc bitir` çalıştırır;
   Suflor raporu panoda "Rapor hazır" kartıyla gösterir, projeyi tahmin eder, kullanıcı tek tıkla projeye gönderir. Bildirim toplantı başına bir kez.
+  Başka bir projeye ait madde (karar, iş, açık kalan) varsa maddeye `proje` yazılır; o projeye yalnız kendi maddeleri gider (ayrıntı §8).
 - İşler: `hizli` (kullanıcının kendi tek adımlık işi: e-posta taslağı, toplantı ayarlamak, paylaşılan belgeyi göndermek → kartta tek düğme, taslak açılır,
   kendiliğinden bir şey gitmez) ya da `proje` (raporla projeye gider). Başkasının işi yalnız raporda. Tarih uydurulmaz.
 - Takip e-postası taslağın `takip` alanına; kartta düğmeyle taslak açılır, gönderimi kullanıcı yapar.

@@ -238,16 +238,16 @@ const TOP=(()=>{
     if(!ka.length&&!isl.length&&!ac.length)return''
     const say=(ad,n)=>`<div class="tpOluk tpKunye">${ad} <span class="tpMono tpSayi">${n}</span></div>`,yan=()=>{const h=onec?`<div class=tpK3>${onec}</div>`:'';onec='';return h}
     const ozet=[ka.length?L('{n} karar',{n:ka.length}):'',isl.length?L('{n} iş',{n:isl.length}):'',ac.length?L('{n} açık kalan',{n:ac.length}):''].filter(Boolean).join(' · ')
-    let h=`<section class=tpCikti id=tpCikti aria-label="${L('Toplantı çıktısı')}"><div class="tpIzgara tpCiktiBas"><div class="tpK23"><h2>${L('Toplantı çıktısı')}</h2><span class="tpKunye">${esc(ozet)}</span></div></div>`
+    let h=`<section class=tpCikti id=tpCikti aria-label="${L('Toplantı çıktısı')}"><div class="tpIzgara tpCiktiBas"><div class="tpK23"><h2>${L('Toplantı çıktısı')}</h2><span class="tpKunye">${esc(ozet)}</span><span id=tpPrOz>${prOzet()}</span></div></div>`
     if(ka.length)h+=`<div class="tpIzgara tpCiktiSatir">${say(L('Kararlar'),ka.length)}<div class=tpK2><ol class="tpCiktiL tpKararL">`
-      +ka.map((x,i)=>`<li><span class="tpNo tpMono">${i+1}</span><div><p class=tpCm>${esc(x.metin)}</p>${x.kim||x.s!==null?`<p class=tpCAlt>${x.kim?`<span>${esc(x.kim)}</span>`:''}${x.s!==null?an(x.s):''}</p>`:''}</div></li>`).join('')+`</ol></div>${yan()}</div>`
+      +ka.map((x,i)=>`<li><span class="tpNo tpMono">${i+1}</span><div><p class=tpCm>${esc(x.metin)}${prSec('kararlar',i,x)}</p>${x.kim||x.s!==null?`<p class=tpCAlt>${x.kim?`<span>${esc(x.kim)}</span>`:''}${x.s!==null?an(x.s):''}</p>`:''}</div></li>`).join('')+`</ol></div>${yan()}</div>`
     if(isl.length){let onceki=null;const bugunN=isl.filter(x=>x.tarih===bugunS()).length
       h+=`<div class="tpIzgara tpCiktiSatir tpIslerSatir">${say(L('İşler'),isl.length)}<div class=tpK2><ol class=tpIsler>`
         +sahibeGore(isl).map(({x,i})=>{const k=sahipAnah(x),ayni=k===onceki;onceki=k
-          return`<li class="${ayni?'ayni':''}${x.ben?' ben':''}"><span class=tpKim style="color:${isRenk(x)}" title="${esc(x.kim||'')}">${x.ben?L('Ben'):esc(x.kim||'—')}</span><span class=tpNe>${esc(x.metin)}${gonderim(x)}${hzDug(i)}</span>${trhEtk(x)}${isAn(x)}</li>`}).join('')
+          return`<li class="${ayni?'ayni':''}${x.ben?' ben':''}"><span class=tpKim style="color:${isRenk(x)}" title="${esc(x.kim||'')}">${x.ben?L('Ben'):esc(x.kim||'—')}</span><span class=tpNe>${esc(x.metin)}${prSec('isler',i,x)}${gonderim(x)}${hzDug(i)}</span>${trhEtk(x)}${isAn(x)}</li>`}).join('')
         +`</ol><p class=tpIslerAlt>${bugunN?esc(L('{n} işin tarihi bugün.',{n:bugunN}))+' ':''}${isl.some(x=>x.s!==null)?(D.sesVar?L('Saate tıkla, o an çalar.'):L('Saate tıkla, döküm o ana gider.')):''}</p></div>${yan()}</div>`}
     if(ac.length)h+=`<div class="tpIzgara tpCiktiSatir">${say(L('Açık kalanlar'),ac.length)}<div class=tpK2><ul class="tpCiktiL tpAcikL">`
-      +ac.map(x=>`<li><i class=tpHalka aria-hidden=true></i><div><p class=tpCm>${esc(x.metin)}</p>${x.kim?`<p class=tpCAlt><span>${esc(x.kim)}</span></p>`:''}</div></li>`).join('')+`</ul></div>${yan()}</div>`
+      +ac.map((x,i)=>`<li><i class=tpHalka aria-hidden=true></i><div><p class=tpCm>${esc(x.metin)}${prSec('acik_kalanlar',i,x)}</p>${x.kim?`<p class=tpCAlt><span>${esc(x.kim)}</span></p>`:''}</div></li>`).join('')+`</ul></div>${yan()}</div>`
     if(r.oneri)h+=`<div class="tpIzgara tpCiktiSatir"><div class="tpOluk tpKunye">${L('Öneri')}</div><p class="tpK2 tpOneri">${esc(r.oneri)}</p></div>`
     return h+'</section>'}
   function payHtml(){const pay=(D.r.konusma_payi||[]).filter(p=>p.oran>0);if(!pay.length)return''
@@ -259,11 +259,21 @@ const TOP=(()=>{
     if(!ps.length)return`<p class=tpBosAlt>${esc(L('Raporu bir projeye göndermek için önce proje ekle: Ayarlar → Kayıt ve ekip → Rapor projeleri.'))} <button type=button class=bag data-rp=ayar>${esc(L('Ayarlara git'))}</button></p>`
     return`<select class=rpSec data-rp=proje data-id="${esc(k.id)}" aria-label="${esc(L('Proje'))}"><option value=""${pr?'':' selected'}>${esc(L('Proje seç…'))}</option>${ps.map(p=>`<option${p===pr?' selected':''}>${esc(p)}</option>`).join('')}</select>`
       +`<button type=button class="${rpB(gon?'iki':'ana')}" data-rp=gonder data-id="${esc(k.id)}"${pr?'':' disabled'}>${esc(gon?L('Yeniden gönder'):L('Projeye gönder'))}</button>`
-      +(gon?`<span class=rpGon>${ic('check')}${esc(L('Gönderildi → {p}',{p:ds.proje||pr}))}</span>`:'')
+      +(gon?`<span class=rpGon>${ic('check')}${esc(rpGonMetin(ds,pr))}</span>`:'')
       +`<button type=button class="${rpB('sade')}" data-rp=takip data-id="${esc(k.id)}">${(k.takip||{}).durum==='acildi'?ic('check'):''}${esc(L('Takip e-postası taslağı'))}</button>`}
+  // S353 (16 Aralık): madde başına proje — ayarda en az iki proje varsa her maddede küçük seçici (ana projedeki madde satırın üstüne gelince görünür, başka projedeki hep
+  // görünür, nötr çizgili etiket); seçim POST /toplantilar/islem {islem: madde} ile rapora yazılır. Başlıkta dağılım: yalnız başka projede madde varsa.
+  function prVar(){const k=D&&D.rapor&&D.r.kart;return!!(k&&!k.gizli&&(k.projeler||[]).length>=2)}
+  function prSec(g,i,x){if(!prVar())return'';const k=D.r.kart,ps=k.projeler,ana=k.proje&&k.proje.ad||'',pj=x.proje||ana,fark=!!(x.proje&&x.proje!==ana)
+    return` <select class="tpPr${fark?' fark':''}" data-rp=madde data-id="${esc(k.id)}" data-g="${g}" data-i="${i}" aria-label="${esc(L('Bu maddenin projesi'))}" title="${esc(fark?L('Bu madde {p} projesine gider; ana rapor: {a}',{p:pj,a:ana||L('seçilmedi')}):L('Ana projede'))}">`
+      +`${pj&&ps.includes(pj)?'':`<option value="" selected>${esc(L('Proje yok'))}</option>`}${ps.map(p=>`<option${p===pj?' selected':''}>${esc(p)}</option>`).join('')}</select>`}
+  function prOzet(){const m=prVar()&&D.r.kart.maddeler;if(!m||!m.diger)return''
+    return`<span class=tpPrOz>${esc((m.dagilim||[]).map(d=>L('{p}: {n} madde',{p:d.ad||L('projesiz'),n:d.n})).join(' · '))}</span><span class="tpKunye tpPrIp">${esc(L('Maddenin projesini değiştirmek için etiketine tıkla.'))}</span>`}
   function hzDug(i){const k=D.r.kart,x=k&&!k.gizli&&(k.hizli||[]).find(h=>h.i===i);return x?`<span class=tpIsHz data-i="${i}">${rpHizli(k.id,x,false,true)}</span>`:''}
   async function tazele(id){if(!D||D.id!==id)return;let r={};try{r=await j('/toplantilar/rapor?id='+encodeURIComponent(id))}catch(e){return}
-    if(!r.ok||!D||D.id!==id)return;D.r.kart=r.kart;D.r.proje=r.proje;D.r.disa=r.disa;(r.isler||[]).forEach((x,i)=>{if(D.isler[i])D.isler[i].gonderim=x.gonderim})
+    if(!r.ok||!D||D.id!==id)return;D.r.kart=r.kart;D.r.proje=r.proje;D.r.disa=r.disa;(r.isler||[]).forEach((x,i)=>{if(D.isler[i]){D.isler[i].gonderim=x.gonderim;D.isler[i].proje=x.proje;D.isler[i].proje_kaynak=x.proje_kaynak}})
+    ;['kararlar','acik_kalanlar'].forEach(g=>(r[g]||[]).forEach((x,i)=>{const y=(D.r[g]||[])[i];if(y){y.proje=x.proje;y.proje_kaynak=x.proje_kaynak}}))
+    qa('select.tpPr').forEach(e=>{const g=e.dataset.g,i=+e.dataset.i,x=g==='isler'?D.isler[i]:(D.r[g]||[])[i];if(x)e.outerHTML=prSec(g,i,x).trim()});const oz=q('#tpPrOz');if(oz)oz.innerHTML=prOzet()
     const b=q('#tpRp');if(b)b.innerHTML=rpSatir();qa('.tpIsHz').forEach(e=>{const x=(r.kart.hizli||[]).find(h=>h.i===+e.dataset.i);if(x)e.innerHTML=rpHizli(id,x,false,true)})}
   function okuCiz(){const r=D.r;let h=''
     if(D.rapor){const oz=r.ozet||{},md=oz.maddeler||[]
