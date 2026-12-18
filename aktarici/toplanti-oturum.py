@@ -132,7 +132,8 @@ def topo_tazi_istem():
     return (" Tazı bilgi kartı: dökümde yeni bir KURUM DIŞI firma ya da kişi adı geçince (şirket içi kişi, kullanıcının kendi şirketi ya da toplantıda zaten ele alınmış ad değil) "
             "`toplanti-claude.py tazi \"<ad>\"` çalıştır (izle'yi başlattığın aynı yol ve biçimle; salt okur, izinsiz, yalnız yerel Tazı dosyasından okur) ve komutun tarif ettiği kısa bilgi kartını yaz; "
             f"kart etiketi «{et}» (komut «KART ETİKETİ» olarak da verir). Dosya yoksa komut kısa bir tarama başlatır ve ne yapacağını söyler («Tazı iz sürüyor» derse ~30 sn sonra aynı komutu bir kez daha çalıştır; web araştırması açıksa yalnız ad ve konuyla kısa açık kaynak araması, değilse 'dosya yok'). "
-            "Aynı ad toplantıda bir kez (komut ikinci çağrıda 'zaten soruldu' der). Gizli toplantıda hiç çalıştırma. Karta yalnız dış kaynağın bildiğini yaz; kişiler hakkında yorum ya da puan yazma.")
+            "Aynı ad toplantıda bir kez (komut ikinci çağrıda 'zaten soruldu' der). Gizli toplantıda hiç çalıştırma. Karta yalnız dış kaynağın bildiğini yaz; kişiler hakkında yorum ya da puan yazma. "
+            "Somut bulgu yoksa (bulunamadı, kayıt yok, yalnız benzer adlar, tarama eksik) kart yazma. Dökümdeki konuşmacı etiketi (satırın başındaki ad: katılımcı ya da ses kaynağı) firma adı değildir, onu sorma.")
 def topo_istem():
     ks = bilgi_kaynaklari(); web = (TOPO_WEB_ISTEM + TOPO_KISI_ISTEM.replace("1) Claude in Chrome", "1) Claude in Chrome" if topo_chrome_acik() else "1) (Chrome kapalı: atla) Claude in Chrome")) if topo_web_acik() else ""
     web += topo_arac_onyukle(ks) + topo_tazi_istem()

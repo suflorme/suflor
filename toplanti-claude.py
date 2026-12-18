@@ -76,6 +76,8 @@ ka.add_argument("--onay", action="store_true", help="onay kartı (#76): Onayla /
 ka.add_argument("--fisilti", default="", help="ayar fisilti açıksa kulaklıkta okunacak ≤ 4 sözcük (DUR kartı, kullanıcıya adıyla sorulan sorunun kartı ve fırsatı kaçacak SÖYLE kartı — strateji ipucu)")
 ka.add_argument("--durum", default="", help="kartın altında tek satır (Ne diyeyim?: şu an ne konuşuluyor, ≤ 120 karakter)")
 ka.add_argument("--sessiz-ozet", action="store_true", help="SESSİZ BİTTİ'den sonra tek özet kartı: sessizde bekleyen kartları kapatır")
+ka.add_argument("--sure", action="store_true", help="SÜRE/Kapat kartı (v0.272.0): biri konuşurken gelirse aktarıcı konuşma susana kadar bekletir (en geç 30 sn)")
+ka.add_argument("--sonuc", default=None, help="onay kartının sonucu (v0.272.0): kN — ayrı kart açılmaz, sonuç o kartın yanında görünür")
 et = sub.add_parser("etiket", help="duygu etiketi (pano başlığı; kart değil): genel ton ya da --kim ile kişi başına")
 et.add_argument("ton", choices=["olumlu", "notr", "gergin", "olumsuz", "ilgili", "heyecanli", "tedirgin", "savunmada", "ilgisiz", "kararsiz"])
 et.add_argument("--kim", default=None)
@@ -615,14 +617,19 @@ def kart():
     if A.sessiz_ozet: body["sessiz_ozet"] = True
     if A.durum: body["durum"] = A.durum
     if A.fisilti: body["fisilti"] = A.fisilti
+    if A.sure: body["sure"] = True
+    if A.sonuc: body["sonuc_of"] = A.sonuc
     if A.onay:
         if A.tur in ("not", "bilgi", "dur", "dikkat", "deginme"): body["kind"] = "soyle"  # onay kartı şeritte de görünsün (NOT şeritte yok)
         body["onay"] = True
     req = urllib.request.Request(A.relay + "/card", data=json.dumps(body).encode(), method="POST",
                                  headers={"X-Suflor-Anahtar": key, "Content-Type": "application/json"})
     r = json.load(urllib.request.urlopen(req, timeout=3)); c = r.get("card") or {}
+    if c.get("atlandi"):  # v0.272.0 kart kapısı (aktarici/eylem.py kart_kapisi): kart açılmadı; aynı kartı yeniden gönderme
+        print(f"kart atlandı ({c['atlandi']}{': ' + c['sonuc_kart'] if c.get('sonuc_kart') else ''}{': benzer ' + c['benzer'] if c.get('benzer') else ''}) — yeniden gönderme. {c.get('text')}"); return None
     print(f"kart gönderildi: {c.get('id')} [{c.get('kind')}{' · ONAY BEKLİYOR' if c.get('onay') else ''}{' · SESSİZ: bekliyor (sessiz bitince özetle)' if c.get('sessiz') else ''}"
-          f"{' · TAVAN: ' + str(max(0, round(c['tavan_t'] - time.time()))) + ' sn sonra görünür (araya dakikada bir)' if c.get('tavan_t') else ''}] {c.get('text')}")
+          f"{' · TAVAN: ' + str(max(0, round(c['tavan_t'] - time.time()))) + ' sn sonra görünür (araya dakikada bir)' if c.get('tavan_t') else ''}"
+          f"{' · SESSİZLİK BEKLİYOR: konuşma susunca (en geç 30 sn) görünür' if c.get('sus_t') else ''}] {c.get('text')}")
     return c.get("id")
 def etiket_cmd():
     key = open(os.path.join(A.dir, "kart-anahtari.txt"), encoding="utf-8").read().strip()
@@ -1628,7 +1635,7 @@ def izle():
             if "text" in k: texts[k["id"]] = f"[{k.get('kind')}] {k.get('text')}"
             elif k.get("status") in ("onaylandi", "reddedildi"):  # onay kartı (#76) — yalnız anahtarlı istemcinin düğmesi; beklemez
                 if not k.get("yetkili"): continue
-                emit(f"ONAY {k.get('id')}: " + (f"✓ ONAYLANDI ({BEN}, yazılı; anahtarlı istemci) → yalnız bu kartta yazılı iç işi şimdi yap, sonucu tek satır NOT kartıyla bildir"
+                emit(f"ONAY {k.get('id')}: " + (f"✓ ONAYLANDI ({BEN}, yazılı; anahtarlı istemci) → yalnız bu kartta yazılı iç işi şimdi yap, sonucu ayrı kart açmadan bu kartın yanına yaz: kart not \"<tek satır>\" --sonuc {k.get('id')}"
                      if k["status"] == "onaylandi" else f"✕ REDDEDİLDİ ({BEN}) → yapma; sohbete tek satır") + f": {texts.get(k.get('id'), k.get('id'))}")
             elif k.get("ertele"): acks.append(f"KART ⏸ sonraya bırakıldı ({'gündemde sıradaki maddede' if k['ertele'] == 'gundem' else '5 dk sonra'} kendiliğinden geri gelir; yeniden gönderme): {texts.get(k.get('id'), k.get('id'))}")
             elif k.get("geri"): acks.append(f"KART ↩ geri geldi (ertelenmişti; artık geçersizse yeni kart yazma, kullanıcı kapatır): {texts.get(k.get('id'), k.get('id'))}")
@@ -2703,6 +2710,19 @@ def tazi_yukle(st=None):  # 11 Kasım; S321: Tazı ayrı hizmet, Suflor müşter
 def tazi_kos_iste(ad, alan=None, kip="hizli", neden="toplanti"):  # aktarıcının /tazi ucuna (anahtarlı) tarama isteği; aktarıcı yoksa sessiz → None
     try: return _post("/tazi", {"islem": "tara", "kim": ad, "alan": alan, "kip": kip, "neden": neden})
     except Exception: return None
+def tazi_konusmaci_etiketi(ad, dosya):  # v0.272.0 (11 Aralık: bir ses kaynağının adı konuşmacı etiketiydi — ses kaynağının adı — Roxie firma sandı): ad bu toplantının
+    # dökümünde konuşmacı etiketi mi (büyük/küçük harf ve boşluk farkı yok sayılır) → etiket ya da None. Salt okur.
+    nk = " ".join(kucuk(ad).split())
+    if not nk or not dosya: return None
+    try:
+        with open(os.path.join(A.dir, os.path.basename(dosya)[:-3] + ".jsonl"), encoding="utf-8") as f:
+            for raw in f:
+                if '"speaker"' not in raw: continue
+                try: k = json.loads(raw).get("speaker")
+                except ValueError: continue
+                if k and " ".join(kucuk(str(k)).split()) == nk: return k
+    except (OSError, TypeError): pass
+    return None
 def tazi_cmd():  # toplantı oturumunun bilgi kartı için (kural: toplanti-oturum.py TOPO_TAZI_ISTEM). Çıktı: etiket + özet ya da "dosya yok" + sonraki adım
     ad = " ".join(A.ad).strip()
     try: st = get("/status")
@@ -2715,6 +2735,8 @@ def tazi_cmd():  # toplantı oturumunun bilgi kartı için (kural: toplanti-otur
     if d.get("toplanti") != anah: d = {"toplanti": anah, "adlar": []}
     nk = " ".join(kucuk(ad).split())
     if nk in d["adlar"]: print(f"«{ad}» bu toplantıda zaten soruldu: ikinci kart yazma."); return
+    if str(anah).endswith(".md") and tazi_konusmaci_etiketi(ad, anah):
+        print(f"«{ad}» bu toplantıda bir konuşmacı etiketi (katılımcı ya da ses kaynağının adı), firma adı değil: Tazı ya da web araması yapma, kart yazma."); return
     d["adlar"] = (d["adlar"] + [nk])[-60:]
     try: dosya_yaz_esz(yol, d, ensure_ascii=False)
     except OSError: pass
@@ -2726,7 +2748,7 @@ def tazi_cmd():  # toplantı oturumunun bilgi kartı için (kural: toplanti-otur
     r2 = tazi("ozet", sorgu=ks[0]["id"]) if r.get("ok") and ks else {"ok": True}
     if not r.get("ok") or not r2.get("ok"): print(f"Tazı okunamadı ({(r if not r.get('ok') else r2).get('hata')}): kart yazma."); return
     m = r2.get("metin")
-    if m: print(f"KART ETİKETİ: {etiket}\n{m}\n(Kartı bu özetten yaz; kaynağı ve son tarama tarihini an; yalnız bu özetteki bilgiyi kullan.)"); return
+    if m: print(f"KART ETİKETİ: {etiket}\n{m}\n(Kartı bu özetten yaz; kaynağı ve son tarama tarihini an; yalnız bu özetteki bilgiyi kullan. Özette somut bulgu yoksa — yalnız 'bulunamadı', 'tarama eksik' — kart yazma.)"); return
     web = AYAR.get("web_arastirma") is not False
     kr = tazi_kos_iste(ad, kip="hizli", neden="toplanti")  # hızlı tarama arka planda başlar (yalnız ad ağa gider); ~30 sn sonra dosya oluşur
     iz = bool(kr and kr.get("durum") in ("basladi", "bekliyor"))
@@ -2735,8 +2757,8 @@ def tazi_cmd():  # toplantı oturumunun bilgi kartı için (kural: toplanti-otur
         try: dosya_yaz_esz(yol, d, ensure_ascii=False)
         except OSError: pass
     ek = " Tazı iz sürüyor: ~30 sn sonra aynı komutu bir kez daha çalıştır, dosya oluşmuşsa kartı ondan yaz; beklemeden kart gerekirse aşağıdaki web yolunu kullan." if iz else ""
-    print(ek.strip() + (" " if ek else "") + f"Tazı'da dosya yok: {ad}. " + (f"Web araştırması açık: yalnız ad ve konuyla kısa bir açık kaynak araması yap (döküm alıntısı, iç sayı, toplantı içeriği arama metnine girmez); kartı «{etiket.split(' · ')[0]} · web» etiketiyle yaz, kaynağı ve tarihi an, tek kaynak = 'doğrulanmadı'."
-                                  if web else f"Web araştırması kapalı: karta yalnız «{etiket.split(' · ')[0]} · Tazı: dosya yok» yaz."))
+    print(ek.strip() + (" " if ek else "") + f"Tazı'da dosya yok: {ad}. " + (f"Web araştırması açık: yalnız ad ve konuyla kısa bir açık kaynak araması yap (döküm alıntısı, iç sayı, toplantı içeriği arama metnine girmez); somut bir bulgu çıkarsa kartı «{etiket.split(' · ')[0]} · web» etiketiyle yaz, kaynağı ve tarihi an, tek kaynak = 'doğrulanmadı'; bulgu yoksa (bulunamadı, yalnız benzer adlar) kart yazma."
+                                  if web else "Web araştırması kapalı: kart yazma (bulunamadı kartı bilgi taşımaz)."))
 def katilimcilar_cmd():
     try: v = get("/katilimcilar")
     except Exception as e: sys.exit(f"aktarıcıya ulaşılamadı: {e}")

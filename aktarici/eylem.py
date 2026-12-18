@@ -83,7 +83,7 @@ def eylem_view():
                            geri_al_sn=_geri_al_sn(x), **({"ayrinti": ""} if x["tur"] == "izin" else {})) for x in xs],
             "bekleyen": sum(1 for x in xs if x["durum"] == "bekliyor"), "sesli": SORU["aktif"]} if xs else None
 def cards_view():
-    ertele_kontrol()
+    ertele_kontrol(); sus_kontrol()
     # (kullanıcı) pano yeniden açılınca önceki toplantının kartları görünmez — yalnız süren toplantının (aktif dosya)
     # ve henüz dosyası belli olmayan (PRE'de bekleyen) kartlar
     # dosyası belli olmayan kayıt (toplantı dışında sorulan soru, PRE kartı) yalnız 30 dk görünür — yoksa eski bir
@@ -97,9 +97,10 @@ def cards_view():
     open_ = sorted((c for c in kartlar if c.get("status") == "acik" and not c.get("ertele") and not tutulan(c) and not tavanda(c)), key=lambda c: c.get("geri") or c.get("at") or "")
     ertelenen = sum(1 for c in kartlar if c.get("status") == "acik" and c.get("ertele"))
     # tavanda bekleyen kartlar görünür olsun (31 Ekim: bekleme hiçbir yerde görünmüyordu, kart gelmedi sanıldı): sayı + en erken çıkış (epoch, kalan sn)
-    tv = [c["tavan_t"] for c in kartlar if c.get("status") == "acik" and not c.get("ertele") and not tutulan(c) and tavanda(c)]
+    tv = [max(c.get("tavan_t") or 0, c.get("sus_t") or 0) for c in kartlar if c.get("status") == "acik" and not c.get("ertele") and not tutulan(c) and tavanda(c)]
     tavan = {"n": len(tv), "t": round(min(tv), 1), "kalan_sn": max(1, round(min(tv) - time.time()))} if tv else None
-    closed = sorted((c for c in kartlar if c.get("status") not in ("acik", "ozetlendi")), key=lambda c: c.get("acted_at") or "")[-5:]
+    closed = [dict(c, text=c["text"] + " → " + c["sonuc"]) if c.get("sonuc") else c  # v0.272.0: onay kartının sonucu ayrı kart değil, kartın yanında
+              for c in sorted((c for c in kartlar if c.get("status") not in ("acik", "ozetlendi")), key=lambda c: c.get("acted_at") or "")[-5:]]
     tone = next(({"ton": c["ton"], "at": c["at"]} for c in reversed(cs) if c.get("kind") == "duygu" and not c.get("kim")), None)
     tone_kisi = {}  # kişi başına son duygu etiketi (kullanıcı, 2 Ekim)
     for c in cs:
@@ -152,7 +153,131 @@ def tavan_uygula(c):  # LOCK içinde
     if TAVAN["son"] > now: c["tavan_t"] = TAVAN["son"]  # bekleyen toplu gösterime katıl
     elif now - TAVAN["son"] < w: c["tavan_t"] = TAVAN["son"] = TAVAN["son"] + w
     else: TAVAN["son"] = now
-def tavanda(c): return (c.get("tavan_t") or 0) > time.time()
+def tavanda(c): return (c.get("tavan_t") or 0) > time.time() or bool(c.get("sus_t"))  # sus_t: SÜRE/Kapat kartı konuşma susana kadar bekliyor (kart kapısı)
+# --- Kart kapısı (v0.272.0; 4–18 Aralık kart kalite ölçümü: yararlı %42, gürültü + yanlış %26) -----------------------------------
+# Her kart add_card'dan geçer (toplanti-claude.py kart → /card, talimat, izin, masaüstü uyarısı); kapı da burada, kart yazılmadan önce:
+#  1) Sonuç kartı ("Hatırlatma … kuyruğuna eklendi", "Kayda yazıldı", "takvime eklendi", ya da kart --sonuc kN) ayrı kart açmaz: son
+#     onaylanan/reddedilen onay kartının "sonuc" alanına yazılır, kapalı kartlar listesinde o kartın yanında görünür (10 kart, hepsi "okundu").
+#  2) Dış işler kişiliğinin (Roxie) ya da Tazı'nın "bulunamadı / kayıt yok / dosya yok" kartı açılmaz (bilgi taşımıyor).
+#  3) Yineleme: aynı toplantıda son KK_YINELEME_SN içindeki bir kartla kök örtüşmesi ≥ KK_ORTUSME (kk_ortusme; yeni sayı yoksa) → atlanır, tür fark etmez
+#     (aynı yorum önce SÖYLE sonra CEVAP; sales@ kartı 6 dk arayla iki kez). Soruya cevap (reply_to) hiç atlanmaz (kullanıcı aynı soruyu
+#     iki kez sorabilir); cevap, açık duran bir kartın yinelemesiyse o önceki kart kapanır ("ozetlendi", yerine = cevap).
+#  4) Az önce söylendi: kullanıcının son KK_SOYLENDI_SN'deki kendi satırlarında kartın sayıları ve ana sözcükleri (≥ KK_ORTUSME) geçiyorsa,
+#     ya da kart saat/gün eksik diyor ("saat seçilecek", "tarih söylenmedi") ve kullanıcı az önce saat/gün söylediyse → atlanır; kullanıcı saati/günü
+#     kart açıldıktan sonraki KK_BAYAT_SN içinde söylerse kart bayatlar ve kapanır (bayat_kontrol).
+#  5) Zamanlama: SÜRE/Kapat kartı (kart --sure ya da metni/nedeni "Kapat:", "N dk kaldı", "Kalan N dk", "Süre …") son satır
+#     KK_SUS_SN'den yeniyken gelirse konuşma susana kadar bekler (sus_t), en geç KK_SUS_EN_COK_SN sonra görünür.
+# Onay kartı, sessiz özeti ve "Ne diyeyim?" kapıdan geçmez. Atlanan kart günlüğe ("KART KAPISI: …") ve canli/kart-kapisi.jsonl'e yazılır.
+KK_YINELEME_SN, KK_ORTUSME, KK_SOYLENDI_SN, KK_SUS_SN, KK_SUS_EN_COK_SN = 600, 0.6, 15, 3, 30
+if os.environ.get("SUFLOR_TEST_SUS_SN"): KK_SUS_EN_COK_SN = float(os.environ["SUFLOR_TEST_SUS_SN"])  # test/kart-kapisi.py: 30 sn beklemesin
+_KK_DUR = {"ve", "ile", "için", "bir", "bu", "şu", "o", "da", "de", "ki", "mi", "ama", "gibi", "daha", "çok", "en", "ya", "veya", "the", "and", "for",
+           "olarak", "sonra", "önce", "kadar", "şimdi", "evet", "hayır", "yani", "şey", "abi", "tamam", "olur", "değil", "var", "yok", "ise", "diye", "dedi",
+           "kart", "kayıtta", "kayıt", "söyle", "sor", "iste", "yorum", "konu", "teyitli", "not"}
+def _kk_kucuk(s): return str(s or "").replace("İ", "i").replace("I", "ı").lower()
+def _kk_kokler(s):  # → (kökler, sayılar): sözcüğün ilk 5 harfi (Türkçe ekleri kabaca atar), sayılar ayrı ve tam
+    k, n = set(), set()
+    for w in re.findall(r"\d+(?:[.:,]\d+)?|[^\W\d_]+", _kk_kucuk(s)):
+        if w[0].isdigit(): n.add(w.replace(":", ".").replace(",", "."))
+        elif len(w) > 2 and w not in _KK_DUR: k.add(w[:5])
+    return k, n
+def kk_ortusme(yeni, eski):  # yeni kartın köklerinden eskide de geçenlerin oranı. Yeni kartta eskide olmayan sayı varsa yeni bilgi sayılır (0):
+    # 9 dk → 7 dk kaldı, farklı tarih/tutar. Kısa kart (< 4 kök) ölçülmez. Ayar: 1090 kartlık geçmişte (Eylül–Aralık) ≥ %60 olan 26 çiftin çoğu deneme yinelemesi.
+    (ky, ny), (ke, ne) = _kk_kokler(yeni), _kk_kokler(eski)
+    if len(ky) < 4 or len(ke) < 3 or not ny <= ne: return 0.0
+    if not _kk_adlar(yeni) <= _kk_adlar(eski): return 0.0  # 18 Aralık: yeni özel ad (ör. iki ayrı "Gmail'de taslak hazır: <kişi>") yeni bilgi sayılır
+    return len(ky & ke) / len(ky)
+def _kk_adlar(m):  # cümle başı dışındaki büyük harfle başlayan sözcükler (özel ad, firma, kısaltma), ilk 5 harf
+    return {w[:5].lower() for w in re.findall(r"(?<![.!?]\s)(?<!^)\b[A-ZÇĞİÖŞÜ][\w'’-]+", str(m or "").strip())}
+KK_SONUC_RX = re.compile(r"^\W*(?:hatırlatma|açık\s+işlere|kayda|kayıt|iş\s+kaydı|takvim\w*|yapılacak\w*|ileti|mesaj|not)\b[^:]{0,60}?\b(?:eklendi|yazıldı|alındı|açıldı|açılmadı|kaydedildi|oluşturuldu|iletildi|silindi)\b"
+                         r"|\btakvime\s+eklendi\b")
+KK_ROXIE_RX = re.compile(r"^\W*(?:[^\W\d_][\w.'’-]{0,30}\s*·\s*(?:web|tazı)\b|tazı\b)")
+KK_BOS_RX = re.compile(r"\b(?:bulunamadı|bulunmadı|kayıt\s+yok|dosya\s+yok|bilgi\s+yok|sonuç\s+yok|eşleşme\s+yok)")
+KK_EKSIK_SAAT = re.compile(r"\bsaat\w*\s+(?:seçilecek|seçilmedi|söylenmedi|belirsiz|belli\s+değil|verilmedi|netleşmedi|yok|sor|iste|al|belirle)\b")
+KK_EKSIK_GUN = re.compile(r"\b(?:tarih|gün)\w*\s+(?:seçilecek|seçilmedi|söylenmedi|belirsiz|belli\s+değil|verilmedi|netleşmedi|yok|sor|iste|al|belirle)\b")
+KK_SAAT = re.compile(r"\b\d{1,2}[.:]\d{2}\b|\bsaat\s+\d{1,2}\b|\b\d{1,2}\s*['’]?\s*(?:de|da|te|ta)\b")
+KK_GUN = re.compile(r"\b(?:pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|yarın|bugün|haftaya)\b|\b\d{1,2}\s+(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)\b")
+KK_SURE_RX = re.compile(r"^\W*(?:kapat|kapanış)\b|^\W*(?:kalan\s+)?\d+\s*dk\b|\bdk\s+kaldı\b|^\W*süre\b")
+KK_SURE_NEDEN_RX = re.compile(r"\bsüre\b|\bdk\s+kaldı\b|\bkapanış\b")
+def kk_soylendi(metin, satirlar, tur="soyle"):  # metin: kart; satirlar: kullanıcının son satırları → neden ya da None (saf işlev; test/kart-kapisi.py)
+    # Sözcük örtüşmesi yalnız SÖYLE'de (kullanıcıya "şunu de/sor" diyor, o da az önce dedi); NOT kullanıcının kendi sözünü kayda geçirebilir
+    # ("Söz: … paylaşacaksın"), onda yalnız saat/gün eksik deyip kullanıcının az önce söylediği saat/günü görmeyen kart atlanır.
+    if not satirlar: return None
+    u = " ".join(satirlar); m = _kk_kucuk(metin); uk, un = _kk_kokler(u); kk, kn = _kk_kokler(metin)
+    if (KK_EKSIK_SAAT.search(m) and KK_SAAT.search(_kk_kucuk(u))) or (KK_EKSIK_GUN.search(m) and KK_GUN.search(_kk_kucuk(u))):
+        return "az önce söylendi (saat/gün)"
+    if tur == "soyle" and len(kk) >= 3 and kn <= un and len(kk & uk) / len(kk) >= KK_ORTUSME: return "az önce söylendi"
+    return None
+def kk_sure_karti(c, p): return bool(p.get("sure")) or bool(KK_SURE_RX.search(_kk_kucuk(c.get("text")))) or bool(KK_SURE_NEDEN_RX.search(_kk_kucuk(c.get("why"))))
+def _kk_son_satir_yasi(now):  # son döküm satırından bu yana sn (satır yoksa çok büyük)
+    t = max([x[0] for x in SON_SATIRLAR[-1:]] + [0.0])
+    try: t = max(t, datetime.datetime.fromisoformat((STATE.get("son_satir") or {}).get("at")).timestamp())
+    except (TypeError, ValueError): pass
+    return now - t if t else 1e9
+def _kk_atla(c, neden, ek=None):  # LOCK içinde: günlük + canli/kart-kapisi.jsonl (kart sayılmaz, panoya düşmez)
+    print(f"KART KAPISI: atlandı ({neden}) — \"{c['text'][:80]}\"")
+    _log("kart-kapisi.jsonl", dict({"at": c["at"], "file": c.get("file"), "kind": c["kind"], "text": c["text"], "neden": neden}, **(ek or {})))
+    return dict(c, atlandi=neden, **(ek or {}))
+def kart_kapisi(c, p):  # LOCK içinde, c["file"] belli; → None (kart açılır) ya da atlanan kartın kaydı (add_card bunu döner)
+    if c.get("onay") or c.get("sessiz_ozet") or c.get("replik"): return None
+    now = time.time(); bu = [x for x in CARDS if x.get("file") == c.get("file") and x.get("kind") != "duygu" and x.get("text")]
+    sonuc_of = str(p.get("sonuc_of") or "").strip()
+    if c["kind"] in ("not", "soyle", "cevap") and not c.get("reply_to") and (sonuc_of or KK_SONUC_RX.search(_kk_kucuk(c["text"]))):
+        sinir = (datetime.datetime.now() - datetime.timedelta(seconds=KK_YINELEME_SN)).isoformat(timespec="seconds")
+        o = next((x for x in reversed(bu) if x["id"] == sonuc_of), None) if sonuc_of else \
+            next((x for x in reversed(bu) if x.get("onay") and x.get("status") in ("onaylandi", "reddedildi") and str(x.get("acted_at") or "") >= sinir), None)
+        if o:
+            o["sonuc"] = c["text"]; _log("kartlar.jsonl", {"id": o["id"], "at": c["at"], "sonuc": c["text"]})
+            _md(f"| {datetime.datetime.now().strftime('%H:%M:%S')} | **KART sonuç** | {o['text'][:80].replace('|', '¦')} → {c['text'].replace('|', '¦')} | |")
+            return _kk_atla(c, "sonuç onay kartına yazıldı", {"sonuc_kart": o["id"]})
+    if c["kind"] != "dur" and not c.get("reply_to") and KK_ROXIE_RX.search(_kk_kucuk(c["text"])) and KK_BOS_RX.search(_kk_kucuk(c["text"])):
+        return _kk_atla(c, "dış kaynakta bulunamadı")
+    sinir = (datetime.datetime.now() - datetime.timedelta(seconds=KK_YINELEME_SN)).isoformat(timespec="seconds")
+    es = None if kk_sure_karti(c, p) else \
+        next((x for x in reversed(bu) if str(x.get("at") or "") >= sinir and not x.get("onay") and kk_ortusme(c["text"], x["text"]) >= KK_ORTUSME), None)  # SÜRE/Kapat özeti öncekini anar: yineleme sayılmaz
+    if es and c.get("reply_to"):  # gerçek cevap kalır; aynı şeyi söyleyen açık kart kapanır
+        if es.get("status") == "acik" and not es.get("reply_to"):
+            es["status"] = "ozetlendi"; es["acted_at"] = c["at"]; es["yerine"] = c["id"]
+            _log("kartlar.jsonl", {"id": es["id"], "at": c["at"], "status": "ozetlendi", "yerine": c["id"]})
+            print(f"KART KAPISI: cevap önceki açık kartın yinelemesi — önceki kapandı ({es['id']})")
+    elif es: return _kk_atla(c, "yineleme", {"benzer": es["id"]})
+    if c["kind"] in ("soyle", "not") and not c.get("reply_to"):
+        ben = [m for t_, _k, m, b in list(SON_SATIRLAR) if b and now - t_ <= KK_SOYLENDI_SN]
+        n_ = kk_soylendi(c["text"], ben, c["kind"])
+        if n_: return _kk_atla(c, n_)
+        if kk_sure_karti(c, p) and _kk_son_satir_yasi(now) < KK_SUS_SN: c["sus_t"] = now + KK_SUS_EN_COK_SN
+        m = _kk_kucuk(c["text"]); e_ = "saat" if KK_EKSIK_SAAT.search(m) else "gun" if KK_EKSIK_GUN.search(m) else None
+        if e_: KK_EKSIK[c["id"]] = (e_, now)  # kullanıcı birkaç sn sonra saati/günü söylerse kart bayatlar (sus_kontrol kapatır)
+    return None
+KK_EKSIK = {}; KK_BAYAT_SN = 30  # 18 Aralık: "… saat seçilecek" kartı 16:55:15'te geldi, kullanıcı 4 sn sonra "perşembe 14.30" dedi; kart açık kaldı
+def sus_kontrol():  # SÜRE/Kapat kartı: konuşma sustuysa (son satır ≥ KK_SUS_SN) ya da en geç KK_SUS_EN_COK_SN sonra görünür (görünümler 1–2 sn'de bir çağırır);
+    # saat/gün eksik diyen kart, kullanıcı KK_BAYAT_SN içinde saati/günü söyleyince bayatlar ve kapanır ("ozetlendi", bayat)
+    if KK_EKSIK: bayat_kontrol()
+    bek = [c for c in CARDS if c.get("sus_t") and c.get("status") == "acik"]
+    if not bek: return
+    now = time.time(); sustu = _kk_son_satir_yasi(now) >= KK_SUS_SN
+    with LOCK:
+        for c in bek:
+            if not c.get("sus_t") or not (sustu or now >= c["sus_t"]): continue
+            neden = "sessizlik" if sustu and now < c["sus_t"] else "en geç süre"
+            c.pop("sus_t", None); c["sus_bitti"] = datetime.datetime.now().isoformat(timespec="seconds")
+            print(f"KART KAPISI: SÜRE/Kapat kartı gösterildi ({neden}) — \"{c['text'][:60]}\"")
+            _md(f"| {datetime.datetime.now().strftime('%H:%M:%S')} | **KART ▶ gösterildi** | {c['text'].replace('|', '¦')} ({neden}) | |")
+    kart_bildir()
+def bayat_kontrol():
+    now = time.time(); kapanan = []
+    with LOCK:
+        for kid, (tur, t0) in list(KK_EKSIK.items()):
+            c = next((x for x in reversed(CARDS) if x["id"] == kid), None)
+            if not c or c.get("status") != "acik" or now - t0 > KK_BAYAT_SN + 5: KK_EKSIK.pop(kid, None); continue
+            rx = KK_SAAT if tur == "saat" else KK_GUN
+            soz = next((m for t_, _k, m, b in list(SON_SATIRLAR) if b and t0 < t_ <= t0 + KK_BAYAT_SN and rx.search(_kk_kucuk(m))), None)
+            if not soz: continue
+            KK_EKSIK.pop(kid, None); at = datetime.datetime.now().isoformat(timespec="seconds")
+            c["status"] = "ozetlendi"; c["acted_at"] = at; c["bayat"] = True
+            _log("kartlar.jsonl", {"id": kid, "at": at, "status": "ozetlendi", "bayat": True})
+            _log("kart-kapisi.jsonl", {"at": at, "file": c.get("file"), "kind": c["kind"], "text": c["text"], "neden": "bayat (kullanıcı " + ("saati" if tur == "saat" else "günü") + " söyledi)", "id": kid})
+            print(f"KART KAPISI: kart bayatladı, kapandı (kullanıcı {'saati' if tur == 'saat' else 'günü'} söyledi: \"{soz[:40]}\") — \"{c['text'][:60]}\""); kapanan.append(kid)
+    if kapanan: kart_bildir()
 def add_card(p):
     ham = p.get("kind"); kind = kart_turu(ham)
     text = " ".join(str(p.get("text") or "").split())[:400]
@@ -174,9 +299,12 @@ def add_card(p):
     # sessizde DUR ve her CEVAP geçer: soruya bağlı (--cevap q…) olmayan cevap da (12 Ekim deneme 7: ❓ satırına verilen cevap bekletildi)
     elif sessiz_acik() and kind not in ("dur", "cevap") and not c.get("reply_to"): c["sessiz"] = SESSIZ["id"]
     with LOCK:
+        c["file"] = aktif_dosya()
+        atla = kart_kapisi(c, p)  # v0.272.0: sonuç, Roxie "bulunamadı", yineleme, az önce söylendi; SÜRE/Kapat kartına sus_t
+        if atla: return atla
         tavan_uygula(c)
-        c["file"] = aktif_dosya(); CARDS.append(c); _log("kartlar.jsonl", c)
-        _md(f"| {now.strftime('%H:%M:%S')} | **{asistan_buyuk()} · {'NE DİYEYİM' if c.get('replik') else CARD_KINDS[kind]}** | {c['text'].replace('|', '¦')}{(' — ' + c['durum'].replace('|', '¦')) if c.get('durum') else ''} |{' 🔇 bekliyor ' if c.get('sessiz') else ' ⏳ tavan ' if c.get('tavan_t') else ' '}|", c, "kartlar.jsonl")
+        CARDS.append(c); _log("kartlar.jsonl", c)
+        _md(f"| {now.strftime('%H:%M:%S')} | **{asistan_buyuk()} · {'NE DİYEYİM' if c.get('replik') else CARD_KINDS[kind]}** | {c['text'].replace('|', '¦')}{(' — ' + c['durum'].replace('|', '¦')) if c.get('durum') else ''} |{' 🔇 bekliyor ' if c.get('sessiz') else ' ⏳ tavan ' if c.get('tavan_t') else ' ⏳ sessizlik bekliyor ' if c.get('sus_t') else ' '}|", c, "kartlar.jsonl")
         if c.get("sessiz_ozet"):
             for x in CARDS:
                 if x.get("sessiz") == c["sessiz_ozet"] and x.get("status") == "acik":

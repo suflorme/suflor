@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Masaüstü toplantı kartları (aktarici/masaustu-uyari.py, 13 Kasım): POST /ortak-mik (menü uygulaması OrtakMik raporu) ve panodaki iki kart.
 #  A) toplantiya_ses açık, masaüstü Teams, mikrofon açık, BlackHole okunmuyor → süre dolmadan kart yok; sonra "mikrofonu BlackHole değil" kartı bir kez;
-#     bilgi kartı ("eklenti gerekmez") bir kez; toplantı bitip yenisi başlayınca ikisi de yeniden (toplantı başına bir kez).
+#     bilgi kartı ("eklenti gerekmez") bir kez; toplantı bitip yenisi başlayınca uyarı yeniden, bilgi kartı yok (v0.272.0: yalnız ilk kez, kalıcı işaret).
 #  B) BlackHole okunuyor → uyarı yok.  C) rapor hiç yok → uyarı yok, günlüğe tek satır.  D) ayar kapalı → uyarı yok (bilgi kartı var).
 #  E) web toplantısı (eklenti çağrıda) → ikisi de yok.  F) Teams'te sessizde → uyarı yok.  Anahtarsız /ortak-mik reddedilir.
 #  G) "Eklenti çalışmıyor" (/status toplanti.mic_bilinmiyor): mikrofonu tutan uygulama masaüstü Teams'se yok, Chrome'sa var.
@@ -102,7 +102,9 @@ try:
     ok("A: ilk toplantı bitti", a.istek("/status")["toplanti"]["durum"] == "bos")
     bas = time.time()
     while time.time() - bas < 9: a.masaustu(True); a.om(False); time.sleep(1)
-    ok("A: yeni toplantıda uyarı ve bilgi kartı yeniden (toplam 2'şer)", a.uyari() == 2 and a.bilgi() == 2, f"{a.uyari()}/{a.bilgi()}")
+    # v0.272.0 (4–18 Aralık kart ölçümü: her masaüstü toplantıda çıkıp hep "okundu"): bilgi kartı yalnız ilk kez — kalıcı işaret canli/masaustu-bilgi.json
+    ok("A: yeni toplantıda BlackHole uyarısı yeniden (toplam 2), bilgi kartı yok (toplam 1)", a.uyari() == 2 and a.bilgi() == 1, f"{a.uyari()}/{a.bilgi()}")
+    ok("A: bilgi kartının kalıcı işareti yazıldı", os.path.exists(os.path.join(a.canli, "masaustu-bilgi.json")))
 finally:
     for r in R.values():
         try: r.kapat()

@@ -414,6 +414,7 @@ def load_cards():
                 elif r.get("id") in byid:
                     if "status" in r: byid[r["id"]].update(status=r["status"], acted_at=r.get("at"))
                     if "file" in r: byid[r["id"]]["file"] = r["file"]  # bekleyen kaydın sonradan işlenen dosyası
+                    if "sonuc" in r: byid[r["id"]]["sonuc"] = r["sonuc"]  # v0.272.0: onay kartının sonucu (kart kapısı, aktarici/eylem.py)
         except FileNotFoundError: pass
 # --- Sessiz mod ve kart erteleme (Faz 3) ------------------------------------------------------------------------
 # Sessiz (Option + Shift + M ya da 🔇; tekrar basınca kapanır): SESSIZ_DK boyunca DUR ve CEVAP dışındaki kartlar görünmez,

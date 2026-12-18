@@ -1,5 +1,6 @@
 # --- Masaüstü toplantı kartları (13 Kasım, kullanıcı: masaüstü Teams'te "eklenti neden çalışmıyor" sorusu ve BlackHole seçilmeden konuşamayan asistan) ----
-# 1) Bilgi kartı: masaüstü toplantı (Teams/Zoom uygulaması) sürerken toplantı başına bir kez — tarayıcı eklentisi gerekmez, döküm masaüstü yardımcılarından.
+# 1) Bilgi kartı: masaüstü toplantı (Teams/Zoom uygulaması) sürerken — tarayıcı eklentisi gerekmez, döküm masaüstü yardımcılarından. v0.272.0 (4–18 Aralık
+#    kart ölçümü: her masaüstü toplantıda çıkıyor, hep "okundu"): yalnız ilk kez; görülünce kalıcı işaret MU_BILGI_FP (canli/masaustu-bilgi.json), sonra hiç.
 # 2) BlackHole uyarısı: ayar toplantiya_ses açıkken menü uygulaması (OrtakMik, --ortak-mik) ~10 sn'de bir ve değişince POST /ortak-mik
 #    {bh_var, bh_okunuyor, gecis} bildirir: bh_okunuyor = bu uygulamadan başka bir süreç BlackHole'dan ses okuyor (Teams'te mikrofon "BlackHole 2ch").
 #    Masaüstü toplantı OM_TOPLANTI_SN'dir sürüyor, kullanıcının mikrofonu toplantıda açık, rapor taze (< OM_TAZE_SN) ve BlackHole OM_OKUNMUYOR_SN'dir
@@ -9,6 +10,7 @@ _OM_TH = bool(os.environ.get("SUFLOR_TEST_HIZLI"))
 OM_TOPLANTI_SN, OM_OKUNMUYOR_SN, OM_TAZE_SN = (4, 3, 10) if _OM_TH else (60, 45, 30)
 OM = {"t": 0.0, "bh_var": None, "bh_okunuyor": None, "gecis": None, "t_okunmuyor": None}
 MU = {"uyari": None, "bilgi": None, "rapor_yok": None, "bh_yok": None}  # toplantı kimliği: o toplantıda kart/günlük satırı verildi
+MU_BILGI_FP = os.path.join(BASE, "masaustu-bilgi.json")  # varsa bilgi kartı bir kez gösterilmiş: bir daha açılmaz
 def ortak_mik_al(p):  # POST /ortak-mik (menü uygulaması, anahtarla)
     om = OM; now = time.time()
     bh_var = p.get("bh_var") is not False; okunuyor = bool(p.get("bh_okunuyor")) and bh_var; gecis = bool(p.get("gecis"))
@@ -36,8 +38,10 @@ def _masaustu_uyari_bak():
     a = TOPLANTI.get("aktif"); now = time.time()
     if not a or a.get("durum") != "suruyor" or gizli_acik() or not masaustu_uygulamada(): return
     k = a["id"]; pl = _mu_platform(); ad = PLATFORM_AD.get(pl, "") if pl != "bilinmeyen" else ""
-    if MU["bilgi"] != k:
+    if MU["bilgi"] != k and not os.path.exists(MU_BILGI_FP):
         MU["bilgi"] = k
+        try: dosya_yaz_esz(MU_BILGI_FP, {"at": datetime.datetime.now().isoformat(timespec="seconds"), "toplanti": a["dosya"]}, 0o600)
+        except OSError as e: print(f"MASAÜSTÜ UYARI: bilgi işareti yazılamadı ({e.__class__.__name__})")
         add_card({"kind": "not", "text": _t(f"Masaüstü {ad or 'uygulama'} toplantısı: tarayıcı eklentisi gerekmez", f"Desktop {ad or 'app'} meeting: no browser extension needed"),
                   "why": _t("Döküm Suflor.me'nin masaüstü yardımcılarından gelir (karşı tarafın sesi, senin mikrofonun, açıksa altyazı); eklentinin çalışmaması sorun değil.",
                             "The transcript comes from Suflor.me's desktop helpers (the other side's audio, your microphone, captions if on); the extension not running is fine.")})
