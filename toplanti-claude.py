@@ -2321,7 +2321,7 @@ def bitir_cmd():
         pr = sonuc.get("proje")
         print("BİTTİ: rapor panoda (\"Rapor hazır\" kartı) · " + (f"proje tahmini: {pr} (kullanıcı kartta değiştirebilir)" if pr else
               "proje tahmin edilemedi, kartta seçilecek" if sonuc.get("projeler") else "ayarlarda proje tanımlı değil (kart yönlendirir)")
-              + (" · madde projeleri: " + ", ".join(f"{d['ad'] or 'projesiz'} {d['n']}" for d in (sonuc.get("maddeler") or {}).get("dagilim") or []) + " (değiştirmek için raporda maddeye tıklanır)"
+              + (" · madde projeleri: " + ", ".join(f"{'projelerim dışı' if d.get('dis') else d['ad'] or 'projesiz'} {d['n']}" for d in (sonuc.get("maddeler") or {}).get("dagilim") or []) + " (değiştirmek için raporda maddeye tıklanır)"
                  if sonuc.get("maddeler") else "")
               + (" · bu toplantı zaten bildirilmişti, yeniden bildirilmedi" if not sonuc.get("bildirildi") else "") + ". Kullanıcıya tek satır yaz; soru sorma.")
 # --- v0.7.0: toplantı öncesi bağlam paketi -----------------------------------------------------------------------

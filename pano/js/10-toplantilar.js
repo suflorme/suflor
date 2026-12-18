@@ -263,16 +263,17 @@ const TOP=(()=>{
       +`<button type=button class="${rpB('sade')}" data-rp=takip data-id="${esc(k.id)}">${(k.takip||{}).durum==='acildi'?ic('check'):''}${esc(L('Takip e-postası taslağı'))}</button>`}
   // S353 (16 Aralık): madde başına proje — ayarda en az iki proje varsa her maddede küçük seçici (ana projedeki madde satırın üstüne gelince görünür, başka projedeki hep
   // görünür, nötr çizgili etiket); seçim POST /toplantilar/islem {islem: madde} ile rapora yazılır. Başlıkta dağılım: yalnız başka projede madde varsa.
-  function prVar(){const k=D&&D.rapor&&D.r.kart;return!!(k&&!k.gizli&&(k.projeler||[]).length>=2)}
-  function prSec(g,i,x){if(!prVar())return'';const k=D.r.kart,ps=k.projeler,ana=k.proje&&k.proje.ad||'',pj=x.proje||ana,fark=!!(x.proje&&x.proje!==ana)
-    return` <select class="tpPr${fark?' fark':''}" data-rp=madde data-id="${esc(k.id)}" data-g="${g}" data-i="${i}" aria-label="${esc(L('Bu maddenin projesi'))}" title="${esc(fark?L('Bu madde {p} projesine gider; ana rapor: {a}',{p:pj,a:ana||L('seçilmedi')}):L('Ana projede'))}">`
-      +`${pj&&ps.includes(pj)?'':`<option value="" selected>${esc(L('Proje yok'))}</option>`}${ps.map(p=>`<option${p===pj?' selected':''}>${esc(p)}</option>`).join('')}</select>`}
-  function prOzet(){const m=prVar()&&D.r.kart.maddeler;if(!m||!m.diger)return''
-    return`<span class=tpPrOz>${esc((m.dagilim||[]).map(d=>L('{p}: {n} madde',{p:d.ad||L('projesiz'),n:d.n})).join(' · '))}</span><span class="tpKunye tpPrIp">${esc(L('Maddenin projesini değiştirmek için etiketine tıkla.'))}</span>`}
+  // "Projelerim dışı" (proje_dis): seçicinin son seçeneği (değer '__dis__'); madde hiçbir projeye gitmez, burada soluk nötr etiketle kalır. Ayarda tek proje varken de seçici var.
+  function prVar(){const k=D&&D.rapor&&D.r.kart;return!!(k&&!k.gizli&&(k.projeler||[]).length>=1)}
+  function prSec(g,i,x){if(!prVar())return'';const k=D.r.kart,ps=k.projeler,ana=k.proje&&k.proje.ad||'',dis=x.proje_dis===true,pj=dis?'':x.proje||ana,fark=!dis&&!!(x.proje&&x.proje!==ana)
+    return` <select class="tpPr${fark?' fark':''}${dis?' dis':''}" data-rp=madde data-id="${esc(k.id)}" data-g="${g}" data-i="${i}" aria-label="${esc(L('Bu maddenin projesi'))}" title="${esc(dis?L('Projelerim dışı: hiçbir projeye gitmez'):fark?L('Bu madde {p} projesine gider; ana rapor: {a}',{p:pj,a:ana||L('seçilmedi')}):L('Ana projede'))}">`
+      +`${dis||pj&&ps.includes(pj)?'':`<option value="" selected>${esc(L('Proje yok'))}</option>`}${ps.map(p=>`<option${p===pj?' selected':''}>${esc(p)}</option>`).join('')}<option value="__dis__"${dis?' selected':''}>${esc(L('Projelerim dışı'))}</option></select>`}
+  function prOzet(){const m=prVar()&&D.r.kart.maddeler;if(!m||!(m.diger||m.dis))return''
+    return`<span class=tpPrOz>${esc(rpMdSatir(m))}</span><span class="tpKunye tpPrIp">${esc(L('Maddenin projesini değiştirmek için etiketine tıkla.'))}</span>`}
   function hzDug(i){const k=D.r.kart,x=k&&!k.gizli&&(k.hizli||[]).find(h=>h.i===i);return x?`<span class=tpIsHz data-i="${i}">${rpHizli(k.id,x,false,true)}</span>`:''}
   async function tazele(id){if(!D||D.id!==id)return;let r={};try{r=await j('/toplantilar/rapor?id='+encodeURIComponent(id))}catch(e){return}
-    if(!r.ok||!D||D.id!==id)return;D.r.kart=r.kart;D.r.proje=r.proje;D.r.disa=r.disa;(r.isler||[]).forEach((x,i)=>{if(D.isler[i]){D.isler[i].gonderim=x.gonderim;D.isler[i].proje=x.proje;D.isler[i].proje_kaynak=x.proje_kaynak}})
-    ;['kararlar','acik_kalanlar'].forEach(g=>(r[g]||[]).forEach((x,i)=>{const y=(D.r[g]||[])[i];if(y){y.proje=x.proje;y.proje_kaynak=x.proje_kaynak}}))
+    if(!r.ok||!D||D.id!==id)return;D.r.kart=r.kart;D.r.proje=r.proje;D.r.disa=r.disa;(r.isler||[]).forEach((x,i)=>{if(D.isler[i]){D.isler[i].gonderim=x.gonderim;D.isler[i].proje=x.proje;D.isler[i].proje_kaynak=x.proje_kaynak;D.isler[i].proje_dis=x.proje_dis}})
+    ;['kararlar','acik_kalanlar'].forEach(g=>(r[g]||[]).forEach((x,i)=>{const y=(D.r[g]||[])[i];if(y){y.proje=x.proje;y.proje_kaynak=x.proje_kaynak;y.proje_dis=x.proje_dis}}))
     qa('select.tpPr').forEach(e=>{const g=e.dataset.g,i=+e.dataset.i,x=g==='isler'?D.isler[i]:(D.r[g]||[])[i];if(x)e.outerHTML=prSec(g,i,x).trim()});const oz=q('#tpPrOz');if(oz)oz.innerHTML=prOzet()
     const b=q('#tpRp');if(b)b.innerHTML=rpSatir();qa('.tpIsHz').forEach(e=>{const x=(r.kart.hizli||[]).find(h=>h.i===+e.dataset.i);if(x)e.innerHTML=rpHizli(id,x,false,true)})}
   function okuCiz(){const r=D.r;let h=''

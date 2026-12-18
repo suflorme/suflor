@@ -51,12 +51,21 @@ bak("ikincil rapor: yalnız o projenin maddeleri + başlık, tarih, katılımcı
 bak("ikincil rapor: özet, bölüm, soru, takip, öbür proje maddesi, döküm notu, eylem gövdesi, ekran yok (md ve html)", not [x for x in YASAK if x in md2 or x in ht2], [x for x in YASAK if x in md2 or x in ht2])
 bak("ikincil rapor: alanlar süzüldü (eylem, gönderim, iç alanlar yok)", set(r2) == {"surum", "tur", "kapsam", "id", "baslik", "bas", "sure_sn", "platform", "katilimcilar", "kararlar", "isler", "acik_kalanlar", "proje", "ana_rapor"}
     and all("eylem" not in x and "gonderim" not in x for x in r2["isler"]))
+DIS = dict(IKI, kararlar=IKI["kararlar"] + [{"metin": "DIŞ-KARAR", "proje_dis": True, "proje_kaynak": "elle"}], isler=IKI["isler"] + [{"metin": "DIŞ-İŞ", "proje": "Güney", "proje_dis": True}])
+ra = R["ana_rapor_suz"](DIS); mda = R["rapor_md"](ra) + R["rapor_html"](ra, {}); mdg = R["rapor_md"](R["ikincil_rapor"](DIS, "Güney", "Kuzey"))
+bak("projelerim dışı: madde_projesi None, dağılımda en sonda, ikincil proje sayılmaz", R["madde_projesi"](DIS["isler"][-1], "Kuzey") is None
+    and R["madde_dagilim"](DIS)[-1] == {"ad": None, "dis": True, "n": 2} and R["ikincil_projeler"](DIS) == ["Güney"], R["madde_dagilim"](DIS))
+bak("projelerim dışı: ana ve ikinci proje dosyasında yok, öbür maddeler duruyor", "DIŞ-" not in mda and "DIŞ-" not in mdg and "KUZEY-KARARI" in mda and "GÜNEY-İŞİ" in mdg
+    and len(ra["kararlar"]) == 2 and len(DIS["kararlar"]) == 3)
+td, _ = R["taslak_dogrula"]({"ozet": {"cumle": "x"}, "kararlar": [{"metin": "a", "proje_dis": True}]})
+bak("projelerim dışı: taslaktan (model) gelmez", "proje_dis" not in td["kararlar"][0], td)
 ESKI_MOD = os.path.join(os.path.dirname(KOD), "_yedek", "rapor-v0.272.0.py")
 if os.path.isfile(ESKI_MOD):
     E = yukle(ESKI_MOD); TEK = dict(IKI, kararlar=[{"metin": "a", "kim": "Can"}], isler=[{"metin": "b", "kim": "Can", "tarih": "2026-12-18"}], acik_kalanlar=[{"metin": "c"}])
     bak("tek projeli rapor: rapor_md ve rapor_html önceki sürümle bire bir aynı", R["rapor_md"](TEK) == E["rapor_md"](TEK) and R["rapor_html"](TEK, {}) == E["rapor_html"](TEK, {}))
     TT = {"ozet": {"cumle": "x"}, "kararlar": ["a"], "isler": [{"metin": "b", "kim": "Can"}], "acik_kalanlar": ["c"]}
     bak("tek projeli taslak: taslak_dogrula önceki sürümle aynı", R["taslak_dogrula"](TT) == E["taslak_dogrula"](TT))
+    bak("projelerim dışı yokken ana rapor süzgeci aynı sözlüğü döner, çıktı önceki sürümle aynı", R["ana_rapor_suz"](TEK) is TEK and R["rapor_md"](R["ana_rapor_suz"](TEK)) == E["rapor_md"](TEK))
 else: print("· önceki sürüm yedeği yok (../_yedek/rapor-v0.272.0.py): bire bir kıyas atlandı")
 
 # --- 2) Uçlar -------------------------------------------------------------------------------------------------------------------------------------------
@@ -168,6 +177,16 @@ def gorsel():  # headless Chrome: madde seçicisi ve kart göstergesi (yalnız -
         ev("(()=>{const a=document.getElementById('tpAna'),e=document.getElementById('tpCikti');a.scrollTop+=e.getBoundingClientRect().top-200})();1")
         for tm in ("acik", "koyu"): cek("toplantilar-degisti", tm)
         cek("toplantilar-dar", "acik", 480, 900)
+        ev("(()=>{const e=document.querySelector('select.tpPr[data-g=acik_kalanlar][data-i=\"1\"]');e.value='__dis__';e.dispatchEvent(new Event('change',{bubbles:true}))})();1")
+        bekle("document.querySelector('select.tpPr[data-g=acik_kalanlar][data-i=\"1\"]').classList.contains('dis')", 10)
+        a1 = rj(IKI_ID)["acik_kalanlar"][1]
+        bak("görsel: seçicide 'Projelerim dışı' seçeneği; seçilen madde soluk etiketle görünür, rapor.json'a yazıldı, dağılımda", a1.get("proje_dis") is True
+            and ev("[...document.querySelector('select.tpPr').options].some(o=>o.value==='__dis__'&&o.textContent==='Projelerim dışı')")
+            and ev("getComputedStyle(document.querySelector('select.tpPr.dis')).opacity") == "1" and "Projelerim dışı: 1 madde" in (ev("document.getElementById('tpPrOz').textContent") or ""),
+            (a1, ev("document.getElementById('tpPrOz').textContent")))
+        call("Emulation.setDeviceMetricsOverride", sid, width=1400, height=900, deviceScaleFactor=1.25, mobile=False); time.sleep(1); ev("(()=>{const a=document.getElementById('tpAna'),e=document.querySelector('.tpAcikL');a.scrollTop+=e.getBoundingClientRect().top-420})();1"); time.sleep(0.5)
+        for tm in ("acik", "koyu"): cek("projelerim-disi", tm)
+        js(istek("/toplantilar/islem", {"id": IKI_ID, "islem": "madde", "grup": "acik_kalanlar", "i": 1, "proje": ""}, koken=PANO))
         bak("görsel: sayfada hata yok", ev("window.__h.length") == 0, ev("window.__h"))
         js(istek("/toplantilar/islem", {"id": IKI_ID, "islem": "madde", "grup": "kararlar", "i": 0, "proje": ""}, koken=PANO))  # sonraki denetimler için eski hâline
     finally:
@@ -194,7 +213,7 @@ try:
         pj("kararlar", 0) == (None, None) and pj("kararlar", 1) == ("Güney", "tahmin") and pj("kararlar", 2) == ("Güney", "model") and pj("isler", 1) == (None, None)
         and pj("acik_kalanlar", 0) == ("Güney", "tahmin") and pj("acik_kalanlar", 1) == (None, None), [(g_, x.get("proje"), x.get("proje_kaynak")) for g_ in ("kararlar", "isler", "acik_kalanlar") for x in ki[g_]])
     km = js(istek("/toplantilar/rapor?id=" + IKI_ID))["kart"]["maddeler"]
-    bak("kart göstergesi: dağılım ve başka projedeki madde sayısı; /toplanti-rapor dönüşünde de", km == {"ana": "Kuzey", "dagilim": [{"ad": "Kuzey", "n": 4}, {"ad": "Güney", "n": 3}], "diger": 3}
+    bak("kart göstergesi: dağılım ve başka projedeki madde sayısı; /toplanti-rapor dönüşünde de", km == {"ana": "Kuzey", "dagilim": [{"ad": "Kuzey", "n": 4}, {"ad": "Güney", "n": 3}], "diger": 3, "dis": 0}
         and y.get("maddeler") == km, km)
     g = js(istek("/toplantilar/gonder", {"id": IKI_ID}, koken=PANO)); hk, hg = os.path.join(P["kuzey"], "toplantilar", IKI_ID), os.path.join(P["guney"], "toplantilar", IKI_ID)
     bak("gönder: ana projeye tam paket (döküm, ekran dahil)", g.get("ok") and dosyalar(hk) == [".suflor-rapor.json", "dokum.md", "ekranlar/094000-1.png", "rapor.html", "rapor.md"]
@@ -239,6 +258,25 @@ try:
     bak("ana proje değişti: Güney tam paket, Kuzey'de yalnız kendi maddesi; Kuzey'deki eski döküm ve ekranlar silindi", g4.get("ok") and g4.get("proje") == "Güney"
         and dosyalar(hk) == [".suflor-rapor.json", "rapor.html", "rapor.md"] and "dokum.md" in dosyalar(hg) and "Sürüm notlarını yaz" in oku(os.path.join(hk, "rapor.md"))
         and "Depo sevkiyatı" not in oku(os.path.join(hk, "rapor.md")) and [(x["proje"], x["madde"]) for x in g4["ikincil"]] == [("Kuzey", 2)], (g4, dosyalar(hk)))
+    # projelerim dışı: gönderilmiş rapordaki madde dışarı alınır → yeniden gönderimde hiçbir proje dosyasında yok, Suflor raporunda var
+    bak("projelerim dışı: önceki gönderimde 'Yeni raf düzeni' ana projede", "Yeni raf düzeni onaylandı" in oku(os.path.join(hg, "rapor.md")))
+    d1 = js(M(grup="kararlar", i=2, proje="", dis=True)); d2 = js(M(grup="isler", i=0, proje="", dis=True)); ki = rj(IKI_ID)
+    bak("projelerim dışı: uç kalıcı (proje_dis, elle, proje alanı yok), dönüşte dis", d1.get("ok") and d1.get("dis") is True and d1.get("proje") is None
+        and ki["kararlar"][2].get("proje_dis") is True and ki["kararlar"][2].get("proje_kaynak") == "elle" and "proje" not in ki["kararlar"][2] and ki["isler"][0].get("proje_dis") is True, (d1, ki["kararlar"][2]))
+    km = d2["kart"]["maddeler"]
+    bak("projelerim dışı: dağılım (Güney 4 · Kuzey 1 · dışı 2) ve kart göstergesi", km["dagilim"] == [{"ad": "Güney", "n": 4}, {"ad": "Kuzey", "n": 1}, {"ad": None, "dis": True, "n": 2}]
+        and km["dis"] == 2 and km["diger"] == 1, km)
+    y3 = js(istek("/toplanti-rapor", {"id": IKI_ID, "taslak": dict(TI, kararlar=TI["kararlar"][:2] + [dict(TI["kararlar"][2], proje="Kuzey")])})); ki = rj(IKI_ID)
+    bak("projelerim dışı: yeniden yazılan taslak (model başka proje yazsa da) elle seçimi ezmez", y3.get("ok") and ki["kararlar"][2].get("proje_dis") is True and "proje" not in ki["kararlar"][2]
+        and ki["isler"][0].get("proje_dis") is True)
+    g6 = js(istek("/toplantilar/gonder", {"id": IKI_ID}, koken=PANO)); mg, mk = oku(os.path.join(hg, "rapor.md")) + oku(os.path.join(hg, "rapor.html")), oku(os.path.join(hk, "rapor.md")) + oku(os.path.join(hk, "rapor.html"))
+    rs = json.dumps(js(istek("/toplantilar/rapor?id=" + IKI_ID)), ensure_ascii=False)
+    bak("projelerim dışı: yeniden gönderimde ana ve ikinci proje dosyasında yok; Suflor raporunda var; döküm tam gidiyor ve dönüşte belirtiliyor",
+        g6.get("ok") and g6.get("dis") == 2 and g6.get("dis_dokum") is True and "Yeni raf düzeni" not in mg and "Sürüm notlarını yaz" not in mg and "Yeni raf düzeni" not in mk
+        and "Sürüm notlarını yaz" not in mk and "Sevkiyat sigortası" in mk and "Depo sevkiyatı" in mg and "dokum.md" in dosyalar(hg)
+        and "Yeni raf düzeni onaylandı" in rs and "Sürüm notlarını yaz" in rs and [(x["proje"], x["madde"]) for x in g6["ikincil"]] == [("Kuzey", 1)], (g6, mk))
+    js(M(grup="kararlar", i=2, proje="")); g7 = js(istek("/toplantilar/gonder", {"id": IKI_ID}, koken=PANO))
+    bak("projelerim dışı: geri alınan madde ana projeye döner", "Yeni raf düzeni onaylandı" in oku(os.path.join(hg, "rapor.md")) and g7.get("dis") == 1)
     # eski rapor (S353 öncesi biçim): hepsi ana projede
     os.makedirs(os.path.join(canli, "toplantilar", ESKI_ID))
     json.dump({"surum": 1, "tur": "rapor", "id": ESKI_ID, "baslik": "Eski rapor", "proje": {"ad": "Kuzey", "klasor": P["kuzey"], "elle": True}, "ozet": {"cumle": "Eski."},

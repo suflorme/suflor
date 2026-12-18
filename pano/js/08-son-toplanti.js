@@ -160,14 +160,17 @@ function rpKart(r,kisa){if(!r)return''
     +`<div class=rpDug>${dug2}</div></div>${hs?`<div class="kunye rpHk">${esc(L('Hızlı işler'))}</div><div class="icb rpHk"><div class=rpHzl>${hs}</div><p class=rpNot2>${esc(L('Hepsi taslak açar; sen göndermeden hiçbir şey gitmez.'))}</p></div>`:''}</section>`}
 const RP_GIT={eposta:'Taslağı aç',toplanti:'Daveti aç',belge:'Belgeyi aç'},RP_IC={eposta:'posta',toplanti:'takvim',belge:'belge'}
 // S353 (16 Aralık): madde başına proje — kartta yalnız ana projeden farklı etiketli madde varsa tek satır dağılım; değiştirme Toplantılar sayfasında maddenin etiketinde
-function rpMadde(r){const m=r&&!r.gizli&&r.maddeler;if(!m||!m.diger)return''
-  const ls=(m.dagilim||[]).map(d=>L('{p}: {n} madde',{p:d.ad||L('projesiz'),n:d.n})).join(' · ')
+// "Projelerim dışı" (dis): yalnız kullanıcı seçer; madde hiçbir projeye gitmez, Suflor'un raporunda kalır. Seçicide değer '__dis__' → uca {dis: true}
+const rpMdAd=d=>d.dis?L('Projelerim dışı'):d.ad||L('projesiz'),rpMdSatir=m=>(m.dagilim||[]).map(d=>L('{p}: {n} madde',{p:rpMdAd(d),n:d.n})).join(' · ')
+function rpMadde(r){const m=r&&!r.gizli&&r.maddeler;if(!m||!(m.diger||m.dis))return''
+  const ls=rpMdSatir(m)
   return`<p class=rpMd>${esc(ls)}. ${esc(L('Değiştirmek için raporda maddeye tıkla.'))}</p>`}
 function rpGonMetin(ds,pr){const ik=(ds.ikincil||[]).map(x=>L('{p}: {n} madde',{p:x.proje,n:x.madde}))
   return ik.length?L('Gönderildi → {p} tam rapor · {x}',{p:ds.proje||pr,x:ik.join(' · ')}):L('Gönderildi → {p}',{p:ds.proje||pr})}
 function rpGonMsj(r){if(!r.ok)return''
   const ik=(r.ikincil||[]).map(x=>L('{p}: {n} madde',{p:x.proje,n:x.madde})),hata=(r.ikincil_hata||[]).map(x=>L('{p} yazılamadı: {e}',{p:x.proje,e:x.err}))
-  return(ik.length?L('Rapor gönderildi: {p} tam rapor · {x}',{p:r.proje,x:ik.join(' · ')}):L('Rapor projeye gönderildi: {p}',{p:r.proje}))+(hata.length?' · '+hata.join(' · '):'')}
+  return(ik.length?L('Rapor gönderildi: {p} tam rapor · {x}',{p:r.proje,x:ik.join(' · ')}):L('Rapor projeye gönderildi: {p}',{p:r.proje}))+(hata.length?' · '+hata.join(' · '):'')
+    +(r.dis?' · '+(r.dis_dokum?L('{n} madde projelerim dışı: rapora girmedi (döküm tam gitti)',{n:r.dis}):L('{n} madde projelerim dışı: rapora girmedi',{n:r.dis})):'')}
 function rpHizSatir(id,x){const bit=x.durum==='acildi'
   return `<button type=button class="rpHz${bit?' bitti':''}" data-rp=eylem data-id="${esc(id)}" data-i="${x.i}" title="${esc(x.metin+(x.kime?' · '+x.kime:''))}"${rpBek.has(id+':'+x.i)?' disabled':''}>${ic(RP_IC[x.tip]||'liste')}<span class=tur>${esc(L(RP_TIP[x.tip]||'Aç'))}</span><span class=mt>${esc(x.metin)}${x.kime?` <small>· ${esc(x.kime)}</small>`:''}</span><span class=git>${bit?ic('check')+esc(L('Açıldı')):esc(L(RP_GIT[x.tip]||'Aç'))+ic('ileri')}</span></button>`}
 async function rpIslem(b,d){const a=b.dataset.rp,id=b.dataset.id;let r={},msj=''
@@ -175,7 +178,7 @@ async function rpIslem(b,d){const a=b.dataset.rp,id=b.dataset.id;let r={},msj=''
   if(a==='ac'){if(d!==document){try{await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'ac'})})}catch(e){}return}git('toplantilar',{id});return}
   const k=a==='gonder'?id+':g':a==='takip'?id+':t':a==='eylem'?id+':'+b.dataset.i:'';if(k){rpBek.add(k);b.disabled=true}
   try{if(a==='gonder'){r=await j('/toplantilar/gonder',{method:'POST',body:JSON.stringify({id})});msj=rpGonMsj(r)}
-    else if(a==='madde'){r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'madde',grup:b.dataset.g,i:+b.dataset.i,proje:b.value})});msj=r.ok?L('Madde: {p}',{p:r.proje||L('projesiz')}):''}
+    else if(a==='madde'){const dis=b.value==='__dis__';r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'madde',grup:b.dataset.g,i:+b.dataset.i,proje:dis?'':b.value,dis})});msj=r.ok?L('Madde: {p}',{p:r.dis?L('Projelerim dışı'):r.proje||L('projesiz')}):''}
     else if(a==='proje'){r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'proje',proje:b.value})});msj=r.ok?(b.value?L('Proje: {p}',{p:b.value}):L('Proje seçimi kaldırıldı')):''}
     else if(a==='takip'||a==='kapat')r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:a})})
     else if(a==='eylem')r=await j('/toplantilar/islem',{method:'POST',body:JSON.stringify({id,islem:'eylem',i:+b.dataset.i})})

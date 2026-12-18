@@ -570,7 +570,12 @@ def proje_tahmin(r, projeler, gecmis=None, takvim=None):
 # maddeleri ve kısa bağlam (başlık, tarih, katılımcılar) gider: özet, bölümler, döküm, ekranlar, sorular ve öbür projenin maddeleri gitmez.
 # Madde tahmini yalnız madde metnine (ve işin sahibine) bakar: metinde proje adı 3, ipucu sözcüğü 3 (en çok 6), sahibi projenin kişisi 1. Emin değilse (en yüksek
 # puan 3'ten az ya da ikinciyle arası 2'den az) ya da sonuç ana projeyse None: madde ana projede kalır.
-def madde_projesi(x, ana=None):  # maddenin projesi: kendi etiketi, yoksa ana proje (eski rapor: hepsi ana projede)
+# "Projelerim dışı" (kullanıcının isteği, v0.273.0 sonrası): maddede "proje_dis": true (ayrı alan; ayardaki hiçbir proje adıyla çakışmaz). Yalnız kullanıcı panoda
+# seçer: model etiketi ve tahmin bu değeri vermez (taslak_dogrula alanı tanımaz). Böyle madde hiçbir projeye gitmez (ana projenin rapor.md/html'inde de yok);
+# Suflor'un kendi raporunda (rapor.json, Toplantılar sayfası) kalır. Döküm (dokum.md) kısıtlanmaz: ana projeye tamamı gider.
+def madde_dis(x): return isinstance(x, dict) and x.get("proje_dis") is True
+def madde_projesi(x, ana=None):  # maddenin projesi: kendi etiketi, yoksa ana proje (eski rapor: hepsi ana projede); projelerim dışı → None
+    if madde_dis(x): return None
     pj = _m(x.get("proje"), 120) if isinstance(x, dict) else ""
     return pj or (_m(ana, 120) or None)
 def madde_proje_tahmin(x, projeler, ana=None):
@@ -587,12 +592,16 @@ def madde_proje_tahmin(x, projeler, ana=None):
     puan.sort(key=lambda v: -v[0]); n, ad = puan[0]
     if n < 3 or n - puan[1][0] < 2 or ad == _m(ana, 120): return None
     return ad
-def madde_dagilim(r):  # → [{ad, n}] maddeler projeye göre (ana proje başta; ad None = proje seçilmedi)
-    ana = (r.get("proje") or {}).get("ad") if isinstance(r, dict) else None; say = {}
+def madde_dagilim(r):  # → [{ad, n}] maddeler projeye göre (ana proje başta; ad None = proje seçilmedi); projelerim dışı en sonda {ad: None, dis: true, n}
+    ana = (r.get("proje") or {}).get("ad") if isinstance(r, dict) else None; say = {}; dis = 0
     for g in MADDE_GRUP:
         for x in (r or {}).get(g) or []:
-            if isinstance(x, dict): k = madde_projesi(x, ana); say[k] = say.get(k, 0) + 1
-    return sorted(({"ad": k, "n": v} for k, v in say.items()), key=lambda d: (d["ad"] != ana, -d["n"]))
+            if madde_dis(x): dis += 1
+            elif isinstance(x, dict): k = madde_projesi(x, ana); say[k] = say.get(k, 0) + 1
+    return sorted(({"ad": k, "n": v} for k, v in say.items()), key=lambda d: (d["ad"] != ana, -d["n"])) + ([{"ad": None, "dis": True, "n": dis}] if dis else [])
+def ana_rapor_suz(r):  # ana projeye giden rapor: projelerim dışı maddeler çıkar (yoksa aynı sözlük döner: tek projede çıktı bire bir aynı)
+    if not any(madde_dis(x) for g in MADDE_GRUP for x in r.get(g) or []): return r
+    return dict(r, **{g: [x for x in r.get(g) or [] if not madde_dis(x)] for g in MADDE_GRUP})
 def ikincil_projeler(r):  # ana projeden farklı etiketli maddelerin projeleri (sırası ilk geçiş)
     ana = _m((r.get("proje") or {}).get("ad"), 120); out = []
     for g in MADDE_GRUP:
@@ -601,7 +610,7 @@ def ikincil_projeler(r):  # ana projeden farklı etiketli maddelerin projeleri (
             if pj and pj != ana and pj not in out: out.append(pj)
     return out
 def ikincil_rapor(r, ad, ana):  # öbür projeye giden rapor: kısa bağlam + yalnız o projenin maddeleri (özet, bölüm, döküm, ekran, soru, takip yok)
-    gizle = ("eylem", "gonderim", "proje", "proje_kaynak", "sn", "bolum", "saat_dogru")
+    gizle = ("eylem", "gonderim", "proje", "proje_kaynak", "proje_dis", "sn", "bolum", "saat_dogru")
     sec = lambda ls: [{k: v for k, v in x.items() if k not in gizle} for x in ls or [] if isinstance(x, dict) and madde_projesi(x, ana) == ad]
     return {"surum": SURUM, "tur": "rapor", "kapsam": "madde", "id": r.get("id"), "baslik": r.get("baslik"), "bas": r.get("bas"), "sure_sn": r.get("sure_sn"),
             "platform": r.get("platform"), "katilimcilar": [k for k in r.get("katilimcilar") or [] if isinstance(k, dict)],

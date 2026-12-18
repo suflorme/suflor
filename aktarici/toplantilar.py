@@ -602,10 +602,11 @@ def _tp_madde_sec(r, eski):  # S353: madde projeleri — elle seçim (aynı meti
     ana = str((r.get("proje") or {}).get("ad") or "").strip() or None; ps = tp_projeler(); adlar = {str(p["ad"]).strip() for p in ps}
     M = _tp_mod(); n = 0
     for g in M["MADDE_GRUP"]:
-        elle = {x.get("metin"): x.get("proje") for x in (eski or {}).get(g) or [] if isinstance(x, dict) and x.get("proje_kaynak") == "elle"}
+        elle = {x.get("metin"): (True if x.get("proje_dis") is True else x.get("proje")) for x in (eski or {}).get(g) or [] if isinstance(x, dict) and x.get("proje_kaynak") == "elle"}
         for x in r.get(g) or []:
             if not isinstance(x, dict): continue
-            pj = str(x.pop("proje", None) or "").strip(); x.pop("proje_kaynak", None)
+            pj = str(x.pop("proje", None) or "").strip(); x.pop("proje_kaynak", None); x.pop("proje_dis", None)
+            if elle.get(x.get("metin")) is True: x["proje_dis"] = True; x["proje_kaynak"] = "elle"; continue  # projelerim dışı: yalnız kullanıcı seçer, korunur
             if x.get("metin") in elle and elle[x["metin"]] in adlar: x["proje"] = elle[x["metin"]]; x["proje_kaynak"] = "elle"; continue
             if pj in adlar: kay = "model"
             else:
@@ -614,10 +615,10 @@ def _tp_madde_sec(r, eski):  # S353: madde projeleri — elle seçim (aynı meti
                 kay = "tahmin"
             if pj and pj != ana: x["proje"] = pj; x["proje_kaynak"] = kay; n += 1
     if n: print(f"RAPOR: {n} madde ana projeden farklı projede")  # günlüğe proje adı yazılmaz
-def _tp_madde_ozet(r):  # kart göstergesi: yalnız ana projeden farklı etiketli madde varsa → {ana, dagilim: [{ad, n}], diger: n}
+def _tp_madde_ozet(r):  # kart göstergesi: yalnız ana projeden farklı etiketli ya da projelerim dışı madde varsa → {ana, dagilim: [{ad, n, dis?}], diger: n, dis: n}
     M = _tp_mod(); ana = (r.get("proje") or {}).get("ad"); dg = M["madde_dagilim"](r)
-    diger = sum(d["n"] for d in dg if d["ad"] and d["ad"] != ana)
-    return {"ana": ana, "dagilim": dg, "diger": diger} if diger else None
+    diger = sum(d["n"] for d in dg if d["ad"] and d["ad"] != ana); dis = sum(d["n"] for d in dg if d.get("dis"))
+    return {"ana": ana, "dagilim": dg, "diger": diger, "dis": dis} if diger or dis else None
 def _tp_bildir(r):  # yalnız ilk gönderimde (çağıran denetler)
     if "bildirim" not in globals(): return
     pr = (r.get("proje") or {}).get("ad")
@@ -735,7 +736,8 @@ def tp_gonder(p):  # POST /toplantilar/gonder {id, proje?} (pano kökeni + anaht
         if h: return {"ok": False, "err": h}
         rr = dict(r, proje={"ad": str(pr["ad"]).strip(), "klasor": str(pr["klasor"]), "neden": (r.get("proje") or {}).get("neden"), "guven": (r.get("proje") or {}).get("guven"),
                            "elle": bool(p.get("proje")) or bool((r.get("proje") or {}).get("elle"))})
-        yaz = {"rapor.md": M["rapor_md"](rr), "rapor.html": M["rapor_html"](rr, _tp_resimler(i, rr))}
+        ra = M["ana_rapor_suz"](rr)  # projelerim dışı maddeler ana projenin rapor.md/html'ine girmez (dokum.md kısıtlanmaz: döküm tamamıyla gider)
+        yaz = {"rapor.md": M["rapor_md"](ra), "rapor.html": M["rapor_html"](ra, _tp_resimler(i, ra))}
         if AYAR.get("rapor_dokum", True) is not False: yaz["dokum.md"] = M["dokum_md"](rr.get("baslik"), d["satirlar"])
         ek = [e for e in rr.get("ekranlar") or [] if str(e.get("dosya") or "").startswith(f"kanit/{i}/") and os.path.isfile(os.path.join(BASE, e["dosya"]))]
         try: liste = _tp_paket_yaz(hedef, i, yaz, ek, isr)
@@ -767,7 +769,9 @@ def tp_gonder(p):  # POST /toplantilar/gonder {id, proje?} (pano kökeni + anaht
         try: _tp_kaydet(i, r)
         except OSError: pass
     print(f"RAPOR: projeye gönderildi · {len(liste)} dosya" + (f" · {len(ikincil)} projeye yalnız maddeler" if ikincil else "") + (f" · {len(ikincil_hata)} projeye yazılamadı" if ikincil_hata else ""))  # günlüğe proje adı ve yol yazılmaz
-    return {"ok": True, "id": i, "proje": ana, "yol": kisa, "dosyalar": liste, "ikincil": ikincil, **({"ikincil_hata": ikincil_hata} if ikincil_hata else {})}
+    dis = sum(1 for g in M["MADDE_GRUP"] for x in rr.get(g) or [] if M["madde_dis"](x))
+    return {"ok": True, "id": i, "proje": ana, "yol": kisa, "dosyalar": liste, "ikincil": ikincil, **({"ikincil_hata": ikincil_hata} if ikincil_hata else {}),
+            **({"dis": dis, "dis_dokum": "dokum.md" in liste} if dis else {})}  # dis_dokum: döküm tam gittiği için dış maddenin konuşması dökümde durur
 
 def _tp_adresler(kime, r):  # ad ya da adres → (adresler, adresi bulunamayan adlar); katılımcı listesi, sonra kimlik modülü (yerel)
     adr, yok = [], []
@@ -856,7 +860,7 @@ def tp_islem(p):  # POST /toplantilar/islem {id, islem: proje|madde|eylem|takip|
             r = dict(_tp_rapor_oku(i) or r); r["proje"] = {"ad": ad, "klasor": str(pr["klasor"]), "neden": _t("senin seçimin", "your choice"), "guven": None, "elle": True} if pr else None
             _tp_kaydet(i, r)
         return {"ok": True, "kart": tp_kart(r)}
-    if isl == "madde":  # S353: {grup: kararlar|isler|acik_kalanlar, i, proje (boş: ana projeye döner), metin?} → maddenin projesi kalıcı (proje_kaynak: elle)
+    if isl == "madde":  # S353: {grup: kararlar|isler|acik_kalanlar, i, proje (boş: ana projeye döner), dis? (true: projelerim dışı), metin?} → kalıcı (proje_kaynak: elle)
         g = p.get("grup"); ad = str(p.get("proje") or "").strip(); pr = _tp_proje_bul(ad) if ad else None
         if g not in _tp_mod()["MADDE_GRUP"]: return {"ok": False, "err": _t("geçersiz madde grubu", "invalid item group")}
         if ad and not pr: return {"ok": False, "err": _t("proje ayarlarda yok", "project isn't in Settings")}
@@ -866,10 +870,11 @@ def tp_islem(p):  # POST /toplantilar/islem {id, islem: proje|madde|eylem|takip|
             r = dict(_tp_rapor_oku(i) or r); ls = [dict(x) if isinstance(x, dict) else x for x in r.get(g) or []]
             if not (0 <= k < len(ls)) or not isinstance(ls[k], dict) or (p.get("metin") is not None and ls[k].get("metin") != p.get("metin")):
                 return {"ok": False, "err": _t("madde bulunamadı (rapor değişmiş olabilir)", "item not found (the report may have changed)")}
-            x = ls[k]; x.pop("proje", None); x.pop("proje_kaynak", None)
-            if pr: x["proje"] = str(pr["ad"]).strip(); x["proje_kaynak"] = "elle"
+            x = ls[k]; x.pop("proje", None); x.pop("proje_kaynak", None); x.pop("proje_dis", None)
+            if p.get("dis") is True: x["proje_dis"] = True; x["proje_kaynak"] = "elle"
+            elif pr: x["proje"] = str(pr["ad"]).strip(); x["proje_kaynak"] = "elle"
             r[g] = ls; _tp_kaydet(i, r)
-        return {"ok": True, "kart": tp_kart(r), "grup": g, "i": k, "proje": _tp_mod()["madde_projesi"](x, (r.get("proje") or {}).get("ad"))}
+        return {"ok": True, "kart": tp_kart(r), "grup": g, "i": k, "proje": _tp_mod()["madde_projesi"](x, (r.get("proje") or {}).get("ad")), "dis": x.get("proje_dis") is True}
     if _tp_gizli(i): return {"ok": False, "err": _t("gizli toplantıda taslak açılmaz", "no drafts for a private meeting"), "gizli": True}
     if isl == "takip":
         en = str(AYAR.get("dil") or "") == "en"; tk = _tp_mod()["takip_taslak"](r, AYAR.get("ad"), en); adr, yok = _tp_adresler(tk.get("kime"), r)
