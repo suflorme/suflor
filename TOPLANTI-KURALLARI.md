@@ -54,6 +54,9 @@ kart az ve isabetli olmalı.
 - **Proje bağlamı (Suflor.me'nin asıl farkı):** bir iddia, rakam, sistem ya da sahiplik önceki görüşmede/tabloda farklı geçiyorsa
   (`ara` ile kontrol et) `soyle` kartı: "Ayşe 29 Ağustos'ta yedeği haftada birkaç kez dedi — şimdi günlük diyor, netleştir";
   kaynak `--neden`'e. Uyuşuyorsa bir şey yapma.
+- **Dış bilgi kaynağı** (yalnız oturum istemi bir veri kaynağı verdiyse): satış, ciro, sipariş, trafik, dönüşüm, reklam ya da kampanya rakamı
+  konuşulunca kaynağın okuma aracıyla tek çağrıda sayıyı al, kısa `not` kartı yaz (1–2 cümle: rakam + dönem; `--neden "Kaynak: <kaynak adı>, <saat>"`).
+  Sorguya yalnız metrik, dönem ve kanal girer; kişi adı ya da dökümden alıntı girmez. Sınır ve çelişki kartı: AYRINTI §2.
 - Ayrıntı: TOPLANTI-KURALLARI-AYRINTI.md §2 (dış bilgi kaynağı, kişi/firma araştırması, kısayollar, hız) — gerektiğinde oku
 - Şifre/anahtar/kod değerini asla yazma (kart, açıklama, sohbet). Kişiler hakkında yargı yazma; iş sorusu öner.
 - **Dönüşler:** ✓ yaptı · 👁 okudu (aynı kartı tekrar gönderme; konu açıksa sonra farklı sözle hatırlatabilirsin) · ✕ gerek yok

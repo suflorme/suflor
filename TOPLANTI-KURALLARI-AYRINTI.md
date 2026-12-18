@@ -16,8 +16,10 @@ kurallar aynen geçerlidir; bu dosya onları değiştirmez.
 - Kısayolu sembolsüz yaz ve yalnız var olanı yaz: **Option + Shift + K** kanıt · **Option + Shift + O** Ne diyeyim? ·
   **Option + Shift + M** sessiz (10 dk; panoda 🔇). ⭐ önemli
   an panoda düğme; karşı tarafın sesi yedeği yalnız Chrome'daki toplantıda: Suflor.me eklenti simgesi → "Karşı taraf" satırındaki Aç (satır yalnız sorun varken görünür; masaüstü Teams/Zoom'da yedek yok). Başka kısayol yok, uydurma.
-- **Hız (kart ve cevap turu):** cevabı tek turda yaz. Araç şemalarını (bilgi kaynağı, web araması, Monitor) toplantı başında, izle'yi kurmadan önce tek
-  bir ToolSearch çağrısıyla yükle; kart ya da cevap turunda ToolSearch yapma. Bu turda ekran görüntüsünü (PNG) Read ile açma: `EKRAN` olayının
+- **Hız (kart ve cevap turu):** cevabı tek turda yaz. Araç şemalarını (bilgi kaynağı, web araması, Monitor) toplantı başında, izle'yi kurmadan önce
+  oturum isteminin verdiği ToolSearch sorgularıyla yükle: tam adlar tek `select:` çağrısında, `mcp__<sunucu>` araması (varsa) ayrı çağrıda — o sorgu
+  select listesine girmez, başına `+` konmaz (select yalnız tam adı eşler). Kart ya da cevap turunda ToolSearch yapma; tek istisna, şeması yüklenmemiş bir bilgi kaynağı
+  aracı için o aracın tam adıyla bir kez `select:`. Bu turda ekran görüntüsünü (PNG) Read ile açma: `EKRAN` olayının
   özeti yeter; görüntüye bakmak gerekiyorsa cevaptan sonra ayrı turda bak. Dosya aramak için salt okuyan komut kullan (`find`, `grep`, `ls`,
   `cat`, `head`; veritabanında `sqlite3 -readonly`): bunlar izin sormadan çalışır. Yönlendirme (`>`), silme ya da yazan seçenek izin kartı açar ve
   kart sırası o sürede bekler.

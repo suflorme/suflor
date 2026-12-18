@@ -102,16 +102,23 @@ def _topo_kisi_kaynak(ad):  # günlük etiketi: chrome | bağlayıcı (kisi_kayn
     bk = bilgi_kaynagi_arac(ad)
     return "bağlayıcı" if bk and bk["kaynak"].get("kisi") else None
 # 6 Kasım (5 Kasım ölçümü: 11 yazılı sorudan >10 sn sürenlerin hepsinde kart turunda ToolSearch + araç turu): ertelenmiş araç şemaları açılışta tek
-# ToolSearch'le yüklenir, kart turunda yüklenmez. Adı belli araçlar select ile; desenli (get_*) kaynak araçları sunucu adıyla anahtar sözcük araması.
+# ToolSearch'le yüklenir, kart turunda yüklenmez. Adı belli araçlar select ile; yalnız desenli (get_*, okuma listesi boş) kaynak araçları ayrı çağrıda 'mcp__<sunucu>' aramasıyla.
 def topo_arac_onyukle(ks=None):
     ks = bilgi_kaynaklari() if ks is None else ks; adlar = ["Monitor"] + (list(TOPO_WEB) if topo_web_acik() else []); ara = []
     if topo_web_acik() and topo_chrome_acik(): adlar += [TOPO_CHROME_ON + x for x in sorted(TOPO_CHROME_OKU)]
     for k in ks:
         tam = [x for x in (k.get("araclar") or []) + (k.get("okuma") or []) if re.fullmatch(r"[A-Za-z0-9_]{1,64}", x)]
         adlar += [f"mcp__{k['sunucu']}__{x}" for x in tam if f"mcp__{k['sunucu']}__{x}" not in adlar]
-        if any(re.search(r"[*?]", x) for x in k.get("araclar") or []): ara.append("+" + k["sunucu"])
-    return (" Hız: toplantı başında, izle'yi kurmadan önce şu araç şemalarını TEK ToolSearch çağrısıyla yükle — select:" + ",".join(adlar) +
-            ("; desenli kaynak araçları için ayrıca: " + " · ".join(ara) if ara else "") + ". Kart ya da cevap turunda ToolSearch yapma; cevabı tek turda yaz. "
+        if any(re.search(r"[*?]", x) for x in k.get("araclar") or []) and not k.get("okuma"): ara.append("mcp__" + k["sunucu"])  # tam ad varsa desen araması gereksiz (fazladan tur)
+    # 18 Aralık: model '+sunucu'yu select listesine katıyordu (select yalnız tam adı eşler) → kaynak şemaları 6 Kasım'dan beri yüklenmedi, veri kartı çıkmadı.
+    # Üstelik '+claude_ai_X_Y' tek başına da hiçbir şey bulmuyordu ('+' zorunlu terimi tek sözcük ister; gerçek claude -p denemesi, 18 Aralık); 'mcp__<sunucu>' (artısız)
+    # o sunucunun araçlarını getiriyor. Sağlamlık iki katlı: (1) ayardaki tam adlar (okuma) select'te, aramaya bağlı değil; (2) sunucu araması AYRI çağrı,
+    # select'e katmak açıkça yasak; kaynak aracının şeması yine yoksa kart turunda o aracın tam adıyla bir kez select'e izin var.
+    ikinci = "".join(f" Sonra AYRI bir ToolSearch çağrısı daha yap: query \"{a}\", max_results 30." for a in ara)
+    return (" Hız: toplantı başında, izle'yi kurmadan önce şu araç şemalarını ToolSearch ile yükle. Birinci çağrı — query \"select:" + ",".join(adlar) + "\"." + ikinci +
+            (" Bu sunucu sorgusunu select listesine KATMA ve başına '+' koyma: select yalnız tam araç adını eşler, karıştırılırsa o kaynağın araçları hiç yüklenmez." if ara else "") +
+            " Bunlardan sonra kart ya da cevap turunda ToolSearch yapma; cevabı tek turda yaz. Tek istisna: bir dış bilgi kaynağının aracını çağırman gerekiyor ve şeması yüklü değilse "
+            "o aracın tam adıyla bir kez select yap (query \"select:mcp__<sunucu>__<araç>\"). "
             "Cevap turunda ekran görüntüsünü (PNG) Read ile açma, EKRAN özeti yeter. Dosya ararken salt okuyan komut kullan (find, grep, ls, cat, head; veritabanında "
             "sqlite3 -readonly): bunlar izinsiz çalışır; yönlendirme (>), silme ya da yazan seçenek izin sorar ve olaylar o sürede bekler.")
 # 10 Kasım (dış işler kişiliği, "A yolu" madde 4): dökümde yeni bir kurum dışı firma/kişi adı → Tazı'nın YEREL dosyasından kısa bilgi kartı. Komut `toplanti-claude.py tazi "<ad>"` salt okur (TOPO_TC_OKUMA),
