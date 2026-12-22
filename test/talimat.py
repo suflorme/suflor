@@ -335,7 +335,8 @@ for g, b in [("Üç müşteriyi ararken dördüncüsü hatta bekliyor ya da kapa
              ("Müşterinin istediği raporun gönderilmesi lazım.", "aday"), ("Toplantıdan çıkarken Ali'nin tedarikçiyi araması lazım.", "sahipli"), ("Birinin tedarikçiyi araması lazım.", "aday"),
              ("Faturayı kesmek için kim bakacak?", "aday"), ("Raporun cumaya kadar müşteriye gönderilmesi lazım.", "aday")]:
     ok(f"görev (anlatım ayrımı): {g!r} → {sk2(g)}", sk2(g) == b)
-for g, b in [("Tamam, ben bakarım.", True), ("Deniz halletsin onu.", True), ("Bende.", True), ("I'll handle it.", True), ("Sen hazırla o zaman.", True), ("Evet, önemli.", False)]:
+for g, b in [("Tamam, ben bakarım.", True), ("Deniz halletsin onu.", True), ("Bende.", True), ("I'll handle it.", True), ("Sen hazırla o zaman.", True), ("Evet, önemli.", False),
+             ("Onu yarın bakacağım.", True), ("Formları akşama göndereceğiz.", True), ("Kim bakacak?", False)]:  # 22 Aralık: gelecek zamanla üstlenme
     ok(f"üstlenme: {g!r}", bool(ng["GOREV_USTLEN_RX"].search(g)) == b)
 ok("Konuş istemi: bayrak yoksa görev çıkarma kuralı yok", "Görev çıkarma" not in nc["talimat_istem"]())
 nc["gorev_kisilikleri"] = lambda: [{"ad": "ATLAS"}]; nc["kisilikler"] = lambda: [{"ad": "ATLAS"}, {"ad": "KURUL"}]

@@ -378,7 +378,8 @@ def gorev_anlatim_mi(m): return bool(GOREV_ANLATIM_RX.search(m) and GOREV_ANLATI
 GOREV_USTLEN_RX = re.compile(r"\b(?:ben|biz)\b.{0,30}?\b\w+(?:[ae]r[ıi]m|[ıiuü]r[ıiuü]m|[ae]r[ıi]z|[ıiuü]r[ıiuü]z|[ae]y[ıi]m|[ae]l[ıi]m)\b|\bbende\b|\büstlen\w*|"
                              r"\b\w+\s+(?:yapsın|baksın|hazırlasın|göndersin|halletsin|ilgilensin|arasın|yazsın|sorsun|takip\s+etsin|üstlensin)\b|"
                              r"\bsen\s+(?:\w+\s+){0,2}?(?:yap|bak|hazırla|gönder|hallet|ilgilen|ara|yaz|sor)\w*\b|\bI(?:'ll| will| can)\s+(?:do|take|handle|send|check|follow)\b|"
-                             r"\b(?:I'?m on it|leave it to me)\b", re.I)
+                             r"\b(?:I'?m on it|leave it to me)\b|"
+                             r"\b\w{2,}[ae]c[ae](?:ğ[ıi]m|ğ[ıi]z)\b", re.I)  # 22 Aralık: gelecek zamanla üstlenme («bakacağım», «göndereceğiz»)
 # Sözlü saat/tarih → ISO yerel saat (görev önerisi: Claude'a sorulmadığı için hatırlatmanın zamanını burası çıkarır). Yalnız saat işaretiyle: "saat N", "N'de/'da/'te/'ta",
 # dakikalı "9.45"/"9:45", gün/dönem sözcüğünün yanındaki sayı ("öğleden sonra 3"); "3 kişi", "%30", "2.000" saat sayılmaz. Bulamazsa None.
 _SC_AY = ("ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık")
@@ -453,6 +454,7 @@ GOREV_ISTEM = ("Toplantıda bir söz iş gibi duyuldu. Bunun kullanıcının yap
                "Döküm Whisper'dan gelir; yazım hatalı, dolgulu ve yarım olabilir. Ne yapılacağı belli değilse, söz durum anlatımı, fikir yürütme, soru, geçmişte yapılmış bir iş ya da "
                "'bakarız / düşünelim / konuşalım' ise is false. Başlık en çok 12 sözcük, emir kipinde («… hazırla», «… gönder», «… bitir»); dolgu (vesaire, falan filan, yani, şey), "
                "kendini düzeltme (hayır yani), tekrar ve konuşma anlatımı başlığa girmez. Sözdeki ad, terim ve kısaltmaları koru; sözde olmayan ayrıntı uydurma. "
+               "Başlık işin neyle ilgili olduğunu söylemeli (nesne: hangi belge, sistem, kişi); nesne sözde ya da önceki satırlarda yoksa («bunu takip et», «açık olduğunu kontrol et») is false. "
                "zaman: söylenen gün ve saati bugüne göre çöz; yalnız gün söylendiyse (yarın, haftaya, cuma) o gün 09:00; zaman söylenmediyse boş bırak.\n"
                "Örnek söz: «ama o rapor kendi içinde, vesaire falan filan, yani şunu da ekleyelim haftaya hazır olsun yani hayır yani eklenecek kuyruğa» → "
                '{"is": true, "baslik": "Rapora eklenecek maddeyi haftaya hazırla", "zaman": "<haftaya, 09:00>"}. '
@@ -477,6 +479,7 @@ def _gorev_suz(tur, metin, ileti, h=None, kim=None):  # iş parçacığında (LO
     if len(b.split()) < 2: print(f"GÖREV: model başlığı boş — öneri açılmadı — \"{metin[:60]}\""); return None
     z = str(o.get("zaman") or "")
     return {"baslik": b[:TALIMAT_EN_COK if tur == "oturum" else 160], "zaman": z if re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d$", z) else None}
+GOREV_ONCEKI_SN = 30  # sahipsiz iş süzgecine verilen önceki satırların penceresi (22 Aralık)
 _GOREV = {"dosya": None, "oneri": [], "sahipsiz_t": 0.0, "sahipsiz_n": 0, "hitapsiz_n": 0, "bekleyen": False}
 def _gorev_toplanti():  # öneri sayaçları ve "önerildi" listesi toplantı başına
     d = (aktif_dosya() if "aktif_dosya" in globals() else None) or STATE.get("meeting")
@@ -560,7 +563,8 @@ def _gorev_sahipsiz(metin, kim, ben, t):
         if not toplanti_var(): return
         if _gorev_onerildi(metin): print(f"GÖREV: sahipsiz iş adayı zaten önerildi ya da kuyrukta — \"{metin[:60]}\""); return
         _GOREV["oneri"].append(_sozcukler(metin))  # iş sayılmasa da aynı söz için model yeniden çağrılmaz
-        s = _gorev_suz("yapilacak", metin, metin, kim=_t("kullanıcı", "the user") if ben else _t("karşı taraf", "the other side"))  # 18 Aralık: ham söz kart olmaz
+        with LOCK: onceki = [m for t_, _k, m, _b in list(SON_SATIRLAR) if t - GOREV_ONCEKI_SN <= t_ <= t and m != metin][-4:]  # 22 Aralık: nesnesiz başlık
+        s = _gorev_suz("yapilacak", metin, " ".join(onceki + [metin]), kim=_t("kullanıcı", "the user") if ben else _t("karşı taraf", "the other side"))  # 18 Aralık: ham söz kart olmaz
         if not s or not toplanti_var(): return
         _GOREV.update(sahipsiz_n=_GOREV["sahipsiz_n"] + 1, sahipsiz_t=time.time()); _GOREV["oneri"].append(_sozcukler(s["baslik"]))
         kim_ = _t("sen", "you") if ben else (kim or _t("karşı taraf", "the other side"))

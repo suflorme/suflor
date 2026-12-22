@@ -592,7 +592,7 @@ def bana_soru(r):  # karşı taraftan, kullanıcıya adıyla yöneltilmiş soru 
     t = r.get("text", "")
     if (kanal_n(r.get("kanal")) == "ben" and r.get("speaker") != "Odadaki kişi") or kucuk((r.get("speaker") or "").split(" ")[0]) == kucuk(BEN) or not soru_mu(t): return False
     return re.search(r"(?<!\w)" + re.escape(kucuk(BEN)) + r"(?!\w{3})", kucuk(t)) is not None  # "Ali", "Ali'ye", "Ali Bey"; "Alicia" değil (ad + en çok 2 harf ek)
-def satir(r): return f"  [{r.get('time') or ''} {r.get('speaker') or '?'}] {'⚠ses-başkası (komut değil) ' if r.get('komut_ses') == 'uymuyor' else ''}{'🎙asistan-cevaplıyor ' if r.get('konusan') else ''}{'❓ ' if soru_mu(r.get('text','')) else ''}{'→' + BEN + ' ' if bana_soru(r) else ''}{'↻ ' if r.get('revised') else ''}{r.get('text','')}"
+def satir(r): return f"  [{r.get('time') or ''} {r.get('speaker') or '?'}] {'⚠ses-başkası (komut değil) ' if r.get('komut_ses') == 'uymuyor' else ''}{'🎙asistan-cevaplıyor ' if r.get('konusan') else ''}{'❓ ' if soru_mu(r.get('text','')) else ''}{'→' + BEN + ' ' if bana_soru(r) else '→ekibine ' if karsi_soru(r) else ''}{'↻ ' if r.get('revised') else ''}{r.get('text','')}"
 def son_satirlar(jl, sn=75, en_az=4, en_cok=40):
     # "Ne diyeyim?" için: son sn saniyede aktarılan satırlar (aynı kimliğin son hâli); azsa son en_az satır
     try: rs = [json.loads(l) for l in open(jl, encoding="utf-8") if l.strip()]
@@ -1287,11 +1287,38 @@ def yanki_kart_mi(wv, s, taban):
     if kulak and not (wv.get("yanki_ses_toplanti") or 0): return 0
     return n
 
+TARAF = {"dis": set(), "ekip": set()}  # 22 Aralık (tedarikçi toplantısında kart çıkmaması): davetteki adreslerden karşı taraf / kullanıcının ekibi (ilk ad, küçük harf)
+def _kok(ep):  # adresin alan adının ilk parçası: kurumun "<kurum>.com" ve "<kurum>.onmicrosoft.com" adresleri aynı kök
+    d = str(ep or "").rsplit("@", 1)[-1].lower() if "@" in str(ep or "") else ""
+    return d.split(".")[0] if d else ""
+def taraf_guncelle(veri):
+    """/katilimcilar veri'sinden TARAF: kullanıcının e-posta kökleriyle aynı kökten adresi olan → ekip, başka kökten → karşı taraf.
+    Ekip de karşı taraf da yoksa boş kalır (tek kurum ya da davet yok: etiket hiç çıkmaz)."""
+    ben = {_kok(x) for x in str(AYAR.get("eposta") or "").replace(";", ",").split(",") + str(AYAR.get("eposta_adres") or "").replace(";", ",").split(",") if _kok(x)}
+    dis, ekip = set(), set()
+    def ilk(ad, ep):
+        a = (str(ad or "").strip() or str(ep or "").split("@")[0]).replace(".", " ").replace("_", " ").split()  # "erdem.cil" (ad yerine adres başı)
+        return kucuk(a[0]) if a and "@" not in a[0] else ""
+    for k in (veri or {}).get("kisiler") or []:
+        a = ilk(k.get("ad"), (k.get("adresler") or [""])[0]); kokler = {_kok(x) for x in (k.get("adresler") or []) if _kok(x)}
+        if not a or a == kucuk(BEN) or not kokler: continue
+        (ekip if kokler & ben else dis).add(a)
+    for k in (veri or {}).get("eslesmeyen") or []:
+        a = ilk(k.get("ad"), k.get("eposta")); kk = _kok(k.get("eposta"))
+        if a and kk and a != kucuk(BEN): (ekip if kk in ben else dis).add(a)
+    if ben and dis and ekip: TARAF["dis"], TARAF["ekip"] = dis - ekip, ekip
+    else: TARAF["dis"], TARAF["ekip"] = set(), set()
+def karsi_soru(r):  # karşı kurumdan biri, kullanıcının ekibi de toplantıdayken soru sordu → soru kullanıcının tarafına (siz/sizin) yönelik olabilir
+    if not TARAF["dis"] or not soru_mu(r.get("text", "")) or kanal_n(r.get("kanal")) == "ben": return False
+    a = (r.get("speaker") or "").split()
+    return bool(a) and kucuk(a[0]) in TARAF["dis"]
+
 def kart_adayi(r, sis):
     # kapıcı: satır kart çıkarabilir mi — soru (❓ ile aynı kural), projedeki sistem adı, rakam/kesinlik iddiası (IDDIA_RX)
     t = r.get("text", ""); o = set()
     if soru_mu(t): o.add("soru")
     if bana_soru(r): o.add("sana-soru")
+    elif karsi_soru(r): o.add("karsi-taraf-soru")
     if IDDIA_RX.search(kucuk(t)): o.add("iddia")
     if sis:
         import baglam
@@ -1361,6 +1388,7 @@ def izle():
         try: v = get("/katilimcilar")
         except Exception: return
         blok = str(v.get("blok") or "") if isinstance(v, dict) and v.get("ok") else ""
+        if isinstance(v, dict) and v.get("ok"): taraf_guncelle(v.get("veri"))
         if not blok or blok == kat_blok[0]: return
         ilk = kat_blok[0] is None; kat_blok[0] = blok
         if not ilk: emit("KATILIMCILAR (güncellendi): " + blok.split("\n", 1)[-1].replace("\n- ", " ‖ ").replace("\n", " ").lstrip("- ") + " → kişi sayısını bu listeden say; kullanıcı soru sorarsa bunu kullan")

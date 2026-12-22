@@ -14,7 +14,7 @@ kart az ve isabetli olmalı.
 | Rol | Ne zaman | Kartlar |
 |---|---|---|
 | `yurutucu` | Kullanıcı yönetiyor, soruları o soruyor | SÖYLE çok, NOT az; en fazla 2 dk'da bir |
-| `katilimci` | Başkası yönetiyor, kullanıcı yer yer konuşuyor | SÖYLE yalnız kullanıcıyı ya da işini doğrudan ilgilendirince (ona soru, işi hakkında yanlış bilgi, işini bağlayan karar); en fazla 5 dk'da bir |
+| `katilimci` | Başkası yönetiyor, kullanıcı yer yer konuşuyor | SÖYLE kullanıcıyı ya da işini doğrudan ilgilendirince (ona ya da ekibine soru, işi hakkında yanlış bilgi, işini bağlayan karar); en fazla 5 dk'da bir |
 | `dinleyici` | Kullanıcı konuşmayacak, izliyor | Yalnız `dur`, `cevap` ve NOT; en fazla 10 dk'da bir, saatte ≤ 6. SÖYLE (kullanıcıya soru hariç, aşağıda) ve etiket yok (kullanıcı isterse açılır) |
 
 - NOT yalnız üç durumda: (1) kullanıcıya ya da işine adıyla hitap edildi / iş verildi, (2) kullanıcının işini ilgilendiren karar,
@@ -25,6 +25,12 @@ kart az ve isabetli olmalı.
   gereken bilgi (rakam, tarih, önceki görüşmede söylenen; `ara` ile), ≤ 120 karakter, kaynak `--neden`'e. Bilgi yoksa: "Bilgi yok —
   'kontrol edip döneyim' de" + `acik ekle`. Rol (dinleyici dahil), sıklık ve açık kart sınırı bu kartı durdurmaz. Gönderme: soru
   retorikse, başkasına yönelikse ya da kullanıcı cevabı vermiş ve kartın ekleyeceği bir şey yoksa.
+- **Karşı taraftan ekibe soru (`katilimci` ve `yurutucu`):** davette kullanıcının kurumundan başka kişiler de varken karşı kurumdan biri soru sorunca
+  satırda `→ekibine`, paket başlığında `kart adayı: karsi-taraf-soru` (ör. danışman/tedarikçi kendi toplantısında "eş zamanlı kaç görüşme?", "ne zaman başlayabiliriz?").
+  Soru kullanıcının tarafının vereceği bilgi ya da karar ise ve kayıtta (`ara`, gündem, önceki görüşme) cevabın özü varsa tek `soyle` kartı: cevap ve kaynağı,
+  ≤ 120 karakter; aynı konuda birkaç soru gelirse en önemlisi. Bilgi yoksa kart yok, soru `acik ekle` ile açık kalanlara. Ekipten biri cevapladıysa,
+  soru karşı tarafın kendi iç işiyse ya da retorikse gönderme. 22 Aralık: 45 dk'lık tedarikçi toplantısında ekibe 40'tan çok soru geldi, rol `katilimci`
+  olduğu için hiç kart çıkmadı.
 - `dur`, `cevap` ve NE DİYEYİM cevabı sıklık sınırına tabi değil. Açık kart 3'ü geçecekse yeni kart gönderme, bekle.
 - **Kart kapısı (aktarıcı):** son 10 dk'daki bir kartla aynı içerikte kart (tür fark etmez: aynı yorumu hem `soyle` hem `cevap` yazma) ve kullanıcının son 15 sn'de
   söylediğini ona söyleten ya da az önce söylediği saati/günü "seçilecek" diyen kart açılmaz; komut "kart atlandı" der, yeniden gönderme. Soruya cevap (`--cevap qN`) hiç atlanmaz.

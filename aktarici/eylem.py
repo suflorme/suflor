@@ -191,6 +191,8 @@ def _kk_adlar(m):  # cümle başı dışındaki büyük harfle başlayan sözcü
 KK_SONUC_RX = re.compile(r"^\W*(?:hatırlatma|açık\s+işlere|kayda|kayıt|iş\s+kaydı|takvim\w*|yapılacak\w*|ileti|mesaj|not)\b[^:]{0,60}?\b(?:eklendi|yazıldı|alındı|açıldı|açılmadı|kaydedildi|oluşturuldu|iletildi|silindi)\b"
                          r"|\btakvime\s+eklendi\b")
 KK_ROXIE_RX = re.compile(r"^\W*(?:[^\W\d_][\w.'’-]{0,30}\s*·\s*(?:web|tazı)\b|tazı\b)")
+def _kk_tirnaksiz(t):  # 22 Aralık: «'kırmızı bulunmadı' denemez» — tırnak içindeki alıntı "bulunamadı" sonucu sayılmaz
+    return re.sub(r"(?<!\w)[\"'‘“«][^\"'‘’“”«»]{1,80}[\"'’”»]", " ", str(t or ""))  # açılış tırnağı harften sonra gelmez («Ali'nin» kesme işareti alıntı değil)
 KK_BOS_RX = re.compile(r"\b(?:bulunamadı|bulunmadı|kayıt\s+yok|dosya\s+yok|bilgi\s+yok|sonuç\s+yok|eşleşme\s+yok)")
 KK_EKSIK_SAAT = re.compile(r"\bsaat\w*\s+(?:seçilecek|seçilmedi|söylenmedi|belirsiz|belli\s+değil|verilmedi|netleşmedi|yok|sor|iste|al|belirle)\b")
 KK_EKSIK_GUN = re.compile(r"\b(?:tarih|gün)\w*\s+(?:seçilecek|seçilmedi|söylenmedi|belirsiz|belli\s+değil|verilmedi|netleşmedi|yok|sor|iste|al|belirle)\b")
@@ -229,7 +231,7 @@ def kart_kapisi(c, p):  # LOCK içinde, c["file"] belli; → None (kart açılı
             o["sonuc"] = c["text"]; _log("kartlar.jsonl", {"id": o["id"], "at": c["at"], "sonuc": c["text"]})
             _md(f"| {datetime.datetime.now().strftime('%H:%M:%S')} | **KART sonuç** | {o['text'][:80].replace('|', '¦')} → {c['text'].replace('|', '¦')} | |")
             return _kk_atla(c, "sonuç onay kartına yazıldı", {"sonuc_kart": o["id"]})
-    if c["kind"] != "dur" and not c.get("reply_to") and KK_ROXIE_RX.search(_kk_kucuk(c["text"])) and KK_BOS_RX.search(_kk_kucuk(c["text"])):
+    if c["kind"] != "dur" and not c.get("reply_to") and KK_ROXIE_RX.search(_kk_kucuk(c["text"])) and KK_BOS_RX.search(_kk_tirnaksiz(_kk_kucuk(c["text"]))):
         return _kk_atla(c, "dış kaynakta bulunamadı")
     sinir = (datetime.datetime.now() - datetime.timedelta(seconds=KK_YINELEME_SN)).isoformat(timespec="seconds")
     es = None if kk_sure_karti(c, p) else \

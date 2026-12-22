@@ -117,6 +117,8 @@ try:
     f3 = kart("not", "Roxie · web — Örnekdoğu Ajans: e-posta pazarlama ajansı, 2019 kuruluşlu; tek kaynak, doğrulanmadı")
     kontrol("F: Roxie 'bulunamadı' ve 'dosya yok' kartları açılmaz", f1.get("atlandi") == "dış kaynakta bulunamadı" and f2.get("atlandi") == "dış kaynakta bulunamadı", f"{f1} {f2}")
     kontrol("F: bulgulu Roxie kartı açılır", f3.get("id") and not f3.get("atlandi"))
+    f4 = kart("not", "Roxie · Tazı: Örnekyol Danışmanlık aday kayıtta; 'kırmızı bulunmadı' denemez, tarama eksik")  # 22 Aralık: tırnak içi alıntı
+    kontrol("F: tırnak içindeki 'bulunmadı' kartı elemez", f4.get("id") and not f4.get("atlandi"), f"{f4}")
     # C (sürer): kullanıcının saati söylediği satır 15 sn'den eski; kart açılır, sonra kullanıcı saati söyleyince bayatlar
     time.sleep(max(0, T_SAAT + 16 - time.time()))
     c5 = kart("not", "Ayşe salı sabah uygun dedi; görüşme için saat seçilecek.")
