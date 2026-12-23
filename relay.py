@@ -708,7 +708,7 @@ def ingest(p):
     e0 = entries[0] if entries else {}
     t_yak = e0.get("t0") if isinstance(e0.get("t0"), (int, float)) else (_epoch(p["capturedAt"]) if p.get("capturedAt") and p.get("source") != "whisper" else None)
     with LOCK:
-        base_key, kayit = toplanti_satir(t_yak, kaynak=p.get("source"))
+        base_key, kayit = toplanti_satir(t_yak, kaynak=p.get("source"), p=p)  # p: elle bitirme kilidinde satır bellekte bekler (23 Aralık)
         if not base_key: return
         md = os.path.join(BASE, base_key); jl = md[:-3] + ".jsonl"; hdr = ""; title = kayit["ad"]
         STATE["file_last"][base_key] = time.time()
@@ -1331,6 +1331,11 @@ def masaustu_al(p):
     m = {"uygulama": str(p.get("uygulama") or "")[:20], "toplantida": bool(p.get("toplantida")), "sessiz": p.get("sessiz") if isinstance(p.get("sessiz"), bool) else None,
          "t": time.time()}  # Faz B: pencere başlığı tutulmaz (kişi adı dosya adına giriyordu — 1826-teams B2)
     o = STATE.get("masaustu") or {}
+    # 23 Aralık (toplantı kimliği): başlığın yalnız izi (baslik_iz; metin tutulmaz, dosya adına/günlüğe girmez), toplantının başladığı an ve son "toplantı yok" anı
+    iz_ = baslik_iz(p.get("baslik")) if m["toplantida"] else None
+    m["baslik_iz"] = iz_ or (o.get("baslik_iz") if m["toplantida"] and o.get("toplantida") and m["uygulama"] == o.get("uygulama") else None)
+    m["bas_t"] = o.get("bas_t") if m["toplantida"] and o.get("toplantida") and m["uygulama"] == o.get("uygulama") and o.get("bas_t") else m["t"]
+    m["kesik_t"] = m["t"] if not m["toplantida"] else o.get("kesik_t")
     # menü uygulaması "Ayrıl"ı görmüyor ama toplantı uygulaması ses çıkarmayı sürdürüyorsa toplantı sürüyor sayılır (13 Ekim deneme 8: Teams
     # toplantıdayken 78 sn "Ayrıl" bulunmadı, toplantı bitti sayıldı). En çok MASAUSTU_TUT_SN; ses MASAUSTU_SESSIZ_SN kesilince biter.
     now = time.time(); y = STATE["yerel_ses"]
@@ -1339,7 +1344,7 @@ def masaustu_al(p):
         if (yerel_ses_durum() == "dinliyor" and y.get("uygulama") == m["uygulama"] and now - (y.get("sesli_t") or 0) < MASAUSTU_SESSIZ_SN
                 and now - bas < MASAUSTU_TUT_SN):
             if not o.get("tut_bas"): print(f"MASAÜSTÜ: {m['uygulama']} · \"Ayrıl\" görünmüyor ama toplantı sesi sürüyor — toplantıda sayıldı")
-            m.update(toplantida=True, sessiz=o.get("sessiz"), tut_bas=bas)
+            m.update(toplantida=True, sessiz=o.get("sessiz"), tut_bas=bas, baslik_iz=o.get("baslik_iz"), bas_t=o.get("bas_t") or m["t"])  # kesik_t kalır: kimlik için kesinti
     # v0.31.0: katılımcı listesi (Kişiler paneli, ara sıra gelir — gelmeyen gönderimde eskisi kalır), konuşan kişi (oy), ekran paylaşımı
     kat = p.get("katilimcilar")
     m["katilimcilar"] = [" ".join(str(k).split())[:60] for k in kat if str(k).strip()][:50] if isinstance(kat, list) else (o.get("katilimcilar") if m["toplantida"] else None)
@@ -1353,7 +1358,8 @@ def masaustu_al(p):
     if not o: print(f"MASAÜSTÜ: menü uygulaması bağlandı · {m['uygulama'] or '?'}" + ("" if m["toplantida"] else " · toplantı yok"))
     with LOCK:
         if not m["toplantida"] and o.get("toplantida") and toplanti_cikis("masaüstü toplantı penceresi kapandı"): hizli_ozet_tetik("masaüstü")  # v0.52.0 hızlı sesli özet
-        isler = toplanti_bak() if m["toplantida"] and not o.get("toplantida") else []  # Faz B: kayıt hemen (3 sn döngüsü beklenmez)
+        # Faz B: kayıt hemen (3 sn döngüsü beklenmez); 23 Aralık: başlık izi değişince de (kayıt toplantı içindeki başlık değişimini kaçırmasın — kimlik)
+        isler = toplanti_bak() if m["toplantida"] and (not o.get("toplantida") or m.get("baslik_iz") != o.get("baslik_iz")) else []
     for f in isler: threading.Thread(target=f, daemon=True).start()
     if m["toplantida"] != bool(o.get("toplantida")) or m["sessiz"] != o.get("sessiz"):
         print(f"MASAÜSTÜ: {m['uygulama']} · " + ("toplantıda" if m["toplantida"] else "toplantı yok") + (" · sessizde" if m["sessiz"] else " · mikrofon açık" if m["sessiz"] is False else "")
@@ -2343,7 +2349,7 @@ def _baslat(p):
             a_ = TOPLANTI.get("aktif")
             if a_ and a_["durum"] == "algilandi" and a_.get("kaynak") == "başlat" and not a_.get("satir"): _iptal(a_)  # başlamamış Başlat kaydı: boş dosya kalmaz
             elif a_: _kapat(a_, "yeni Başlat" + (" (onaylandı)" if a_["durum"] in ("algilandi", "suruyor") else ""))
-            TOPLANTI["kilit"] = None
+            kilit_kaldir("yeni Başlat")
         if arka_mi() and topo_canli() and onceki_sonu_suruyor():  # Claude önceki toplantının sonunu yapıyor: yeni toplantı hemen kaydedilir, oturum sonra
             STATE["baslatma"] = {"at": time.time(), "oto": False, "konu": konu, "olay": (olay or {}).get("id"), "baglanti": baglanti, "ana": ana, "platform": plat if ana else None, "baslangic": (olay or {}).get("baslangic")}
             try: yk = toplanti_baslatta(konu, olay, plat, baglanti)

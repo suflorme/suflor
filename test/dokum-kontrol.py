@@ -116,6 +116,9 @@ try:
     ok("ses: yalnız arşivdeki wav, ad biçimi dışı reddedilir", N["dk_ses"](md[:-3], d2) and N["dk_ses"](md[:-3], "parcalar.jsonl") is None and N["dk_ses"](md[:-3], "../x.wav") is None)
     ls = N["dk_liste"]()
     ok("liste: toplantı, öncelikli sayı, dinlenen, düzeltme, tahmin", len(ls) == 1 and ls[0]["dinlenen"] == 7 and ls[0]["duzeltme"] == 2 and ls[0]["oncelikli"] == len(plan["oncelikli"]) and ls[0]["bitti"] is None)
+    ok("liste: başlık dosya adından (_ar_oku yokken)", ls[0]["baslik"] == md[16:-3].replace("-", " "), ls[0]["baslik"])
+    N["_ar_oku"] = lambda f: {"baslik": "Düzeltilmiş Ad", "satirlar": []} if f == md else None  # 23 Aralık: dökümün kendi başlığı (sonradan düzeltilen ad)
+    ok("liste: başlık canlı dökümün başlığından", N["dk_liste"]()[0]["baslik"] == "Düzeltilmiş Ad"); del N["_ar_oku"]
     # 3b) 12 Kasım: "geride" (bitmemiş + ayardaki günden eski), × ile elle kapatma, plansız toplantıda da kapatma
     gl = lambda bugun: N["dk_liste"](bugun)[0]
     ok("geride: toplantı 6 günlük (sınır 7) → geride değil; 8 günlük → geride + yas_gun", gl(datetime.date(2026, 11, 10))["geride"] is False and gl(datetime.date(2026, 11, 10))["yas_gun"] == 6 and gl(datetime.date(2026, 11, 12))["geride"] is True and gl(datetime.date(2026, 11, 12))["yas_gun"] == 8)

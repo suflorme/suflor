@@ -22,6 +22,10 @@ def kur(yardimci):
     for _ in range(50):
         if os.path.exists(os.path.join(canli, "kart-anahtari.txt")): break
         time.sleep(0.2)
+    import socket
+    for _ in range(100):  # 23 Aralık: anahtar dosyası yazılınca aktarıcı henüz dinlemiyor olabilir (yüklü Mac'te "Connection refused")
+        try: socket.create_connection(("127.0.0.1", PORT), 0.5).close(); break
+        except OSError: time.sleep(0.2)
     time.sleep(0.5); K = open(os.path.join(canli, "kart-anahtari.txt")).read().strip()
     SK = open(os.path.join(T, "ses-anahtari.txt")).read().strip() if yardimci else ""
     def post(yol, v, k=None):

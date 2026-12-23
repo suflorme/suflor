@@ -17,6 +17,14 @@
 #     2.'nin oturumu bekleme süresi dolunca açılır; özetten sonra eski oturumun süren turu kısa süre bitirilir; terminal kipinde 2. Başlat beklemez.
 #  S) 16 Aralık canlı: özeti gelmiş, izlemeyen eski oturum aynı adlı yeni toplantıya (kendiliğinden ya da elle Başlat) katılmaz — kapanır, yeni oturum açılır;
 #     özet gelmeden erteleme aynen.
+#  T) 23 Aralık canlı (iki toplantı tek dökümde): eklenti çağrısı (başlık A) → çıkış → masaüstü toplantı (başlık B) → iki dosya; geçişten önce konuşulmuş gecikmeli
+#     satır eskiye, sonrası yeniye; devir penceresi kapanınca S163 aynen. T2) sekme nabzı kesilir (call=false yok), masaüstü başlıksız + platform farklı → iki dosya;
+#     T3) aynı platform, başlıksız, kaydın takvim olayı bitmiş → iki dosya (biten olayın adı yenisine verilmez).
+#  U) aynı toplantı: aynı başlık web → masaüstü; başlıksız örtüşen kaynaklar; aynı sekmede başlık değişimi; masaüstü kısa "toplantı yok" titremesi → tek dosya.
+#  V) elle bitirme kilidi kimliğe bağlı: aynı sekme çağrıda → kilit sürer; farklı başlıklı masaüstü → kilit hemen kalkar, kilitte söylenen satır yeni dosyaya;
+#     ardışık toplantıda eski dosyanın özeti yenisini bitirmez; kilitte satır, sinyal kesilir → "KİLİTTE SATIR" (sessizce kaybolmaz).
+#  W) takvim adı kanıtla: 35 dk önce başlamış olay + farklı (kişi adlı) başlık → nötr ad, dosya adında kişi adı yok; başlıksız + 35 dk → nötr; başlık uyuşuyor →
+#     takvim adı; iki olaydan başlığı uyan seçilir.
 # aktarici/toplanti.py, ingest/not/kanıt yönlendirmesi, /ping, /masaustu, /ses-yerel değişince koştur:  PYTHONDONTWRITEBYTECODE=1 python3 test/toplanti.py
 import base64, datetime, glob, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from bosport import bos_port
@@ -518,7 +526,148 @@ def senaryo_S():
            and acildi() == 1 and "toplantı sonunu bitirmiş" not in R.gunluk(), R.gunluk()[g0:][-700:])
     finally: DUR["sekme"] = "dur"; R.kapat(); R.sil()
 
-for s in [s for s in (senaryo_JK, senaryo_A, senaryo_B, senaryo_CDE, senaryo_FG, senaryo_H, senaryo_L, senaryo_M, senaryo_N, senaryo_O, senaryo_P, senaryo_Q, senaryo_R, senaryo_S) if not sys.argv[1:] or s.__name__[8:] in sys.argv[1:]]:  # ör. test/toplanti.py L M
+def _olay_simdi(i, ad, pl, b, s_):  # olay(): modül başındaki "simdi" uzun koşuda kayar — W/T senaryoları açılış anına göre kurar
+    n = datetime.datetime.now().astimezone()
+    return {"id": i, "baslik": ad, "baslangic": iso(n + datetime.timedelta(minutes=b)), "bitis": iso(n + datetime.timedelta(minutes=s_)), "tum_gun": False,
+            "takvim": "İş", "platform": pl, "baglanti": "https://teams.microsoft.com/l/meetup-join/" + i, "katilimcilar": [], "kisi_sayisi": 2}
+def _top_json(R): return open(os.path.join(R.canli, "toplanti.json"), encoding="utf-8").read()
+
+def senaryo_T():
+    print("— T) 23 Aralık: eklenti çağrısı (başlık A) → çıkış → masaüstü (başlık B): iki dosya, satır konuşulduğu ana göre")
+    R = Aktarici([])
+    try:
+        A, B = "Proje alfa | Microsoft Teams", "Proje beta | Microsoft Teams"
+        surekli(lambda: R.ping("teams", True, A, "t1"), 2); R.altyazi("alfa toplantısının satırı", A); eski = R.durum().get("dosya")
+        ok("T1 ilk kayıt sürüyor", R.durum()["durum"] == "suruyor" and len(R.md()) == 1, str(R.durum()))
+        t_once = time.time(); R.cik("teams", A, "t1")
+        ok("T2 çağrıdan çıkış → bitiyor", R.durum()["durum"] == "bitiyor", str(R.durum()))
+        time.sleep(1); R.masaustu(True, B); d = R.durum(); yeni = d.get("dosya")
+        ok("T3 farklı başlıklı masaüstü toplantısı → yeni dosya hemen, eski kapandı", len(R.md()) == 2 and yeni != eski and d["durum"] == "suruyor"
+           and (d.get("onceki") or {}).get("dosya") == eski, f"{d} {R.md()}")
+        R.whisper("geçişten önce söylenen gecikmeli söz", t_once); R.whisper("beta toplantısının sözü")
+        ok("T4 geçişten önce konuşulmuş gecikmeli satır eski dosyada", "gecikmeli söz" in R.oku(eski) and "gecikmeli söz" not in R.oku(yeni))
+        ok("T5 geçişten sonraki satır yeni dosyada", "beta toplantısının sözü" in R.oku(yeni) and "beta toplantısının sözü" not in R.oku(eski))
+        ok("T6 devir penceresinde GEÇ SATIR yok", "GEÇ SATIR" not in R.gunluk(), R.gunluk()[-600:])
+        surekli(lambda: R.masaustu(True, B), 7)
+        ok("T7 devir penceresi kapandı", "devir penceresi kapandı" in R.gunluk(), R.gunluk()[-600:])
+        R.whisper("pencere kapandıktan sonra gelen eski söz", t_once)
+        ok("T8 pencere kapanınca S163 aynen: eski satır yazılmadı, GEÇ SATIR", not any("pencere kapandıktan" in R.oku(m) for m in R.md()) and "GEÇ SATIR" in R.gunluk())
+        ok("T9 kayıt ve günlükte başlık metni yok (yalnız iz)", "beta" not in _top_json(R).lower() and "Proje beta" not in R.gunluk() and "Proje alfa" not in R.gunluk())
+        ok("T hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+    print("— T2) sekme nabzı kesilir (call=false gelmez), masaüstü başlıksız, platform farklı")
+    R = Aktarici([])
+    try:
+        surekli(lambda: R.ping("meet", True, "abc-defg-hij", "t1"), 2); R.altyazi("meet satırı"); eski = R.durum().get("dosya")
+        time.sleep(2); R.masaustu(True, "Microsoft Teams")
+        ok("T2-1 eski sekme bayat pencerede: hemen bölünmez (nabzı beklenir)", len(R.md()) == 1, str(R.md()))
+        surekli(lambda: R.masaustu(True, "Microsoft Teams"), 8); d = R.durum()
+        ok("T2-2 eski sekmenin nabzı yeni kaynak başlamadan kesilmiş + platform farklı → iki dosya", len(R.md()) == 2 and d.get("dosya") != eski and d.get("platform") == "teams"
+           and d["durum"] == "suruyor", f"{d} {R.md()}")
+        ok("T2-3 gerekçe günlükte", "platform farklı — yeni toplantı" in R.gunluk(), R.gunluk()[-800:])
+        ok("T2 hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+    print("— T3) aynı platform, başlıksız, kaydın takvim olayı bitmiş")
+    R = Aktarici([_olay_simdi("s1", "Sabah toplantısı", "teams", -14, -1)])
+    try:
+        surekli(lambda: R.ping("teams", True, "Microsoft Teams", "t1"), 2); R.altyazi("sabah satırı", "Microsoft Teams"); d = R.durum(); eski = d.get("dosya")
+        ok("T3-1 ilk kayıt takvim adıyla (başlıksız, başlangıç 14 dk önce)", d.get("ad") == "Sabah toplantısı", str(d))
+        time.sleep(2); surekli(lambda: R.masaustu(True, "Microsoft Teams"), 9); d = R.durum()
+        ok("T3-2 takvim olayı bitmişti → iki dosya, yenisi nötr adla", len(R.md()) == 2 and d.get("dosya") != eski and str(d.get("ad")).startswith("Teams toplantısı"), f"{d} {R.md()}")
+        ok("T3-3 gerekçe günlükte", "kaydın takvim toplantısı bitti — yeni toplantı" in R.gunluk(), R.gunluk()[-800:])
+        ok("T3 hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+
+def senaryo_U():
+    print("— U) aynı toplantı kalır: aynı başlık web → masaüstü; başlıksız örtüşen; aynı sekmede başlık değişimi; masaüstü titremesi")
+    R = Aktarici([])
+    try:
+        A = "Ortak konu | Microsoft Teams"
+        surekli(lambda: R.ping("teams", True, A, "t1"), 2); R.altyazi("web satırı", A); R.cik("teams", A, "t1")
+        time.sleep(1); surekli(lambda: R.masaustu(True, A), 7); R.whisper("masaüstünden söz")
+        ok("U1 aynı başlık web → masaüstü: tek dosya, sürüyor", len(R.md()) == 1 and R.durum()["durum"] == "suruyor" and "masaüstünden söz" in R.oku(R.md()[0]), f"{R.durum()} {R.md()}")
+        ok("U1 hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+    R = Aktarici([])
+    try:
+        surekli(lambda: R.ping("teams", True, "Microsoft Teams", "t1"), 2); R.altyazi("web satırı", "Microsoft Teams")
+        surekli(lambda: (R.ping("teams", True, "Microsoft Teams", "t1"), R.masaustu(True, "Microsoft Teams")), 8)
+        ok("U2 başlıksız, kaynaklar örtüşüyor: tek dosya", len(R.md()) == 1 and R.durum()["durum"] == "suruyor", f"{R.durum()} {R.md()}")
+        ok("U2 hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+    R = Aktarici([])
+    try:
+        surekli(lambda: R.ping("teams", True, "Konu bir | Microsoft Teams", "t1"), 2); R.altyazi("bir", "Konu bir | Microsoft Teams")
+        surekli(lambda: R.ping("teams", True, "Konu iki | Microsoft Teams", "t1"), 4); R.altyazi("iki", "Konu iki | Microsoft Teams")
+        ok("U3 aynı sekmede çağrı kesilmeden başlık değişti: tek dosya", len(R.md()) == 1 and R.durum()["durum"] == "suruyor", f"{R.durum()} {R.md()}")
+        ok("U3 hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+    R = Aktarici([])
+    try:
+        C = "Konu üç | Microsoft Teams"
+        surekli(lambda: R.masaustu(True, C), 2); R.whisper("titremeden önce")
+        R.masaustu(False, C); time.sleep(1); surekli(lambda: R.masaustu(True, C), 3); R.whisper("titremeden sonra")
+        R.masaustu(False, C); time.sleep(1); surekli(lambda: R.masaustu(True, "Microsoft Teams"), 3); R.whisper("başlıksız dönüş")
+        ok("U4 masaüstü kısa 'toplantı yok' titremesi (aynı başlık / başlıksız dönüş): tek dosya", len(R.md()) == 1 and R.durum()["durum"] == "suruyor"
+           and "başlıksız dönüş" in R.oku(R.md()[0]), f"{R.durum()} {R.md()}")
+        ok("U4 hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: R.kapat(); R.sil()
+
+def senaryo_V():
+    import threading
+    print("— V) elle bitirme kilidi kimliğe bağlı")
+    R = Aktarici([]); DUR = {"on": True}
+    def nabiz():
+        while DUR["on"]: R.ping("teams", True, "Toplantı alfa | Microsoft Teams", "t1"); time.sleep(1)
+    try:
+        threading.Thread(target=nabiz, daemon=True).start(); time.sleep(2); R.altyazi("alfa satırı", "Toplantı alfa | Microsoft Teams"); eski = R.durum().get("dosya")
+        R.istek("/toplanti", {"islem": "bitir"}); ok("V1 elle bitir → bitti", bekle(lambda: R.durum()["durum"] == "bos", 15), str(R.durum()))
+        time.sleep(3); ok("V2 aynı sekme çağrıda: kilit sürer, yeni dosya yok", R.durum()["durum"] == "bos" and len(R.md()) == 1, f"{R.durum()} {R.md()}")
+        R.whisper("kilitteyken söylenen söz")
+        ok("V3 kilitte gelen satır henüz hiçbir dosyada değil", not any("kilitteyken" in R.oku(m) for m in R.md()))
+        R.masaustu(True, "Toplantı beta | Microsoft Teams"); d = R.durum()
+        ok("V4 farklı başlıklı masaüstü: kilit hemen kalktı, yeni dosya", len(R.md()) == 2 and d["durum"] == "suruyor" and d.get("dosya") != eski and "kilit kalktı" in R.gunluk(), f"{d} {R.md()}")
+        yeni = d.get("dosya")
+        ok("V5 kilitte söylenen satır yeni dosyada", bekle(lambda: "kilitteyken söylenen söz" in R.oku(yeni), 5) and "kilitteyken" not in R.oku(eski))
+        surekli(lambda: R.masaustu(True, "Toplantı beta | Microsoft Teams"), 3); R.whisper("beta sözü")
+        ok("V6 eski sekme hâlâ çağrıda (başka başlık) yeni kaydı bölmez", len(R.md()) == 2 and R.durum().get("dosya") == yeni and "beta sözü" in R.oku(yeni), f"{R.durum()} {R.md()}")
+        oz = os.path.join(R.T, "Deneme-ozeti.md"); open(oz, "w").write("# özet\n")
+        r = R.istek("/son-toplanti", {"ozet": oz, "dosya": eski, "baslik": "alfa"}); time.sleep(1.5)
+        ok("V7 eski dosyanın özeti hazır: yeni toplantı sürer", r.get("ok") and R.durum()["durum"] == "suruyor" and R.durum().get("dosya") == yeni, f"{r} {R.durum()}")
+        ok("V hata yok", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: DUR["on"] = False; R.kapat(); R.sil()
+    R = Aktarici([]); DUR = {"on": True}
+    def nabiz2():
+        while DUR["on"]: R.ping("teams", True, "Toplantı gama | Microsoft Teams", "t1"); time.sleep(1)
+    try:
+        threading.Thread(target=nabiz2, daemon=True).start(); time.sleep(2); R.altyazi("gama satırı", "Toplantı gama | Microsoft Teams")
+        R.istek("/toplanti", {"islem": "bitir"}); bekle(lambda: R.durum()["durum"] == "bos", 15)
+        R.whisper("kilitte söylenip kaybolacak söz"); DUR["on"] = False
+        ok("V8 sinyal kesilince kilit kalkar, bekleyen satır günlüğe (KİLİTTE SATIR)", bekle(lambda: "KİLİTTE SATIR" in R.gunluk(), 30), R.gunluk()[-800:])
+        ok("V9 o satır hiçbir dosyada yok, yeni dosya yok", len(R.md()) == 1 and "kaybolacak" not in R.oku(R.md()[0]), str(R.md()))
+        ok("V hata yok (2)", "Traceback" not in R.gunluk(), R.gunluk()[-1500:])
+    finally: DUR["on"] = False; R.kapat(); R.sil()
+
+def senaryo_W():
+    print("— W) takvim adı kanıtla")
+    def ac(olaylar, baslik):
+        R = Aktarici(olaylar)
+        try: R.masaustu(True, baslik); return R.durum(), R.md(), R.gunluk()
+        finally: R.kapat(); R.sil()
+    YP = _olay_simdi("y1", "Yönetim planı", "teams", -35, 25)
+    d, md, g = ac([YP], "Ayşe Örnek | Microsoft Teams")
+    ok("W1 35 dk önce başlamış olay + farklı başlık → nötr ad", str(d.get("ad")).startswith("Teams toplantısı"), str(d))
+    ok("W2 kişi adlı başlık dosya adına ve günlüğe girmez", md and not any(x in md[0] for x in ("Ayşe", "Örnek", "Ayse", "Ornek")) and "Ayşe Örnek" not in g, str(md))
+    d, md, g = ac([YP], "Microsoft Teams")
+    ok("W3 başlıksız + olay 35 dk önce başlamış → nötr ad", str(d.get("ad")).startswith("Teams toplantısı"), str(d))
+    d, md, g = ac([YP], "Yönetim planı | Microsoft Teams")
+    ok("W4 başlık olayla uyuşuyor (35 dk geç katılma) → takvim adı", d.get("ad") == "Yönetim planı", str(d))
+    d, md, g = ac([_olay_simdi("p1", "Plan A", "teams", -2, 28), _olay_simdi("p2", "Plan B", "teams", -1, 29)], "Plan A | Microsoft Teams")
+    ok("W5 iki olaydan başlığı uyan seçilir (başlangıcı yakın olan değil)", d.get("ad") == "Plan A", str(d))
+    d, md, g = ac([_olay_simdi("p1", "Plan A", "teams", -2, 28)], "Microsoft Teams")
+    ok("W6 başlıksız + olay 2 dk önce başladı → takvim adı (eski davranış)", d.get("ad") == "Plan A", str(d))
+
+for s in [s for s in (senaryo_JK, senaryo_A, senaryo_B, senaryo_CDE, senaryo_FG, senaryo_H, senaryo_L, senaryo_M, senaryo_N, senaryo_O, senaryo_P, senaryo_Q, senaryo_R, senaryo_S, senaryo_T, senaryo_U, senaryo_V, senaryo_W) if not sys.argv[1:] or s.__name__[8:] in sys.argv[1:]]:  # ör. test/toplanti.py L M
     try: s()
     except Exception as e: ok(f"{s.__name__} istisna {e.__class__.__name__}: {e}", False)
 print(f"toplantı kaydı: {len(HATA)} sorun" + "".join(f"\n  KALDI: {h}" for h in HATA) if HATA else "toplantı kaydı: ✓ tüm senaryolar")

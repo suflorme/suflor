@@ -1,14 +1,24 @@
 # --- Tek toplantı kaydı (Faz B, v0.149.0; mimari plan §3 ilke 1–2, S162–S165; tasarım planlar/faz-b-tasarim.md) ------------------------------------
 # Toplantının adı, dosyası, platformu, başlangıç ve bitişi yalnız burada: TOPLANTI["aktif"] (süren) ve TOPLANTI["onceki"] (son biten). Durum akışı:
 #   boş → algılandı (dosya bir kez açılır) → sürüyor (ilk satır ya da güvenli sinyal) → bitiyor (sinyal SINYAL_SN yok ya da açık çıkış) → bitti → boş
-# bitiyor'dayken sinyal dönerse aynı dosyada sürer (kısa kopma, sekme yenileme, web↔masaüstü) — ancak eklentinin başka sekmesi başka başlıkla (başlık
-# yoksa YENI_CAGRI_SN sonra) çağrıdaysa yeni çağrıdır: eski kayıt kapanır, yenisi açılır (ardışık toplantı, 3 Kasım); BITIYOR_SN dolup Whisper kuyruğunda o toplantının parçası
-# kalmayınca (en çok KUYRUK_BEKLE_SN) bitti. Biten toplantıya satır yazılmaz (S163): geç gelen satır günlüğe ve gec_atilan sayacına.
+# bitiyor'dayken kendi kaynağı dönerse aynı dosyada sürer (kısa kopma, sekme yenileme, masaüstü titremesi); BITIYOR_SN dolup Whisper kuyruğunda o toplantının
+# parçası kalmayınca (en çok KUYRUK_BEKLE_SN) bitti. Biten toplantıya satır yazılmaz (S163): geç gelen satır günlüğe ve gec_atilan sayacına.
+# Toplantı kimliği (23 Aralık: Chrome'daki stand-up bitti, masaüstü Teams'te başka toplantı başladı, ikisi tek dosyaya yazıldı): kayıt kendi güvenli kaynaklarını
+# ("kendi": eklenti sekmesi "e:<sekme>", "masaustu") ve başlık izlerini tutar. Her denetimde (algılandı/sürüyor/bitiyor ve elle bitirme kilidinde) _kimlik_degisti:
+#   (i) güvenli sinyalin başlık izi biliniyor, kaydın izlerinden farklı (ikisi de genel başlık değil), sinyal kaydın kesintisiz kendi kaynağı değil ve kaydın kaynakları
+#       onunla örtüşmüyor (elle bitirilmiş kayıtta örtüşmeye bakılmaz) → yeni toplantı;
+#   (ii) başlık kanıtı yok: kaydın kendi kaynakları yeni kaynak başlamadan bitti (gerçek nabız zamanıyla; belirsizse KANIT_BEKLE_SN beklenir) ve ek kanıt var
+#        (platform farklı, kaydın takvim olayı bitti ya da başka takvim toplantısı başladı, bitiyor'da başka sekme YENI_CAGRI_SN sonra) → yeni toplantı;
+#   aynı toplantı: başlık izi aynı, kaynaklar örtüşüyor, aynı sekmede çağrı kesilmeden başlık değişti, kendi kaynağı (masaüstü titremesi) başlıksız döndü.
+# Yeni toplantıda eski kayıt hemen kapanır (izle ve ardışık toplantı düzeni aynen) ama devir penceresinde (geçiş anından önce konuşulmuş satır, Whisper kuyruğu
+# boşalana dek, en çok KUYRUK_BEKLE_SN) satır kabul eder: satır konuşulduğu ana (t) göre eskiye ya da yeniye yazılır; pencere kapanınca S163 aynen.
 # Sinyaller: menü uygulaması (masaüstü toplantıda) ve eklenti (bir sekme çağrıda) güvenli; ses yardımcısı (toplantı uygulaması/tarayıcı mikrofonu tutuyor)
 # tek başına yalnız takvimde ±TAKVIM_PAY_DK toplantı ya da elle Başlat varsa açar ve Claude oturumu yerine öneri kartı çıkarır (S162). Eklenti kapı değil (S165):
 # ad ve dosya kararı vermez, durumu sekme başına tutulur (EKLENTI), yokken hiçbir şey durmaz. Ad: elle Başlat konusu (toplantı açılmadan önce, ≤ 30 dk) →
-# takvim konusu → "<Platform> toplantısı HH:MM"; pencere/sekme başlığı ve Meet kodu ad olmaz. STATE["meeting"/"file"], toplanti_var(), aktif_dosya()
-# bu kayıttan türer. Durum canli/toplanti.json'a (geçişte ve 5 sn'de bir) yazılır; aktarıcı yeniden başlayınca oradan kurulur.
+# takvim konusu (kanıtlı: başlık izi olayın başlığıyla/Meet koduyla uyuşuyor; başlık bilinmiyorsa olay başlangıcı ±OTO_ESLE_DK içinde) → "<Platform> toplantısı HH:MM";
+# pencere/sekme başlığı ve Meet kodu ad olmaz, yalnız izi tutulur. Elle bitirme kilidi kimliğe bağlı: farklı kimlikli güvenli sinyal kilidi hemen kaldırır;
+# kilitteyken sinyal varken gelen satır bellekte bekler, yeni kayıt açılınca ona yazılır (açılmazsa günlüğe "KİLİTTE SATIR"). STATE["meeting"/"file"], toplanti_var(),
+# aktif_dosya() bu kayıttan türer. Durum canli/toplanti.json'a (geçişte ve 5 sn'de bir) yazılır; aktarıcı yeniden başlayınca oradan kurulur.
 _TH = bool(os.environ.get("SUFLOR_TEST_HIZLI"))
 SINYAL_SN = 6 if _TH else 30          # bir sinyal bu kadar tazeyse var; sürüyor'da hepsi bu kadar yoksa (ve satır yoksa) bitiyor
 BITIYOR_SN = float(os.environ.get("SUFLOR_TEST_BITIYOR_SN") or (8 if _TH else 90))
@@ -24,6 +34,8 @@ EKLENTI_GOR_SN = 25; EKLENTI_DUS_SN = 120
 NABIZ_BITIS_SN = 3                    # eklenti nabzından bitiyor'a geçmek için arka arkaya ≥ 2 call=false nabzı ve ilk false'tan bu yana en az bu kadar sn (3 Kasım 17:12: tek false nabzı özeti başlatıp Konuş'u kapattı); açık bitişler (masaüstü, POST bitir) beklemez
 BASLAT_ERTELE_SN = 20 if _TH else 600  # ardışık toplantı: yeni toplantının Claude oturumu önceki toplantının sonunu (özet) en çok bu kadar bekler
 YENI_CAGRI_SN = 10                    # bitiyor'da başlıksız sinyal başka sekmeden bu kadar sonra gelirse yeni çağrı (sekme aynıysa asla)
+KANIT_BEKLE_SN = 5 if _TH else 20     # 23 Aralık: yeni kaynak başladığında eski kaynak hâlâ "çağrıda" görünüyorsa (eklenti nabzı 10 sn'de, menü uygulaması ≤ 15 sn'de bir) örtüşme bu kadar beklenerek anlaşılır
+DEVIR_PAY_SN = 4 if _TH else 30       # devir penceresi: Whisper kuyruğunda geçişten önceki parça kalmadıktan sonra da bu kadar (son parça yazıya dökülüyor olabilir)
 TOPLANTI = {"aktif": None, "onceki": None, "kilit": None}
 OTO = TOPLANTI  # eski ad (duman, saglik): OTO["aktif"] süren kayıt
 EKLENTI = {}  # sekme → eklentinin son durumu (sekme kimliği content.js'te sayfa başına; eski eklenti "eski-<platform>")
@@ -83,9 +95,18 @@ def eklenti_sayfa():  # toplantı sayfası açık sekme (çağrı görülmese de
     simdi = time.time(); ls = [x for x in EKLENTI.values() if x.get("sayfa") and simdi - x.get("t_ust", 0) < SINYAL_SN]
     return max(ls, key=lambda x: x["t_ust"]) if ls else None
 import hashlib
-_GENEL_BASLIK = re.compile(r"^(microsoft teams|teams|google meet|meet|zoom|zoom meeting|zoom toplantısı|toplantı|meeting|yok sayılır)?$")
-def baslik_iz(t):  # çağrı başlığının izi (kişi adı olabilir: metin tutulmaz, kısa özet); genel uygulama adı bilinmiyor sayılır
-    t = " ".join(str(t or "").split()).lower()
+# 23 Aralık: masaüstü pencere başlıkları da (genel pencere, kompakt görünüm, paylaşım çubuğu) bilinmiyor sayılır — kimlik kararı yalnız toplantıya özgü başlıkla
+_GENEL_BASLIK = re.compile(r"^(microsoft teams|microsoft teams \(work or school\)|microsoft teams classic|teams|google meet|meet|zoom|zoom meeting|zoom workplace|zoom toplantısı|"
+                           r"zoom meeting controls|toplantı|meeting|yok sayılır|meeting compact view|compact meeting view|toplantı kompakt görünümü|kompakt görünüm|"
+                           r"sharing control bar|paylaşım denetim çubuğu|paylaşım denetimi çubuğu|screen sharing toolbar|ekran paylaşımı araç çubuğu|screen share|ekran paylaşımı|"
+                           r"meeting in progress|toplantı sürüyor|call|calling|arama|aramalar|chat|sohbet|calendar|takvim|activity|etkinlik|new meeting|yeni toplantı)?$")
+def _baslik_norm(t):  # web sekmesi ve masaüstü penceresi aynı toplantıda aynı izi versin: okunmamış sayısı, "Meet - ", "- Zoom", genel parçalar ("Microsoft Teams")
+    t = re.sub(r"^\(\d+\)\s*", "", " ".join(str(t or "").split()).lower())  # ve hesap (e-posta) atılır; masaüstü "Toplantı | Kurum | hesap | Microsoft Teams" → ilk parça
+    t = re.sub(r"^meet\s*[-–—:]\s*", "", t); t = re.sub(r"\s*[-–—]\s*google meet$", "", t); t = re.sub(r"\s*[-–—|]\s*zoom( meeting| workplace)?$", "", t)
+    p = [x.strip() for x in t.split("|") if x.strip() and not _GENEL_BASLIK.match(x.strip()) and "@" not in x]
+    return p[0] if p else ""
+def baslik_iz(t):  # çağrı başlığının izi (kişi adı olabilir: metin tutulmaz, kısa özet); genel uygulama/pencere adı bilinmiyor sayılır
+    t = _baslik_norm(t)
     return None if _GENEL_BASLIK.match(t) else hashlib.sha1(t.encode()).hexdigest()[:12]
 def eklenti_ozet():  # geriye uyum: /status extension, izle DURUM satırı, beta, duman — çağrıdaki sekme, yoksa en taze
     if not EKLENTI: return None
@@ -109,7 +130,9 @@ def toplanti_dis_sinyal():  # ses yardımcısının nabız yanıtı: yalnız ses
 def sinyaller():  # {kaynak: {"platform", "guvenli"}}
     s = {}; e = eklenti_cagri()
     if e: s["eklenti"] = {"platform": e.get("platform") or "bilinmeyen", "guvenli": True, "sekme": e.get("sekme"), "baslik": baslik_iz(e.get("meeting"))}
-    if masaustu_toplantida(): s["masaustu"] = {"platform": MASAUSTU_PLATFORM.get((STATE.get("masaustu") or {}).get("uygulama") or "", "bilinmeyen"), "guvenli": True}
+    if masaustu_toplantida():
+        m = STATE.get("masaustu") or {}  # 23 Aralık: pencere başlığının yalnız izi (relay masaustu_al; metin tutulmaz)
+        s["masaustu"] = {"platform": MASAUSTU_PLATFORM.get(m.get("uygulama") or "", "bilinmeyen"), "guvenli": True, "baslik": m.get("baslik_iz"), "bas_t": m.get("bas_t")}
     a = TOPLANTI.get("aktif"); y = STATE["yerel_ses"]; now = time.time()
     # mikrofonu tutmak tek başına sürdürmez: toplantı uygulaması son SES_SESSIZ_SN'de ses çıkardı ya da son SATIRSIZ_SN'de satır geldi (eski bitiş kuralı;
     # 13 Ekim deneme 8: eklenti sustu, Chrome'daki toplantı sürüyordu)
@@ -138,6 +161,37 @@ def oto_takvim(platform, kesin=False):  # şu an süren ya da ±TAKVIM_PAY_DK i�
         if kesin and not e.get("baglanti"): continue
         ad.append((0 if platform and e.get("platform") == platform else 1, abs((now - b).total_seconds()), e))
     return min(ad, key=lambda t: t[:2])[2] if ad else None
+# 23 Aralık (kök neden 4): takvimde 13:30–14:30 duran ama yapılmamış toplantının adı 14:05'te başka bir toplantıya verildi — oto_takvim yalnız saat penceresine
+# bakıyordu. Kendiliğinden açılan kayıtta ad kanıtla: başlık izi olayın başlığıyla (ya da Meet bağlantısındaki kodla) uyuşuyorsa o olay; başlık biliniyor ama
+# hiçbir olayla uyuşmuyorsa takvim adı verilmez; başlık bilinmiyorsa olay yalnız başlangıcının ±OTO_ESLE_DK içindeyse. oto_takvim (var/yok, Başlat) aynen.
+def _olay_izleri(e):
+    iz = {baslik_iz(e.get("baslik"))}
+    m = re.search(r"meet\.google\.com/([a-z]{3}-[a-z]{4}-[a-z]{3})", str(e.get("baglanti") or "").lower())
+    if m: iz.add(baslik_iz(m.group(1)))
+    return iz - {None}
+def takvim_esle(platform, iz=None, haric=None):  # haric: kimlik değişince kapanan kaydın olayı (biten toplantının adı yenisine verilmez)
+    now = datetime.datetime.now().astimezone(); ad = []
+    for e in (globals().get("TAKVIM_TAM") or {}).values():
+        if e.get("tum_gun") or e.get("reddettin") or (haric and e.get("id") == haric): continue
+        try: b, s = _zaman(e["baslangic"]), _zaman(e["bitis"])
+        except (KeyError, TypeError, ValueError): continue
+        if not (b - datetime.timedelta(minutes=TAKVIM_PAY_DK) <= now <= s + datetime.timedelta(minutes=5)): continue
+        if iz and iz not in _olay_izleri(e): continue
+        if not iz and abs((now - b).total_seconds()) > OTO_ESLE_DK * 60: continue
+        ad.append((0 if platform and e.get("platform") == platform else 1, abs((now - b).total_seconds()), e))
+    return min(ad, key=lambda t: t[:2])[2] if ad else None
+def _takvim_kanit(a, t):  # (ii) ek kanıtı: kaydın takvim olayı t'de bitmiş ya da kayıttan sonra başka bir takvim toplantısı başlamış → gerekçe ya da None
+    tz = globals().get("TAKVIM_TAM") or {}; an = datetime.datetime.fromtimestamp(t).astimezone()
+    e = tz.get(a.get("olay")) if a.get("olay") else None
+    try:
+        if e and _zaman(e["bitis"]) <= an: return "kaydın takvim toplantısı bitti"
+    except (KeyError, TypeError, ValueError): pass
+    for x in tz.values():
+        if x.get("tum_gun") or x.get("reddettin") or x.get("id") == a.get("olay"): continue
+        try: b, s = _zaman(x["baslangic"]), _zaman(x["bitis"])
+        except (KeyError, TypeError, ValueError): continue
+        if b - datetime.timedelta(minutes=TAKVIM_PAY_DK) <= an <= s and b.timestamp() >= a["t0"] - 300: return "başka bir takvim toplantısı başladı"
+    return None
 
 # --- kayıt ---------------------------------------------------------------------------------------------------------------------------------------------------
 def toplanti_durum(): return (TOPLANTI.get("aktif") or {}).get("durum") or "bos"
@@ -154,11 +208,12 @@ def gorunen_dosya():  # pano ve kartlar: süren toplantı, yoksa yeni biten (öz
     return o["dosya"] if o and not o.get("ozet") and time.time() - (o.get("t_kapanis") or 0) < GOSTER_SN else None
 def toplanti_anahtar(): return (TOPLANTI.get("aktif") or {}).get("id") or "-"  # Whisper parçasının toplantısı (küme/ad sıfırlama)
 def _ad_temiz(s): return " ".join(str(s or "").split())[:200]
-def _kayit_ac(kaynak, platform, guvenli, olay=None, konu=None, platform_kaynak=None):  # LOCK içinde; dosya burada bir kez açılır
+def _kayit_ac(kaynak, platform, guvenli, olay=None, konu=None, platform_kaynak=None, sinyal=None, haric_olay=None):  # LOCK içinde; dosya burada bir kez açılır
     now = time.time(); b = _elle_baslat(now) if konu is None else None
     if konu is None and b: konu = b["konu"]
     if b and not olay and b.get("olay"): olay = takvim_olay(str(b["olay"]))
-    o = olay if olay is not None else oto_takvim(platform)
+    if sinyal is None and kaynak in ("eklenti", "masaustu"): sinyal = sinyaller().get(kaynak)
+    o = olay if olay is not None else takvim_esle(platform, (sinyal or {}).get("baslik"), haric_olay)  # 23 Aralık: kanıtlı eşleşme (başlık izi ya da başlangıca yakınlık)
     if not olay and konu and o and _ad_temiz(o.get("baslik")) != _ad_temiz(konu) and not (b or {}).get("olay"): o_ad = None
     else: o_ad = (o or {}).get("baslik")
     if o and o.get("baglanti") and url_platform(o["baglanti"]): platform, platform_kaynak = url_platform(o["baglanti"]), "takvim"
@@ -181,7 +236,8 @@ def _kayit_ac(kaynak, platform, guvenli, olay=None, konu=None, platform_kaynak=N
          "platform_kaynak": platform_kaynak or (kaynak if platform and platform != "bilinmeyen" else None), "kaynak": kaynak, "olay": (o or {}).get("id"),
          "t0": now, "t_sinyal": now, "t_satir": 0.0, "t_bitis": None, "t_kapanis": None, "satir": 0, "gec_atilan": 0, "kaynaklar": {kaynak: now},
          "guvenli": bool(guvenli), "oturum": False, "karar": False, "neden": None, "haric": haric, "oner": None, "bitis_neden": None, "elle": False, "cikis": False, "sekmeler": [], "basliklar": []}
-    _sekme_isle(a, (sinyaller() if kaynak == "eklenti" else {}).get("eklenti"))
+    _kimlik_alan(a)
+    if sinyal and kaynak in ("eklenti", "masaustu"): _benimse(a, kaynak, sinyal, now)
     if b: b["kayit"] = a["id"]
     TOPLANTI["aktif"] = a
     if "yanki_toplanti_sifirla" in globals(): yanki_toplanti_sifirla(a["id"])  # 16 Aralık: YANKI sayacı toplantıya özgü (whisper-hat.py YANKI_TP)
@@ -200,7 +256,8 @@ def _gecis(a, d, neden=None):
     print(f"TOPLANTI: {eski} → {d}" + (f" ({neden})" if neden else "") + f" · {a['dosya']}"); _durum_yaz()
 def _kapat(a, neden):  # LOCK içinde: bitti → boş
     a["durum"] = "bitti"; a["t_kapanis"] = time.time(); a["bitis_neden"] = a.get("bitis_neden") or neden
-    TOPLANTI["onceki"] = a; TOPLANTI["aktif"] = None
+    TOPLANTI["onceki"] = a
+    if TOPLANTI.get("aktif") is a: TOPLANTI["aktif"] = None
     STATE["toplanti_bitti"] = {"file": a["dosya"], "t": datetime.datetime.now().isoformat(timespec="seconds"), "neden": a["bitis_neden"]}
     print(f"TOPLANTI: bitti ({a['bitis_neden']}) · {a['dosya']} · {a['satir']} satır" + (f" · {a['gec_atilan']} geç satır yazılmadı" if a["gec_atilan"] else ""))
     if globals().get("SESLI", {}).get("acik"):  # sesli çeviri toplantıyla kapanır
@@ -232,24 +289,111 @@ def _sekme_isle(a, e):  # kayda ait eklenti sekmeleri ve çağrı başlığı iz
     for k, v in (("sekmeler", e["sekme"]), ("basliklar", e.get("baslik"))):
         ls = a.get(k) or []
         if v and v not in ls: a[k] = (ls + [v])[-8:]
-def _yeni_cagri(a, s, now):  # bitiyor'daki kayda gelen güvenli sinyal başka bir çağrı mı (eklentinin başka sekmesi + başka başlık)
-    e = s.get("eklenti")
-    if not e or not e.get("sekme") or "masaustu" in s: return False  # masaüstü/ses sinyali ayırt edilmez (web↔masaüstü geçişi aynı toplantı)
-    sk = a.get("sekmeler") or []
-    if not sk or e["sekme"] in sk: return False  # kayıt eklentisiz açıldı ya da aynı sekme (yenileme, kısa kopma; başlık değişse de)
-    bs = a.get("basliklar") or []
-    if e.get("baslik") and bs: return e["baslik"] not in bs
-    return now - (a.get("t_bitis") or now) >= YENI_CAGRI_SN
+# --- toplantı kimliği (23 Aralık; kök neden 1–3) -----------------------------------------------------------------------------------------------------------
+_GUV = ("eklenti", "masaustu")
+def _kimlik(k, v):  # güvenli sinyalin kaynak kimliği: eklenti sekmesi ya da masaüstü uygulaması
+    return ("e:" + str(v["sekme"])) if k == "eklenti" and v.get("sekme") else "masaustu" if k == "masaustu" else None
+def _kimlik_alan(a):  # eski kayıtta (toplanti.json, eski sürüm) eksik alanlar
+    a.setdefault("kendi", ["e:" + x for x in a.get("sekmeler") or []] + (["masaustu"] if a.get("kaynak") == "masaustu" else []))
+    for k in ("kaynak_ilk", "kaynak_son", "kesik", "aday"): a.setdefault(k, {})
+    a.setdefault("yoksay", []); a.setdefault("basliklar", []); a.setdefault("sekmeler", [])
+def _benimse(a, k, v, now):  # sinyal kaydın kendi kaynağı olur (aynı toplantı)
+    _kimlik_alan(a); idn = _kimlik(k, v)
+    if not idn: return
+    if idn not in a["kendi"]: a["kendi"] = (a["kendi"] + [idn])[-8:]
+    a["kaynak_ilk"][idn] = now; a["kesik"].pop(idn, None); a["aday"].pop(idn, None)
+    a["kaynak_son"][idn] = max(a["kaynak_son"].get(idn, 0), _kaynak_son_t(idn))
+    if k == "eklenti": _sekme_isle(a, v)
+    elif v.get("baslik") and v["baslik"] not in a["basliklar"]: a["basliklar"] = (a["basliklar"] + [v["baslik"]])[-8:]
+def _kaynak_son_t(idn):  # kaynağın en son "toplantıdayım" dediği gerçek an (bayat sinyal penceresi değil; 23 Aralık: kapanan sekme 30 sn daha çağrıda görünüyordu)
+    if idn == "masaustu":
+        m = STATE.get("masaustu") or {}
+        return (m.get("t") or 0) if m.get("toplantida") else (m.get("bitti_t") or 0)
+    x = EKLENTI.get(idn[2:]) or {}
+    return max(x.get("t_call") or 0, x.get("t_panel") or 0, x.get("t_captions") or 0, (x.get("t_ust") or 0) if x.get("sayfa") and not x.get("yok_bitti") else 0)
+def _kaynak_canli(idn, now):
+    if idn == "masaustu": return masaustu_toplantida()
+    x = EKLENTI.get(idn[2:]); return bool(x) and not x.get("yok_bitti") and _eklenti_cagrida(x, now)
+def _ek_kanit(a, k, v, aday, son):  # (ii) kaydın kendi kaynakları bitti, sonra başka kaynak başladı: başka toplantı olduğuna ek kanıt → gerekçe ya da None
+    if v.get("platform") not in (None, "bilinmeyen") and a.get("platform") not in (None, "bilinmeyen") and v["platform"] != a["platform"]: return "platform farklı"
+    if k == "eklenti" and any(x.startswith("e:") for x in a["kendi"]) and a["durum"] in ("bitiyor", "bitti") and aday - (a.get("t_bitis") or aday) >= YENI_CAGRI_SN:
+        return "başka sekmede başka bir çağrı"  # 3 Kasım kuralı: başlıksız başka sekme bitiyor'dan YENI_CAGRI_SN sonra
+    return _takvim_kanit(a, aday)
+def _kimlik_degisti(a, s, now):  # a'nın kimliğine göre s'de başka bir toplantı var mı → {"kaynak", "sinyal", "t" (geçiş anı), "neden"} ya da None
+    # Yan etki: kanıtla aynı toplantı olduğu anlaşılan sinyal benimsenir (kendi kaynağı olur); kararı bekleyen sinyal a["aday"]'da durur.
+    _kimlik_alan(a); m = STATE.get("masaustu") or {}
+    for idn in a["kendi"]:
+        a["kaynak_son"][idn] = max(a["kaynak_son"].get(idn, 0), _kaynak_son_t(idn))
+        # masaüstü: menü uygulaması "toplantı yok" dedi (ses sürdüğü için toplantıda sayılsa da) → kesinti
+        if not _kaynak_canli(idn, now) or (idn == "masaustu" and (m.get("kesik_t") or 0) > a["kaynak_ilk"].get(idn, 0)): a["kesik"].setdefault(idn, now)
+    gor = {_kimlik(k, v) for k, v in s.items() if k in _GUV}
+    a["yoksay"] = [y for y in a["yoksay"] if y in gor]  # önceki kaydın hâlâ görünen kaynağı: kaybolunca bırakılır
+    for idn in [x for x in a["aday"] if x not in gor]: a["aday"].pop(idn, None)
+    for k, v in s.items():
+        idn = _kimlik(k, v)
+        if k not in _GUV or not idn or idn in a["yoksay"]: continue
+        iz = v.get("baslik"); izler = a["basliklar"]
+        if idn in a["kendi"] and idn not in a["kesik"]:  # kesintisiz kendi kaynağı: başlık değişse de aynı toplantı
+            if iz and iz not in izler: a["basliklar"] = (izler + [iz])[-8:]
+            continue
+        aday = a["aday"].setdefault(idn, now if idn in a["kendi"] else min(now, v.get("bas_t") or now))
+        diger = [x for x in a["kendi"] if x != idn]
+        son = max([a["kaynak_son"].get(x, 0) for x in diger] or [0])
+        ortusuyor = bool(diger) and son >= aday  # kaydın başka kaynağı yeni kaynak başladıktan sonra da "toplantıdayım" dedi (gerçek nabız zamanı)
+        bekle = any(_kaynak_canli(x, now) for x in diger) and now - aday < KANIT_BEKLE_SN  # eski kaynak bayat pencerede: nabzı beklenir
+        if iz and izler and iz not in izler:  # (i) başlık kanıtı — süren kayıtta kaynaklar örtüşmüyorsa; elle bitirilmiş kayıtta (kilit) hemen
+            if not (a["durum"] == "bitti" or a.get("elle")):
+                if ortusuyor: _benimse(a, k, v, now); continue  # iki kaynak aynı anda çağrıda: aynı toplantı sayılır (iki ayrı çağrı ayırt edilemez)
+                if bekle: continue
+            return {"kaynak": k, "sinyal": v, "t": aday, "neden": "başka sekmede başka bir çağrı" if k == "eklenti" and idn not in a["kendi"] else "başka başlıklı toplantı"}
+        if (iz and iz in izler) or idn in a["kendi"] or not diger: _benimse(a, k, v, now); continue  # başlık aynı / kendi kaynağı döndü / kaydın başka güvenli kaynağı yok
+        if ortusuyor: _benimse(a, k, v, now); continue  # kaynaklar örtüşüyor: aynı toplantı (web ↔ masaüstü)
+        if bekle: continue
+        neden = _ek_kanit(a, k, v, aday, son)
+        if neden: return {"kaynak": k, "sinyal": v, "t": aday, "neden": neden}
+        _benimse(a, k, v, now)
+    return None
+def _bekleyen(a, s):  # kararı bekleyen ya da yok sayılan güvenli sinyal durum akışına girmez (eski kaydı sürdürmez, kayda eklenmez)
+    if not a or not a.get("kendi"): return s
+    return {k: v for k, v in s.items() if k not in _GUV or _kimlik(k, v) in a["kendi"]}
+def _yeni_aday(a, s):  # ingest'ten: s'de kaydın kendi kaynağı olmayan güvenli sinyal var mı (o zaman satırdan önce toplanti_bak koşar)
+    if not a: return False
+    _kimlik_alan(a)
+    return any(k in _GUV and _kimlik(k, v) and (_kimlik(k, v) not in a["kendi"] or _kimlik(k, v) in a["kesik"]) and _kimlik(k, v) not in a["yoksay"] for k, v in s.items())
+def _devret(a, d, now):  # LOCK içinde: a başka toplantıya geçildiği için kapanır; geçiş anından önce konuşulmuş satır için devir penceresi açılır
+    print(f"TOPLANTI: {d['neden']} — yeni toplantı ({a['dosya']} kapanıyor; geçiş {datetime.datetime.fromtimestamp(d['t']).strftime('%H:%M:%S')})")
+    a["t_bitis"] = min(a.get("t_bitis") or d["t"], d["t"])
+    a["bitis_neden"] = a["bitis_neden"] if a["durum"] == "bitiyor" and a.get("elle") else "yeni toplantı"
+    yoksay = [x for x in a.get("kendi") or [] if x != _kimlik(d["kaynak"], d["sinyal"])]  # eski kaydın kaynakları (bayat sekme) yeni kaydı ne sürdürür ne böler
+    _kapat(a, "yeni toplantı"); a["devir"] = {"t": d["t"], "son": now + KUYRUK_BEKLE_SN, "bos_t": None, "yazilan": 0}
+    return yoksay
 def _kuyruk_bos(t):  # Whisper kuyruğunda t'den önce başlamış (bas-konuş dışı) parça yok
     try: return not any(not x.get("bas") and not x.get("isinma") and x.get("t0", 0) <= t for x in list(WH_Q.queue))
     except Exception: return True
 
+def _devir_bak(now):  # LOCK içinde: önceki kaydın devir penceresi Whisper kuyruğunda geçişten önceki parça kalmayınca (DEVIR_PAY_SN sonra) ya da KUYRUK_BEKLE_SN'de kapanır
+    o = TOPLANTI.get("onceki"); dv = (o or {}).get("devir")
+    if not dv: return
+    if _kuyruk_bos(dv["t"]): dv["bos_t"] = dv["bos_t"] or now
+    else: dv["bos_t"] = None
+    if (dv["bos_t"] and now - dv["bos_t"] >= DEVIR_PAY_SN) or now > dv["son"]:
+        o.pop("devir", None); print(f"TOPLANTI: devir penceresi kapandı · {o['dosya']} · geçişten sonra gelen {dv['yazilan']} satır eskiye yazıldı")
+def _kilit_bekleyen_at(k, neden):  # kilitte bekleyen satırlar yeni kayıt açılmadan düştü: günlüğe ve sayaca
+    n = len(k.get("bekleyen") or [])
+    if not n: return
+    ka = k.get("kayit") or {}; ka["kilitte_atilan"] = (ka.get("kilitte_atilan") or 0) + n
+    print(f"KİLİTTE SATIR: elle bitirilen toplantıdan ({ka.get('dosya')}) sonra gelen {n} satır yazılmadı ({neden}; toplam {ka['kilitte_atilan']})"); k["bekleyen"] = []
+def kilit_kaldir(neden):  # LOCK içinde: elle bitirme kilidi Başlat'la kalkar; bekleyen satır sessizce kaybolmaz
+    k = TOPLANTI.get("kilit"); TOPLANTI["kilit"] = None
+    if k: _kilit_bekleyen_at(k, neden)
 def toplanti_bak():  # LOCK içinde; geçişleri yapar, LOCK dışında koşacak işleri (oturum, öneri, hızlı özet) döndürür
-    now = time.time(); s = sinyaller(); a = TOPLANTI["aktif"]; sonra = []
-    STATE["extension"] = eklenti_ozet()
-    if a and a["durum"] == "bitiyor" and not a["elle"] and _yeni_cagri(a, s, now):  # hızlı özet bitiyor'a geçerken tetiklendi
-        print(f"TOPLANTI: bitiyor'dayken başka sekmede başka bir çağrı — yeni toplantı ({a['dosya']} kapanıyor)")
-        _kapat(a, "yeni çağrı"); a = None
+    now = time.time(); s = sinyaller(); a = TOPLANTI["aktif"]; sonra = []; tercih = None
+    STATE["extension"] = eklenti_ozet(); _devir_bak(now)
+    if a:
+        d = _kimlik_degisti(a, s, now)
+        if d:  # 23 Aralık: başka toplantı — eski kayıt kapanır (devir penceresiyle), yenisi bu sinyalle açılır
+            tercih = dict(d, yoksay=_devret(a, d, now), haric_olay=a.get("olay")); a = None
+        else: s = _bekleyen(a, s)
     if a:
         guvenli = any(v["guvenli"] for v in s.values())
         for k in s:
@@ -259,7 +403,6 @@ def toplanti_bak():  # LOCK içinde; geçişleri yapar, LOCK dışında koşacak
             p = next((v["platform"] for v in s.values() if v["platform"] != "bilinmeyen"), None)
             if p: a["platform"], a["platform_kaynak"] = p, next(k for k, v in s.items() if v["platform"] == p); print(f"TOPLANTI: platform {PLATFORM_AD.get(p, p)} ({a['platform_kaynak']})")
         d = a["durum"]
-        if d != "bitiyor" or guvenli: _sekme_isle(a, s.get("eklenti"))
         if d == "algilandi":
             if a["kaynak"] == "başlat": _baslat_sekme_iz(a, now)
             if guvenli or a["satir"]: _gecis(a, "suruyor", "güvenli sinyal" if guvenli else "ilk satır")
@@ -278,15 +421,25 @@ def toplanti_bak():  # LOCK içinde; geçişleri yapar, LOCK dışında koşacak
             a["_bak"] = True; sonra.append(lambda a=a: _oto_oturum(a, {"guvenli": True}, _baslatla(a)))
         return sonra
     k = TOPLANTI.get("kilit")
-    if k and s and _yeni_cagri(dict(k, t_bitis=k["t"]), s, now):  # 3 Kasım: başka sekmedeki başka çağrı kilide takılmaz (ardışık toplantı)
-        print("TOPLANTI: elle bitirilen toplantıdan sonra başka sekmede başka bir çağrı — yeni toplantı"); TOPLANTI["kilit"] = k = None
+    if k and s and not tercih:  # 23 Aralık: kilit kimliğe bağlı — elle bitirilen toplantının kimliğinden farklı güvenli sinyal kilidi hemen kaldırır
+        d = _kimlik_degisti(k["kayit"], s, now)
+        if d:
+            print(f"TOPLANTI: elle bitirilen toplantıdan sonra {d['neden']} — kilit kalktı, yeni toplantı"); TOPLANTI["kilit"] = None
+            tercih = dict(d, yoksay=[x for x in k["kayit"].get("kendi") or [] if x != _kimlik(d["kaynak"], d["sinyal"])], bekleyen=k.get("bekleyen") or [], haric_olay=k["kayit"].get("olay")); k = None
     if k:  # elle bitirildi: aynı sinyal kesilene (10 sn) ya da BITIR_KILIT_SN dolana dek yeniden açılmaz
         if s: k["t_sinyal"] = now
+        bk = k.get("bekleyen") or []
+        while bk and now - bk[0][0] > BITIR_KILIT_SN: _kilit_bekleyen_at({"kayit": k["kayit"], "bekleyen": [bk.pop(0)]}, "bekleme süresi doldu")
         if now - k["t_sinyal"] < 10 and now - k["t"] < BITIR_KILIT_SN: return sonra
         TOPLANTI["kilit"] = None
+        if not s or gizli_acik(): _kilit_bekleyen_at(k, "sinyal kesildi, yeni kayıt açılmadı")
+        else: tercih = {"bekleyen": bk}
     if not s or gizli_acik():
         _teshis(None); return sonra
-    guv = next((k_ for k_ in ("eklenti", "masaustu") if k_ in s), None)
+    tk = (tercih or {}).get("kaynak")
+    guv = tk if tk in s else next((k_ for k_ in ("eklenti", "masaustu") if k_ in s and _kimlik(k_, s[k_]) not in (tercih or {}).get("yoksay", [])), None) \
+        or next((k_ for k_ in ("eklenti", "masaustu") if k_ in s), None)
+    b = o = None
     if guv: kaynak, platform, guvenli = guv, s[guv]["platform"], True
     else:
         # yalnız mikrofon (eklenti çağrı/toplantı sekmesi yok): 28 Ekim — takvim/Başlat yoksa da dosya ve döküm açılır (S162: sormadan), Claude oturumu
@@ -294,7 +447,15 @@ def toplanti_bak():  # LOCK içinde; geçişleri yapar, LOCK dışında koşacak
         if konus_mikrofonu(now): return sonra  # panodaki Konuş mikrofonu toplantı değil
         b = _elle_baslat(now); o = oto_takvim(None)
         kaynak, platform, guvenli = "ses", s["ses"]["platform"], bool(b)
-    a = _kayit_ac(kaynak, platform, guvenli); sonra.append(modelleri_isit)  # mrt 28 Ekim B1: Whisper toplantı başında açılsın (bitince açılıyordu)
+    a = _kayit_ac(kaynak, platform, guvenli, sinyal=(tercih or {}).get("sinyal") if guv and guv == tk else None, haric_olay=(tercih or {}).get("haric_olay")); sonra.append(modelleri_isit)  # mrt 28 Ekim B1: Whisper toplantı başında açılsın (bitince açılıyordu)
+    if tercih:
+        a["yoksay"] = list(tercih.get("yoksay") or [])
+        if tercih.get("t"): a["t_kabul"] = min(tercih["t"], a["t0"])  # geçiş anından sonra konuşulmuş (gecikmeli) satır yeni kayda
+        bk = tercih.get("bekleyen") or []
+        if bk:  # kilitte bekleyen satırlar yeni kayda (ingest LOCK dışında yeniden koşar)
+            a["t_kabul"] = min([a.get("t_kabul") or a["t0"]] + [x[1] for x in bk]); a["kilit_bekleyen"] = len(bk)
+            print(f"TOPLANTI: kilitte bekleyen {len(bk)} satır yeni toplantıya yazılıyor")
+            sonra.append(lambda bk=bk: [ingest(p) for _, _, p in bk])
     _teshis(a, s)
     if guvenli: _gecis(a, "suruyor", "güvenli sinyal")
     if guvenli or b or o: a["_bak"] = True; sonra.append(lambda a=a: _oto_oturum(a, {"guvenli": a["guvenli"]}, _baslatla(a)))
@@ -320,22 +481,25 @@ def _alt_satir(kaynak):  # altyazı/döküm satırı ve eklentinin bir sekmesi s
     # 13 Kasım: masaüstü Teams altyazısı (menü uygulaması, masaustu-altyazi.py) da sayılır — menü uygulaması toplantıyı görüyor ve altyazı satırı taze
     return kaynak in ("captions", "transcript") and (any(time.time() - x["seen"] < SINYAL_SN for x in EKLENTI.values())
                                                      or (kaynak == "captions" and "masaustu_altyazi_taze" in globals() and masaustu_altyazi_taze() and masaustu_toplantida()))
-def toplanti_satir(t, icerik=True, kaynak=None):  # LOCK içinde; satırın yakalandığı ana göre hedef kayıt → (dosya, kayit) ya da (None, None) (yazılmaz)
+def toplanti_satir(t, icerik=True, kaynak=None, p=None):  # LOCK içinde; satırın konuşulduğu ana göre hedef kayıt → (dosya, kayit) ya da (None, None) (yazılmaz)
     now = time.time(); t = t or now; a = TOPLANTI["aktif"]
-    if a and a["durum"] == "bitiyor" and icerik and not a["elle"] and _yeni_cagri(a, sinyaller(), now):  # yeni çağrının satırı eski kaydı sürdürmesin
+    if a and icerik and _yeni_aday(a, sinyaller()):  # başka toplantının satırı eski kaydı sürdürmesin: önce kimlik
         for f in toplanti_bak(): threading.Thread(target=f, daemon=True).start()
         a = TOPLANTI["aktif"]
     o = TOPLANTI.get("onceki")
     if not a and icerik and not gizli_acik():  # satırın kendisi sinyaldir (eklenti satırı, sesten satır)
         for f in toplanti_bak(): threading.Thread(target=f, daemon=True).start()
-        a = TOPLANTI["aktif"]
+        a = TOPLANTI["aktif"]; o = TOPLANTI.get("onceki")
         if not a and not TOPLANTI.get("kilit"):
             alt = _alt_satir(kaynak)  # eklentinin altyazı/döküm satırı: toplantı kesin (28 Ekim: call=false iken de)
             a = _kayit_ac("altyazı" if alt else "satır", (eklenti_cagri() or eklenti_ozet() or {}).get("platform") or "bilinmeyen", alt)
             threading.Thread(target=modelleri_isit, daemon=True).start()
-    if a and t >= a["t0"] - ON_PAY_SN:
+    dv = (o or {}).get("devir")
+    if dv and icerik and o["t0"] - ON_PAY_SN <= t < dv["t"]:  # 23 Aralık: geçişten önce konuşulmuş, gecikmeli gelen satır eski toplantıya (devir penceresi)
+        o["satir"] += 1; dv["yazilan"] += 1; return o["dosya"], o
+    if a and (t >= a["t_kabul"] if a.get("t_kabul") else t >= a["t0"] - ON_PAY_SN):  # kimlik geçişinde ön pay yok: geçişten önceki an eski toplantınındır
         if icerik:
-            a["t_satir"] = now; a["satir"] += 1
+            a["t_satir"] = max(a["t_satir"], min(t, now)); a["satir"] += 1  # 23 Aralık: tazelik konuşulma anıyla (36–43 sn gecikmeli satır bitmiş kaydı canlı tutmasın)
             if _alt_satir(kaynak): a["kaynaklar"]["altyazi"] = now; a["guvenli"] = True
             ilk = a["durum"] == "algilandi"
             if not a["karar"] and not a.get("_bak") and (a["guvenli"] or (ilk and a.get("oner_satirla"))):  # altyazı geldi → oturum; yalnız ses → ilk satırda öneri
@@ -348,6 +512,10 @@ def toplanti_satir(t, icerik=True, kaynak=None):  # LOCK içinde; satırın yaka
         o["gec_atilan"] += 1
         print(f"GEÇ SATIR: bitmiş toplantının ({o['dosya']}) satırı {round(now - t)} sn gecikmeli geldi — yazılmadı (toplam {o['gec_atilan']})"); return None, None
     if a: return a["dosya"], a  # zamanı aralık dışında (saat kayması): süren toplantıya
+    k = TOPLANTI.get("kilit")
+    if k and icerik and p is not None:  # 23 Aralık: elle bitirme kilidinde gelen satır atılmaz — yeni kayıt açılırsa ona yazılır (toplanti_bak), açılmazsa günlüğe
+        if sinyaller(): k.setdefault("bekleyen", []).append((now, t, p)); return None, None
+        _kilit_bekleyen_at(dict(k, bekleyen=[(now, t, p)]), "toplantı sinyali yok")
     return None, None
 def toplanti_cikis(neden):  # açık çıkış (eklenti çağrı → yok, masaüstü toplantıda → yok): LOCK içinde
     a = TOPLANTI["aktif"]
@@ -363,7 +531,9 @@ def toplanti_bitir(neden, dosya=None):  # elle: özet hazır, toplantı oturumu 
         a["elle"] = True; a["ozet"] = neden == "özet hazır"
         if a["durum"] != "bitiyor": _gecis(a, "bitiyor", neden)
         else: a["bitis_neden"] = neden
-        TOPLANTI["kilit"] = {"t": time.time(), "t_sinyal": time.time(), "sekmeler": list(a.get("sekmeler") or []), "basliklar": list(a.get("basliklar") or [])}
+        # 23 Aralık: kilit kimliğe bağlı (kaydın kendisi tutulur: kaynakları, başlık izleri); o anda başka kimlikli güvenli sinyal varsa kilit konmaz — o yeni toplantıdır
+        if _kimlik_degisti(a, sinyaller(), time.time()): print("TOPLANTI: elle bitirildi ama başka bir toplantının sinyali var — kilit konmadı")
+        else: TOPLANTI["kilit"] = {"t": time.time(), "t_sinyal": time.time(), "kayit": a, "bekleyen": []}
         for f in toplanti_bak(): threading.Thread(target=f, daemon=True).start()
     return True
 def toplanti_baslatta(konu, olay, platform, baglanti):  # baslat()'tan (LOCK dışında): kayıt yoksa açar, sürüyorsa katılır, bitiyorsa konuya göre
@@ -376,7 +546,7 @@ def toplanti_baslatta(konu, olay, platform, baglanti):  # baslat()'tan (LOCK dı
             b = STATE.get("baslatma") or {}
             if b.get("konu") and not b.get("kayit"): b["kayit"] = a["id"]
             return a
-        TOPLANTI["kilit"] = None
+        kilit_kaldir("yeni Başlat")
         p = platform or url_platform(baglanti) or "bilinmeyen"
         a = _kayit_ac("başlat", p, True, olay=olay, konu=None if olay and _ad_temiz(olay.get("baslik")) == _ad_temiz(konu) else konu,
                          platform_kaynak="başlat" if p != "bilinmeyen" else None)
@@ -481,7 +651,7 @@ def oto_karar(x, durum):  # eylem_karar'dan: Onayla → baslat; Reddet → bu to
 
 # --- görünüm ve kalıcılık ------------------------------------------------------------------------------------------------------------------------------------
 _KAYIT_ALAN = ("id", "durum", "ad", "ad_kaynak", "dosya", "platform", "platform_kaynak", "kaynak", "olay", "t0", "t_sinyal", "t_satir", "t_bitis", "t_kapanis",
-               "satir", "gec_atilan", "guvenli", "oturum", "karar", "neden", "bitis_neden", "elle", "cikis", "ozet", "sekmeler", "basliklar")
+               "satir", "gec_atilan", "guvenli", "oturum", "karar", "neden", "bitis_neden", "elle", "cikis", "ozet", "sekmeler", "basliklar", "kendi", "t_kabul", "kilitte_atilan")
 def _kayit_dis(a): return {k: a.get(k) for k in _KAYIT_ALAN} if a else None
 def toplanti_view():  # /status toplanti — pano yalnız buna bakar
     a = TOPLANTI.get("aktif"); o = TOPLANTI.get("onceki"); now = time.time()
@@ -519,7 +689,8 @@ def toplanti_kur():  # aktarıcı açılırken: süren kayıt ≤ 5 dk önce yaz
         for k in ("satir", "gec_atilan"): a[k] = a.get(k) or 0
         for k in ("t0", "t_sinyal", "t_satir"): a[k] = a.get(k) or 0.0
         for k in ("sekmeler", "basliklar"): a[k] = list(a.get(k) or [])
-        return a
+        if a.get("kendi") is None: a.pop("kendi", None)
+        _kimlik_alan(a); return a
     TOPLANTI["onceki"] = kayit(d.get("onceki")); a = kayit(d.get("aktif")); now = time.time()
     if a and a["durum"] in ("algilandi", "suruyor", "bitiyor") and now - float(d.get("t") or 0) < 300 and os.path.exists(os.path.join(BASE, a["dosya"])):
         a.update(durum="bitiyor", t_bitis=now, t_sinyal=now, bitis_neden="aktarıcı yeniden başladı", elle=False, cikis=False, karar=True)

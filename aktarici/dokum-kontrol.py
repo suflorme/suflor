@@ -263,6 +263,9 @@ def dk_plan_uret(md, kaydet=True, kl=None):  # → plan sözlüğü ya da None (
     if kaydet: _so_yaz(os.path.join(kl, DK_PLAN), json.dumps(plan, ensure_ascii=False), 0o600)
     return plan
 # --- kayıtlı durum ve bitirme -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+def _dk_baslik(ad):  # 23 Aralık: listede canlı dökümün kendi başlığı (sonradan düzeltilen ad: "Executive Planning" → "Dev Standup"); yoksa dosya adından
+    d = _ar_oku(ad + ".md") if "_ar_oku" in globals() else None
+    return (d or {}).get("baslik") or ad[16:].replace("-", " ") or ad
 def dk_durum_oku(kl):
     d = _dk_json(os.path.join(kl, DK_DURUM), {}); d = d if isinstance(d, dict) else {}
     return {"dinlenen": [x for x in (d.get("dinlenen") or []) if isinstance(x, str)], "duz": {k: v for k, v in (d.get("duz") or {}).items() if isinstance(k, str) and isinstance(v, str)},
@@ -461,7 +464,7 @@ def dk_liste(bugun=None):  # → [{ad, tarih, satir, oncelikli, dinlenen, duzelt
         d = dk_durum_oku(kl); n_on = len(plan.get("oncelikli") or []); din = set(d["dinlenen"])
         try: yas = (bugun - datetime.date.fromisoformat(ad[:10])).days
         except ValueError: yas = None
-        out.append({"yas_gun": yas, "geride": bool(not d["bitti"] and yas is not None and yas > sinir), "kapatma": d["kapatma"], **{"ad": ad, "baslik": ad[16:].replace("-", " ") or ad, "tarih": ad[:10], "saat": ad[11:13] + ":" + ad[13:15] if re.match(r"\d{4}-\d\d-\d\d-\d{4}", ad) else "", "satir": len(plan["satirlar"]), "oncelikli": n_on,
+        out.append({"yas_gun": yas, "geride": bool(not d["bitti"] and yas is not None and yas > sinir), "kapatma": d["kapatma"], **{"ad": ad, "baslik": _dk_baslik(ad), "tarih": ad[:10], "saat": ad[11:13] + ":" + ad[13:15] if re.match(r"\d{4}-\d\d-\d\d-\d{4}", ad) else "", "satir": len(plan["satirlar"]), "oncelikli": n_on,
                     "oncelikli_dinlenen": len(set(plan.get("oncelikli") or []) & din), "dinlenen": len(din), "duzeltme": len(d["duz"]), "tahmin_dk": (plan.get("tahmin_dk") or {}).get("oncelikli"), "bitti": d["bitti"],
                     "hakem": bool(plan.get("hakem")), "teams": bool(plan.get("teams")), "claude_meetings": bool(plan.get("claude_meetings"))}})
     return out
