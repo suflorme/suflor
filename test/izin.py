@@ -87,6 +87,8 @@ try:
     ok(f"cevap yok → zaman_asimi ({y.get('karar')}, {time.time() - t:.1f} sn)", y.get("karar") == "zaman_asimi" and time.time() - t < 5)
     ok("süresi dolan kart panoda kapanır (v0.112.2: onaylanırsa bekleyen yoktu, ikinci kart açılıyordu)", not izin_kartlari())
     for c in izin_kartlari(): uc("/card-ack", {"id": c["id"], "status": "reddedildi"}, koken=PANO)
+    # v0.277.1 (kullanıcı, 28 Aralık): toplantı oturumunun araç izni toplantı dışında da (rapor hazırlanırken) sesle sorulmaz — yalnız kart
+    ok("araç izni sesle sorulmaz, yalnız kart (v0.277.1)", "İZİN: arac onay bekliyor (kart)" in L() and "İZİN: arac onay bekliyor (kart + sesli)" not in L())
     # v0.112.2: kartta komut/JSON yok, düz cümle (kullanıcı: "kodu göstermenin anlamı yok")
     def kart_metni(govde):
         karar_ver("reddedildi", 0.8); t_ = {}

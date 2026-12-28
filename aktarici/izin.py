@@ -133,7 +133,9 @@ def izin_arac(p):
         try: kc = topo_chrome_karar(str(p.get("ad") or ""), p.get("girdi"))
         except Exception: kc = None
         if kc: return {"ok": True, "id": None, "karar": "onaylandi" if kc == "allow" else "reddedildi", "arka": arka}
-    iid = izin_iste("arac", izin_metni(p.get("ad") or arac, p.get("girdi"), p.get("aciklama")), {"arac": arac, "ozet": ozet}, oturum=arka)  # komut yalnız ayrıntıda/kayıtta
+    # v0.277.1 (kullanıcı, 28 Aralık: "toplantı bitince «şunu yapmak istiyorum..» şeklinde sesli soruya gerek yok, sadece onay kutusu"): toplantı oturumunun
+    # araç izni hiçbir zaman sesle sorulmaz — yalnız kart / Claude bölümünde Onayla-Reddet (toplantı bittikten sonra rapor hazırlanırken de).
+    iid = izin_iste("arac", izin_metni(p.get("ad") or arac, p.get("girdi"), p.get("aciklama")), {"arac": arac, "ozet": ozet}, sesli=False, oturum=arka)  # komut yalnız ayrıntıda/kayıtta
     if not iid: return {"ok": False, "err": "eylem"}
     k = izin_bekle(iid, min(IZIN_BEKLE_SN, float(p.get("bekle") or IZIN_BEKLE_SN)))
     return {"ok": True, "id": iid, "karar": k, "arka": arka}
