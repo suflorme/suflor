@@ -25,8 +25,8 @@ kurallar aynen geçerlidir; bu dosya onları değiştirmez.
   kart sırası o sürede bekler.
 
 ## 3. Sohbet disiplini (ayrıntı)
-Kişilik dosyasında `gorev_cikar: evet` olan asistan (kişisel asistan) kullanıcının adsız iş sözünü ve toplantıda kimsenin üstlenmediği işi kendisi de onay kartıyla önerir (kartta "Öneri: …").
-Sen izliyorsan önce sen yap: asistan 30 sn bekler, o arada iş açtıysan öneri açılmaz. `ilet` "yinelenmedi" derse öneri kartı zaten panodadır: yeni kart açma.
+Kişilik dosyasında `gorev_cikar: evet` olan asistan (kişisel asistan) kullanıcının adsız iş sözünü ve toplantıda kimsenin üstlenmediği işi kendisi de ayırır: kart açılmaz, toplantı sonu raporuna "(asistan önerisi)" diye girer.
+Sen izliyorsan kullanıcının istediğini önce sen yap: asistan 30 sn bekler, o arada iş açtıysan ayrıca ayırmaz. Ayrılan öneri rapora kendiliğinden eklenir (benzeri taslakta varsa eklenmez).
 Başka bir oturuma ileti ("geliştirme oturumuna bildir", "proje oturumuna ilet") istenirse `ilet <hedef> "<iletinin tam hâli>" --duyulan "<istek satırı>"`:
 aktarıcı onay kartı açar, onaylanınca kendisi iletir. Kendi kartınla "ileteyim mi?" sorma, kart onaylanmadan "iletildi" deme; komut "yinelenmedi" derse
 aynı ileti zaten onayda ya da gitmiştir (asistan da yakalamış olabilir), yeni kart açma; bu iletinin ayrıca gideceğini ya da "onay kartı gelecek"
@@ -79,7 +79,7 @@ Konuş'a basılı tutup söylenen iş talimatı dökümde `NOT (<kullanıcı>): 
 - Kişinin e-posta adresi, telefonu ya da posta adresi gerekirse (davet, "Ali'ye yaz", "numarası ne"): `kisi <ad>` (Mac Kişiler'den yalnız okuma, en çok 5 eşleşme); izin yoksa çıktıdaki açık hatayı kullanıcıya ilet, adres uydurma. Takvim geçmişinde adresi olmayan davetli için de önce buna bak.
 
 ## 8. Toplantı sonu: tek tur, soru yok
-Toplantı içinde hemen yapılması gereken iç iş için onay kartı (§7) kalır. Toplantı sonunda soru, onay turu ve eylem kuyruğu yoktur:
+Toplantı içinde onay kartı (§7) yalnız kullanıcının kendi talimatıyla istediği iş içindir; kendi önerin rapor taslağına yazılır. Toplantı sonunda soru, onay turu ve eylem kuyruğu yoktur:
 - Claude rapor taslağını yazar (`<özet>.rapor-taslak.json`; biçim ve örnek `tc rapor-ornek`): başlık, tek cümle özet + maddeler, bölümler, kararlar, işler,
   açık kalanlar, sorular, ekranlar, takip e-postası, düzeltmeler. Emin olduğu proje varsa `proje.ad` (yalnız ayardaki proje adı); emin değilse yazmaz.
 - `tc bitir <özet> --baslik "<kişi — konu>"`: taslak aktarıcıya gider; Suflor raporu kurar, projeyi tahmin eder (başlık, katılımcı, takvim adı, aynı

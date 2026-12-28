@@ -505,6 +505,27 @@ def tp_rapor(i):  # GET /toplantilar/rapor?id= — rapor.json varsa o, yoksa esk
     k = _tp_tam_json(i)
     v = _tp_mod()["eski_gorunum"](_tp_meta(i, d), d["satirlar"], _tp_ekranlar(i), k, om, oz.get("id") if om else None)
     return dict(v, ok=True, ses=dict(v["ses"], var=bool(sd)), ses_durum=sd)
+def _tp_oneri_ekle(i, taslak):  # S362: toplantıda kart açılmadan ayrılan asistan önerileri (talimat.py _oneri_ayir → oneriler.jsonl) taslağa eklenir
+    xs = []
+    try:
+        with open(os.path.join(_tp_klasor(i), "oneriler.jsonl"), encoding="utf-8") as fh:
+            for ln in fh:
+                try: x = json.loads(ln)
+                except ValueError: continue
+                if isinstance(x, dict): xs.append(x)
+    except OSError: return taslak
+    mevcut = []
+    with LOCK:
+        for x in globals().get("EYLEMLER", []):
+            if x.get("file") != i + ".md": continue
+            try: a = json.loads(x.get("ayrinti") or "{}")
+            except (ValueError, TypeError): a = {}
+            a = a if isinstance(a, dict) else {}
+            mevcut.append((str(a.get("metin") or x.get("baslik") or ""), str(a.get("duyulan") or "") if x.get("tur") == "oturum" else ""))
+    try:
+        return _tp_mod()["oneri_ekle"](taslak, xs, mevcut, ben=str(AYAR.get("ad") or ""), isaret=_t("asistan önerisi", "assistant suggestion"),
+                                       sahipsiz=_t("Sahipsiz iş", "Unowned task"), ileti=_t("{}na ileti", "message to the {}"))
+    except Exception as e: print(f"RAPOR: asistan önerileri eklenemedi ({e.__class__.__name__})"); return taslak
 def toplanti_rapor_yaz(p):  # POST /toplanti-rapor {id, taslak[, katilimcilar]} (pano ya da toplanti-claude.py, anahtarlı) → {ok, id, yeni, uyarilar}
     i = _tp_id(p.get("id"))
     if not i: return {"ok": False, "err": _t("geçersiz toplantı", "invalid meeting")}
@@ -512,7 +533,7 @@ def toplanti_rapor_yaz(p):  # POST /toplanti-rapor {id, taslak[, katilimcilar]} 
     d = _ar_oku(i + ".md")
     if not d: return {"ok": False, "err": _t("döküm yok", "no transcript")}
     k = _tp_tam_json(i)
-    r, hatalar = _tp_mod()["rapor_kur"](p["taslak"], d["satirlar"], _tp_ekranlar(i), k, p.get("katilimcilar") if isinstance(p.get("katilimcilar"), list) else None,
+    r, hatalar = _tp_mod()["rapor_kur"](_tp_oneri_ekle(i, p["taslak"]), d["satirlar"], _tp_ekranlar(i), k, p.get("katilimcilar") if isinstance(p.get("katilimcilar"), list) else None,
                                         _tp_meta(i, d), datetime.datetime.now())
     fp = os.path.join(_tp_klasor(i), "rapor.json")
     with _TP_LOCK:  # aynı toplantı için iki eşzamanlı yazım: ikincisi birincinin sonucunu görür (yeni: false)

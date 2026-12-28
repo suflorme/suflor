@@ -565,6 +565,33 @@ def proje_tahmin(r, projeler, gecmis=None, takvim=None):
     if n < 3 or n - ikinci < 2: return None
     return {"ad": _m(p["ad"], 120), "klasor": _m(p.get("klasor"), 400) or None, "neden": "; ".join(dict.fromkeys(ned))[:300] or None, "guven": round(min(1.0, n / 8.0), 2), "elle": False}
 
+# --- Asistanın toplantıda ayırdığı öneriler (S362) ------------------------------------------------------------------------------------------------------------
+# Toplantıda kart açılmaz; rapor kurulurken taslağa eklenir: hitapsız iş sözü → işler (kullanıcının), sahipsiz iş → açık kalanlar. Taslakta ya da eylem kuyruğunda
+# benzeri olan eklenmez. Madde metninin sonundaki işaret onu öneri olarak gösterir (pano, rapor.md, rapor.html, proje klasörü).
+def _oneri_benzer(a, b):
+    s, o = _sozcukler(a), _sozcukler(b)
+    if not s or not o: return _kucuk(a).strip() == _kucuk(b).strip()
+    k = len(s & o)
+    return k / len(s | o) >= 0.5 or (k >= 2 and k / min(len(s), len(o)) >= 0.6)
+def oneri_ekle(taslak, oneriler, mevcut=(), ben="", isaret="asistan önerisi", sahipsiz="Sahipsiz iş", ileti="{}na ileti"):
+    # mevcut: eylem kuyruğundaki işler [(metin, duyulan)] · → yeni taslak (verilen değişmez)
+    if not oneriler or not isinstance(taslak, dict): return taslak
+    var = []
+    for g in ("isler", "kararlar", "acik_kalanlar"):
+        for x in taslak.get(g) if isinstance(taslak.get(g), list) else []:
+            me = x.get("metin") if isinstance(x, dict) else x
+            if isinstance(me, str): var.append(me)
+    var += [m for m, _ in mevcut]; duyulan = [d for _, d in mevcut if d]; ek = {"isler": [], "acik_kalanlar": []}
+    for o in oneriler:
+        b = _m(o.get("baslik"), 500)
+        if not b or any(_oneri_benzer(b, m) for m in var) or any(_oneri_benzer(o.get("duyulan") or "", d) for d in duyulan): continue
+        var.append(b)
+        if o.get("etiket"): b = f"{ileti.format(o['etiket'])}: {b}"
+        if o.get("tur") == "sahipsiz": ek["acik_kalanlar"].append({"metin": f"{sahipsiz}: {b} ({isaret})"}); continue
+        z = str(o.get("zaman") or "")[:10]
+        ek["isler"].append({"kim": ben, "metin": f"{b} ({isaret})", "ben": True, "tur": "proje", "saat": o.get("saat"), **({"tarih": z} if TARIH_RX.match(z) else {})})
+    return dict(taslak, **{g: (taslak.get(g) if isinstance(taslak.get(g), list) else []) + v for g, v in ek.items() if v})
+
 # --- Madde başına proje (S353, 16 Aralık) --------------------------------------------------------------------------------------------------------------------
 # Toplantı birden çok projeyi ilgilendirince her karar, iş ve açık kalan ayrı projeye atanabilir. Ana proje tam raporu ve dökümü alır; öbür projeye yalnız kendi
 # maddeleri ve kısa bağlam (başlık, tarih, katılımcılar) gider: özet, bölümler, döküm, ekranlar, sorular ve öbür projenin maddeleri gitmez.

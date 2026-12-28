@@ -74,8 +74,8 @@ def _talimat_benzer(s, o):
     k = len(s & o)
     if not k: return False
     return k / len(s | o) >= 0.6 or (k / min(len(s), len(o)) >= 0.85 and min(len(s), len(o)) / max(len(s), len(o)) >= 0.6)
-def _talimat_yinelenen(h, ileti, duyulan=None, gorev=False):  # gorev: asistanın önerisi — toplantı oturumunun aynı istek satırından (duyulan) yazdığı ileti de aynı iş sayılır
-    s = _sozcukler(ileti); d = _sozcukler(duyulan) if duyulan else set(); sinir = (datetime.datetime.now() - datetime.timedelta(seconds=TALIMAT_YINELEME_SN)).isoformat(timespec="seconds")
+def _talimat_yinelenen(h, ileti):
+    s = _sozcukler(ileti); sinir = (datetime.datetime.now() - datetime.timedelta(seconds=TALIMAT_YINELEME_SN)).isoformat(timespec="seconds")
     if not s: return None
     with LOCK:
         for x in reversed(EYLEMLER):
@@ -85,13 +85,12 @@ def _talimat_yinelenen(h, ileti, duyulan=None, gorev=False):  # gorev: asistanı
             o = _sozcukler(a.get("metin"))
             if a.get("hedef") != h["ad"]: continue
             if o and _talimat_benzer(s, o): return x
-            if d and (gorev or a.get("oneri")) and _sozcukler(a.get("duyulan")) and _talimat_benzer(d, _sozcukler(a.get("duyulan"))): return x  # 3 Kasım: öneri ↔ toplantı oturumunun iletisi
     return None
 def _hatirlatma_notu(zaman, simdi=None):  # kartta: onaylanınca takvime ne zaman ekleneceği (saatsizde ertesi iş günü 09:00)
     z = _hatirlatma_soz(_hatirlatma_zaman(zaman, simdi), simdi)
     return (_t(f"Onaylarsan {z} için takvimine hatırlatma olarak eklenir.", f"If you approve, it goes on your calendar as a reminder for {z}.") if zaman else
             _t(f"Saat söylenmedi; onaylarsan {z} için (ertesi iş günü) takvimine hatırlatma olarak eklenir.", f"No time was given; if you approve, it goes on your calendar as a reminder for {z} (next working day)."))
-def talimat_kuyruk(tur, h, ileti, metin, kaynak, claude=False, zaman=None, ek=None, oneri=None):  # oneri: asistanın kendi çıkardığı iş (kartta "Öneri:" ve bu gerekçe)  # claude: ileti Claude'un cevabından — pano cevabı Claude'unki kalır; zaman: hatırlatmanın saati (ISO, yerel)
+def talimat_kuyruk(tur, h, ileti, metin, kaynak, claude=False, zaman=None, ek=None):  # yalnız kullanıcının istediği iş; asistanın kendi çıkardığı iş kart açmaz (_oneri_ayir, S362)  # claude: ileti Claude'un cevabından — pano cevabı Claude'unki kalır; zaman: hatırlatmanın saati (ISO, yerel)
     top = toplanti_var()
     if tur == "oturum":
         n = [t for t in _TAL["t"].get(h["ad"], []) if time.time() - t < 3600]
@@ -100,7 +99,7 @@ def talimat_kuyruk(tur, h, ileti, metin, kaynak, claude=False, zaman=None, ek=No
             if not claude: _konus_kur(durum="hazir", soru=metin, cevap=cevap)
             if not top: seslendir(cevap, kuyruk=True)
             return True
-        y = _talimat_yinelenen(h, ileti, metin, gorev=bool(oneri))
+        y = _talimat_yinelenen(h, ileti)
         if y:
             cevap = (_t("Bu ileti zaten onay bekliyor.", "That message is already waiting for approval.") if y["durum"] == "bekliyor"
                      else _t("Bu ileti zaten iletildi.", "That message was already sent."))
@@ -109,22 +108,22 @@ def talimat_kuyruk(tur, h, ileti, metin, kaynak, claude=False, zaman=None, ek=No
             return True
         etiket = str(h.get("etiket") or h["ad"])
     x = eylem_ekle({"tur": tur, "baslik": ileti[:160], "ayrinti": json.dumps({"hedef": h["ad"] if h else None, "etiket": etiket if h else None, "metin": ileti,
-                                                                            "duyulan": metin[:TALIMAT_EN_COK], "kaynak": kaynak, "toplantida": top, **({"zaman": zaman} if zaman else {}), **({"oneri": True} if oneri else {}), **(ek or {})}, ensure_ascii=False)})
+                                                                            "duyulan": metin[:TALIMAT_EN_COK], "kaynak": kaynak, "toplantida": top, **({"zaman": zaman} if zaman else {}), **(ek or {})}, ensure_ascii=False)})
     if not x: return False
     with LOCK: x["yerel"] = True; _eylem_yama(x, yerel=True)  # toplantı oturumu (Claude) bu işi uygulamaz, sunmaz
     _talimat_kayit({"id": x["id"], "tur": tur, "hedef": h["ad"] if h else None, "metin": ileti, "durum": "bekliyor", "kaynak": kaynak, "toplantida": top})
     ne = (_t(f"{etiket}na ileti", f"message to the {etiket}") if tur == "oturum" else _t("takvimden silme", "calendar removal") if tur == "sil"
           else _t("toplantı", "meeting") if tur == "toplanti" else _t("hatırlatma", "reminder"))
     if top:  # toplantıda: onay kartı, sesle okunmaz (kullanıcı)
-        c_ = add_card({"kind": "not", "text": (_t(f"Öneri: {ne} — «{ileti[:300]}»", f"Suggestion: {ne} — «{ileti[:300]}»") if oneri else _t(f"Onay: {ne} — «{ileti[:300]}»", f"Approve: {ne} — «{ileti[:300]}»")),
-                       "why": " ".join(w for w in (oneri or _t("Sesle verdiğin talimat; Onayla ya da Reddet.", "Your spoken instruction; approve or reject."), _hatirlatma_notu(zaman) if tur == "yapilacak" else "") if w), "onay": True})
+        c_ = add_card({"kind": "not", "text": _t(f"Onay: {ne} — «{ileti[:300]}»", f"Approve: {ne} — «{ileti[:300]}»"),
+                       "why": " ".join(w for w in (_t("Sesle verdiğin talimat; Onayla ya da Reddet.", "Your spoken instruction; approve or reject."), _hatirlatma_notu(zaman) if tur == "yapilacak" else "") if w), "onay": True})
         if c_:
             with LOCK: c_["eylem"] = x["id"]
         cevap = _t("Onay kartı panoda.", "Approval card on the panel.")
     else:
         soru_baslat([x["id"]]); cevap = _t(f"{ne}: «{ileti[:200]}» — onay bekliyor.", f"{ne}: «{ileti[:200]}» — waiting for approval.")
     if not claude: _konus_kur(durum="hazir", soru=metin, cevap=cevap, hata=None, olcum=None)
-    print(f"TALİMAT: {'öneri · ' if oneri else 'Claude hazırladı · ' if claude else ''}{tur}{(' → ' + h['ad']) if h else ''} onay bekliyor ({'kart' if top else 'sesli'}) — \"{ileti[:60]}\"")
+    print(f"TALİMAT: {'Claude hazırladı · ' if claude else ''}{tur}{(' → ' + h['ad']) if h else ''} onay bekliyor ({'kart' if top else 'sesli'}) — \"{ileti[:60]}\"")
     return True
 def talimat_ilet(p):  # v0.115.2: toplantı oturumu (toplanti-claude.py ilet, anahtarlı /ilet) — kullanıcının istediği ileti aynı onay yolundan; kendi kartını açmaz
     hedefler = [x["ad"] for x in talimat_hedefler()]
@@ -136,7 +135,7 @@ def talimat_ilet(p):  # v0.115.2: toplantı oturumu (toplanti-claude.py ilet, an
     talimat_kuyruk("oturum", h, ileti, str(p.get("duyulan") or ileti)[:TALIMAT_EN_COK], "toplanti", claude=True)
     with LOCK: x = EYLEMLER[-1] if len(EYLEMLER) > n else None
     if x: return {"ok": True, "durum": "onay", "id": x["id"], "toplantida": toplanti_var()}
-    y = _talimat_yinelenen(h, ileti, str(p.get("duyulan") or ileti)[:TALIMAT_EN_COK])  # talimat_kuyruk'taki denetimin aynısı (öneriyle istek satırı ortaksa yinelenen)
+    y = _talimat_yinelenen(h, ileti)  # talimat_kuyruk'taki denetimin aynısı
     return {"ok": True, "durum": "yinelenen", "id": y["id"], "eski": y["durum"]} if y else {"ok": False, "err": "sınır (saatte en çok %d)" % TALIMAT_SAAT_SINIR}
 # Kullanıcı (24 Ekim, ilk sahne denemesi): "yarın 10'da Ali'yi aramamı hatırlatan bir not yaz" proje oturumuna ileti olarak hazırlandı, asistan "notu ben yazamıyorum"
 # dedi; gece 01.12'de "yarın" sormadan Pazar sayıldı. Hatırlatma ve not isteği kullanıcının kendi yapılacağına gider ([İLET yapilacak: …] → eylem "yapilacak", onaylanınca
@@ -338,7 +337,7 @@ def talimat_claude(metin, soru, tur):  # Claude'un cevabı → (etiketsiz metin,
     return temiz, talimat_kuyruk("oturum", h, ileti, str(soru or "")[:TALIMAT_EN_COK], tur.get("kaynak") or "bas", claude=True)
 # --- Kişisel asistanın görev çıkarması (kullanıcı, 3 Kasım) --------------------------------------------------------------------------------------
 # Kişilik dosyasında "gorev_cikar: evet" (kisilik.py gorev_cikar_acik: toplantı kişiliğinin bayrağı; kurumsal asistanda yok, orada iş yalnız adıyla seslenilince):
-#  1) Toplantıda kullanıcının hitapsız iş sözü atılmaz, öneri kartı olur (3 Kasım 17.11: "bu bulguyu geliştirme oturumuna iletli hemen lütfen." "asistanın adıyla
+#  1) Toplantıda kullanıcının hitapsız iş sözü atılmaz, öneri olur (S362: kart açılmaz, toplantı sonu raporuna ayrılır) (3 Kasım 17.11: "bu bulguyu geliştirme oturumuna iletli hemen lütfen." "asistanın adıyla
 #     başlamalı" diye atılmıştı). Kalıp: talimat_coz (hedefli ileti, yapılacak) ya da GOREV_IS_RX (takvim, hatırlatma, e-posta, toplantı koyma) ve istek kipi
 #     (GOREV_ISTEK_RX: -sin, -elim, -eyim, lütfen, "ekler misin"). Geçmiş zaman ("ilettim") ve iş fiili olmayan söz öneri olmaz (17.15: kullanıcı ekrandaki metni
 #     sesli okurken "… sessiz kalırsa panoda uyaracaksın" — HITAP_IS_RX "sessiz"i iş sayıyordu). İleti bağlamsızsa ("bunu", "bu bulguyu") ya da kısaysa
@@ -498,9 +497,9 @@ def _gorev_onerildi(metin):  # bu toplantıda benzer iş önerildi mi (reddedile
     if any(_gorev_benzer(s, o) for o in _GOREV["oneri"]): return True
     with LOCK: xs = [x for x in EYLEMLER if _GOREV["dosya"] and x.get("file") == _GOREV["dosya"]]
     return any(_gorev_benzer(s, _sozcukler(f"{x.get('baslik') or ''} {_gorev_ayrinti(x).get('metin') or ''}")) for x in xs)
-def _gorev_oturum_acti(t):  # toplantı oturumu (ya da asistanın kendi yolu) t'den sonra bir iş açtı mı — öneri dışında
+def _gorev_oturum_acti(t):  # toplantı oturumu (ya da kullanıcının sesli talimatı) t'den sonra bir iş açtı mı
     sinir = datetime.datetime.fromtimestamp(t - 2).isoformat(timespec="seconds")
-    with LOCK: return next((x for x in reversed(EYLEMLER) if str(x.get("at") or "") >= sinir and not _gorev_ayrinti(x).get("oneri")), None)
+    with LOCK: return next((x for x in reversed(EYLEMLER) if str(x.get("at") or "") >= sinir), None)
 def _gorev_baglam(t, metin, en_cok):  # kullanıcının bu sözden hemen önceki satırları: geriye doğru, aralarında GOREV_BOSLUK_SN'den uzun sessizlik olmayan
     out = []; sm = _sozcukler(metin); son = t  # (en çok GOREV_BAGLAM_SN geriye; Whisper ve altyazı yinelemesi bir kez). Boşluk konu değişimi sayılır: 3 Kasım denemesi
     for t_, _k, m, ben in reversed(list(SON_SATIRLAR)):  # (sesli okunan ekran metni sonraki "takvime eklesin"in iletisine karışıyordu)
@@ -527,20 +526,19 @@ def gorev_hitapsiz(metin):  # ingest (LOCK altında: burada LOCK alınmaz, yinel
         if baglamsiz or len(metin.split()) < 6: ileti = " ".join(_gorev_baglam(t, metin, 2) + [metin])
     ileti = _talimat_temiz(ileti)
     if len(ileti) > TALIMAT_EN_COK: ileti = ileti[-TALIMAT_EN_COK:].split(" ", 1)[-1]  # baştan kısalt: istek satırı kalsın
-    neden = _t("Adımı söylemeden söyledin; yapmamı istersen Onayla.", "You said it without my name; approve if you want it done.")
     print(f"GÖREV: hitapsız iş sözü öneri adayı ({tur}{' → ' + h['ad'] if h else ''}) — \"{metin[:60]}\"")
     zaman = (saat_coz(metin) or saat_coz(ileti)) if tur == "yapilacak" else None
-    threading.Thread(target=_gorev_sun, args=(tur, h, ileti, metin, t, neden, zaman), daemon=True).start(); return True
-def _gorev_sun(tur, h, ileti, metin, t, neden, zaman=None):  # ayrı iş parçacığında (ingest LOCK'u bırakınca): yineleme, toplantı oturumu, onay kartı
+    threading.Thread(target=_gorev_sun, args=(_GOREV["dosya"], tur, h, ileti, metin, t, zaman), daemon=True).start(); return True
+def _gorev_sun(dosya, tur, h, ileti, metin, t, zaman=None):  # ayrı iş parçacığında (ingest LOCK'u bırakınca): yineleme, toplantı oturumu, toplantı sonuna ayırma
     if _gorev_onerildi(ileti): print(f"GÖREV: benzer iş bu toplantıda önerildi — yinelenmedi — \"{metin[:60]}\""); return
     _GOREV["hitapsiz_n"] += 1; _GOREV["oneri"].append(_sozcukler(ileti))
     if "topo_izliyor" in globals() and topo_izliyor():  # toplantı oturumu da izliyor (işaretsiz iş talimatını o da yapar): önce o, çift kart olmasın
         time.sleep(GOREV_OTURUM_BEKLE_SN); x = _gorev_oturum_acti(t)
-        if x: print(f"GÖREV: toplantı oturumu iş açtı ({x['id']}) — öneri açılmadı"); return
+        if x: print(f"GÖREV: toplantı oturumu iş açtı ({x['id']}) — öneri ayrılmadı"); return
     s = _gorev_suz(tur, metin, ileti, h)  # 18 Aralık: ham söz kart olmaz; model süzer ve tek satır iş tanımı yazar
     if not s: _GOREV["hitapsiz_n"] = max(0, _GOREV["hitapsiz_n"] - 1); return  # iş sayılmayan söz seyreklik sınırını yemez (yinelemesi yine elenir)
     _GOREV["oneri"].append(_sozcukler(s["baslik"]))
-    if toplanti_var(): talimat_kuyruk(tur, h, s["baslik"], metin, "gorev", claude=True, oneri=neden, zaman=(zaman or s["zaman"]) if tur == "yapilacak" else None)
+    _oneri_ayir(dosya, "hitapsiz", s["baslik"], metin, t, etiket=str(h.get("etiket") or h["ad"]) if h else None, zaman=(zaman or s["zaman"]) if tur == "yapilacak" else None)
 def gorev_satir(metin, kim, ben):  # ingest (LOCK altında: burada LOCK alınmaz), her yeni satır (iki kanal): sahipsiz iş adayı → GOREV_SAHIP_SN sonra bakılır
     if AYAR.get("talimat") is False or not metin or "Claude:" in metin or not GOREV_SAHIPSIZ_RX.search(metin): return
     if not toplanti_var() or not ("gorev_cikar_acik" in globals() and gorev_cikar_acik()): return
@@ -551,28 +549,35 @@ def gorev_satir(metin, kim, ben):  # ingest (LOCK altında: burada LOCK alınmaz
     if _GOREV["bekleyen"] or _GOREV["sahipsiz_n"] >= GOREV_SAHIPSIZ_EN_COK or time.time() - _GOREV["sahipsiz_t"] < GOREV_SAHIPSIZ_ARA_SN:
         print(f"GÖREV: sahipsiz iş adayı — seyreklik sınırı, öneri yok — \"{metin[:60]}\""); return
     _GOREV["bekleyen"] = True; print(f"GÖREV: sahipsiz iş adayı — {GOREV_SAHIP_SN} sn üstlenen bekleniyor — \"{metin[:60]}\"")
-    threading.Thread(target=_gorev_sahipsiz, args=(metin, kim, ben, time.time()), daemon=True).start()
-def _gorev_sahipsiz(metin, kim, ben, t):
+    threading.Thread(target=_gorev_sahipsiz, args=(_GOREV["dosya"], metin, ben, time.time()), daemon=True).start()
+def _gorev_sahipsiz(dosya, metin, ben, t):
     try:
         time.sleep(GOREV_SAHIP_SN)
         with LOCK: sonra = [m for t_, _k, m, _b in list(SON_SATIRLAR) if t_ >= t - GOREV_USTLEN_ONCE_SN and m != metin]  # sonraki satırlar + adaydan önceki 20 sn
         u = next((m for m in sonra if GOREV_USTLEN_RX.search(m)), None)
         if u: print(f"GÖREV: sahipsiz iş adayı üstlenildi (\"{u[:40]}\") — öneri yok"); return
         x = _gorev_oturum_acti(t)
-        if x: print(f"GÖREV: sahipsiz iş için toplantı oturumu iş açtı ({x['id']}) — öneri açılmadı"); return
-        if not toplanti_var(): return
+        if x: print(f"GÖREV: sahipsiz iş için toplantı oturumu iş açtı ({x['id']}) — öneri ayrılmadı"); return
         if _gorev_onerildi(metin): print(f"GÖREV: sahipsiz iş adayı zaten önerildi ya da kuyrukta — \"{metin[:60]}\""); return
         _GOREV["oneri"].append(_sozcukler(metin))  # iş sayılmasa da aynı söz için model yeniden çağrılmaz
         with LOCK: onceki = [m for t_, _k, m, _b in list(SON_SATIRLAR) if t - GOREV_ONCEKI_SN <= t_ <= t and m != metin][-4:]  # 22 Aralık: nesnesiz başlık
         s = _gorev_suz("yapilacak", metin, " ".join(onceki + [metin]), kim=_t("kullanıcı", "the user") if ben else _t("karşı taraf", "the other side"))  # 18 Aralık: ham söz kart olmaz
-        if not s or not toplanti_var(): return
+        if not s: return
         _GOREV.update(sahipsiz_n=_GOREV["sahipsiz_n"] + 1, sahipsiz_t=time.time()); _GOREV["oneri"].append(_sozcukler(s["baslik"]))
-        kim_ = _t("sen", "you") if ben else (kim or _t("karşı taraf", "the other side"))
-        ileti = _t(f"Toplantıda sahipsiz kalan iş ({kim_}): ", f"Unowned task from the meeting ({kim_}): ") + s["baslik"]
-        talimat_kuyruk("yapilacak", None, ileti, metin, "gorev", claude=True, zaman=saat_coz(metin) or s["zaman"],
-                       oneri=_t("Kimse üstlenmedi; senin işin olsun istersen Onayla.", "Nobody took it; approve to make it your to-do."))
+        _oneri_ayir(dosya, "sahipsiz", s["baslik"], metin, t, zaman=saat_coz(metin) or s["zaman"])
     finally: _GOREV["bekleyen"] = False
+def _oneri_ayir(dosya, tur, baslik, metin, t, etiket=None, zaman=None):  # S362: asistanın kendi çıkardığı iş toplantıda kart açmaz; toplantinin rapor klasörüne yazılır, rapor kurulurken eklenir (toplantilar.py)
+    d = str(dosya or "")
+    if not d.endswith(".md") or os.path.basename(d) != d: print(f"GÖREV: toplantı kaydı yok — öneri bırakıldı — \"{baslik[:60]}\""); return
+    klasor = os.path.join(BASE, "toplantilar", d[:-3])
+    x = {"tur": tur, "baslik": baslik, "duyulan": metin[:TALIMAT_EN_COK], "saat": time.strftime("%H:%M:%S", time.localtime(t)), **({"etiket": etiket} if etiket else {}), **({"zaman": zaman} if zaman else {})}
+    with LOCK:
+        try: os.makedirs(klasor, exist_ok=True)
+        except OSError as e: print(f"GÖREV: öneri yazılamadı ({e.__class__.__name__})"); return
+        write([(os.path.join(klasor, "oneriler.jsonl"), json.dumps(x, ensure_ascii=False) + "\n")])
+    print(f"GÖREV: öneri toplantı sonuna ayrıldı — \"{baslik[:60]}\"")
 def gorev_istem():  # Konuş istemine (talimat_istem): görev çıkaran kişilik konuşmadan çıkan işi öneri olarak hazırlar
+    if "toplanti_var" in globals() and toplanti_var(): return ""  # S362: toplantıda kendiliğinden öneri yok (kart açılırdı)
     gk = gorev_kisilikleri() if "gorev_kisilikleri" in globals() else []
     if not gk: return ""
     adlar = ", ".join(k["ad"] for k in gk); yalniz = len(kisilikler()) > len(gk)
