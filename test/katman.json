@@ -1,10 +1,10 @@
 {
  "test/ad-duzelt.py": {
-  "sure": 0.1,
+  "sure": 0.0,
   "katman": "A"
  },
  "test/akis-onceden.py": {
-  "sure": 1.8,
+  "sure": 1.7,
   "katman": "A"
  },
  "test/arac-onyukle.py": {
@@ -12,23 +12,23 @@
   "katman": "A"
  },
  "test/asistan-kurulum.py": {
-  "sure": 0.5,
+  "sure": 0.1,
   "katman": "A"
  },
  "test/baglayici.py": {
-  "sure": 0.2,
+  "sure": 0.1,
   "katman": "A"
  },
  "test/bellek.py": {
-  "sure": 0.6,
-  "katman": "A"
- },
- "test/ben-kopuk.py": {
   "sure": 0.3,
   "katman": "A"
  },
+ "test/ben-kopuk.py": {
+  "sure": 0.1,
+  "katman": "A"
+ },
  "test/brifing-izin.py": {
-  "sure": 13.0,
+  "sure": 8.4,
   "katman": "A"
  },
  "test/brifing-oku.py": {
@@ -48,7 +48,7 @@
   "katman": "A"
  },
  "test/defter.py": {
-  "sure": 0.1,
+  "sure": 0.0,
   "katman": "A"
  },
  "test/derin-tur.py": {
@@ -100,7 +100,7 @@
   "katman": "A"
  },
  "test/hazirlik.py": {
-  "sure": 1.2,
+  "sure": 1.1,
   "katman": "A"
  },
  "test/hitap-bekleme.py": {
@@ -108,7 +108,7 @@
   "katman": "A"
  },
  "test/hitap.py": {
-  "sure": 0.3,
+  "sure": 0.2,
   "katman": "A"
  },
  "test/ikinci-dalga.py": {
@@ -116,11 +116,11 @@
   "katman": "A"
  },
  "test/ingilizce-ses.py": {
-  "sure": 0.1,
+  "sure": 0.0,
   "katman": "A"
  },
  "test/istem-sira.py": {
-  "sure": 3.6,
+  "sure": 2.3,
   "katman": "A"
  },
  "test/kapi-olcum.py": {
@@ -156,7 +156,7 @@
   "katman": "A"
  },
  "test/konus-anlik.py": {
-  "sure": 1.9,
+  "sure": 2.0,
   "katman": "A"
  },
  "test/konus-baglam.py": {
@@ -164,7 +164,7 @@
   "katman": "A"
  },
  "test/konus-ses-yardimci.py": {
-  "sure": 16.2,
+  "sure": 16.3,
   "katman": "A"
  },
  "test/konus-yuva.py": {
@@ -208,7 +208,7 @@
   "katman": "A"
  },
  "test/profil-notu.py": {
-  "sure": 0.7,
+  "sure": 0.6,
   "katman": "A"
  },
  "test/prova.py": {
@@ -222,7 +222,7 @@
  "test/renk.py": {
   "katman": "A",
   "elle": true,
-  "sure": 0.2
+  "sure": 0.1
  },
  "test/sahte-tazi.py": {
   "sure": 0.0,
@@ -233,7 +233,7 @@
   "katman": "A"
  },
  "test/ses-duzen.py": {
-  "sure": 1.6,
+  "sure": 1.4,
   "katman": "A"
  },
  "test/ses-kuyruk.py": {
@@ -309,7 +309,7 @@
   "katman": "A"
  },
  "test/yerel-konus.py": {
-  "sure": 21.3,
+  "sure": 21.2,
   "katman": "A"
  },
  "test/yerel-ses-ayar.py": {
@@ -317,7 +317,7 @@
   "katman": "A"
  },
  "test/yetim-surec.py": {
-  "sure": 11.2,
+  "sure": 11.1,
   "katman": "A"
  },
  "test/zeka.py": {

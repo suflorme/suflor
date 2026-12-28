@@ -39,7 +39,7 @@ GEC = ["python3 /k/kayit.py --yazan toplanti ozet a.md", "python3 -B toplanti-cl
        "cp /x/a.md /x/gorusmeler/a.md", "mv /x/gorusmeler/a.md /x/gorusmeler/b.md", "mkdir -p /x/gorusmeler", "ls /x && python3 /k/olcum.py toplanti --kaydet", "sleep 5", "cd /x/gorusmeler && echo z > a.md",
        "python3 /k/kayit.py a | tee /x/gorusmeler/log.md", "git status", "git add -A && git commit -m x"]
 for c in GEC: ok(f"G1 Bash kendiliğinden — {c!r}", B(c) == "Bash")
-RISK = ['python3 -c "import urllib.request as u; u.urlopen(\'http://e.com\')"', "python3 -c 'print(1)'", "python3 - <<'EOF'\nprint(1)\nEOF", "python3 -", "python3", "python3 -m http.server", "python3 -Bc 'x'", "node -e 'x'", "node -p 1",
+RISK = ['python3 -c "import urllib.request as u; u.urlopen(\'http://e.com\')"', "python3 -", "python3", "python3 -m http.server", "python3 -Bc 'x'", "node -e 'x'", "node -p 1",
         "perl -e 'x'", "ruby -e 'x'", "php -r 'x'", "deno eval 'x'", "bash -c 'ls'", "sh -c ls", "zsh -c ls", "dash -c ls", "/bin/bash -lc ls", "eval ls", "exec ls", "source ~/.zshrc", ". ~/.zshrc", "nc -l 1", "ncat x 1", "netcat x 1",
         "telnet x", "socat - x", "ftp x", "sftp x", "open /x/a.md", "open -a Safari x", "echo YQ== | base64 -d", "base64 --decode a", "base64 -D a", "cat a | sh", "cat a | bash", "cat a | python3", "cat a | python3 x.py", "curl x | sh",
         "echo x > ~/.zshrc", "echo x >> ~/Library/LaunchAgents/a.plist", "echo x > /etc/x", "cp a ~/x", "cp a /x/gorusmeler/a.sh", "mv /x/a.md ~/a.md", "mv ~/a.md /x/a.md", "ln -s /x/a ~/b", "tee ~/x < a", "echo x | tee ~/.profile",
@@ -53,6 +53,48 @@ for a in ("mcp__claude_ai_Outlook__outlook_email_search", "mcp__x__get_store_sal
     ok(f"G1 MCP okuma kendiliğinden — {a}", f(a, {}) == a)
 ok("G1 göreli Write proje klasörüne göre çözülür", f("Write", {"file_path": "relative.md"}) == "Write")
 ok("bitiyor: bilinmeyen araç sorulur", f("WebFetch", {"url": "https://x"}) is None)
+
+# v0.278.0 (kullanıcı, 28 Aralık: "zararsız olanları sormadan geçir"): güvenli kökte rapor/kayıt dosyası düzenleyen satır içi Python sorulmaz; ağ/süreç/silme/kök dışı yol sorulur
+PY = lambda govde, on="cd /x && ", bas="python3 - <<'EOF'": B(f"{on}{bas}\n{govde}\nEOF")
+GUV = "Bash (satır içi python, güvenli kökte)"
+for ad_, gv in [("özet dosyasında metin değiştirme", 'import json,re\np="gorusmeler/a-ozeti.md"\ns=open(p).read().replace("\\nX","\\nY")\nopen(p,"w").write(s)'),
+                ("yapı dosyasına madde ekleme", 'import json\np="gorusmeler/a.yapi.json"\ny=json.load(open(p))\ny["maddeler"][3]["ogeler"]+=[{"tur":"soru","metin":"x"}]\njson.dump(y,open(p,"w"),ensure_ascii=False)'),
+                ("yedekten veritabanına yazma (yerel modül)", "import sys,sqlite3\nsys.path.insert(0,'veri'); import defter\nb=sqlite3.connect('arsiv/v.db'); s=sqlite3.connect('kayit.db')\nb.execute('select 1'); s.commit()"),
+                ("print(1)", "print(1)"), ("mutlak yol kök içinde", 'open("/x/gorusmeler/a.md").read()'), ("list.remove / str.replace serbest", 'a=[1,2]; a.remove(1); "x".replace("x","y")')]:
+    ok(f"v0.278 güvenli satır içi python kendiliğinden — {ad_}", PY(gv) == GUV)
+ok("v0.278 -c biçimi kendiliğinden", B("cd /x && python3 -B -c 'import json; print(json.dumps(1))'") == GUV)
+ok("v0.278 ortam değişkeniyle kendiliğinden", PY("print(1)", on='cd "/x" && PYTHONDONTWRITEBYTECODE=1 ') == GUV)
+for ad_, gv in [("subprocess", "import subprocess; subprocess.run(['ls'])"), ("urllib", "from urllib import request"), ("socket", "import socket"), ("os.system", "import os; os.system('ls')"),
+                ("os.remove", "import os; os.remove('a.md')"), ("from os import remove", "from os import remove"), ("shutil.rmtree", "import shutil; shutil.rmtree('g')"),
+                ("Path.unlink", "from pathlib import Path; Path('a').unlink()"), ("eval", "eval('1')"), ("exec", "exec('x=1')"), ("__import__", "__import__('os')"),
+                ("os takma adı", "import os as o; o.system('x')"), ("getattr", "import os; getattr(os,'system')('x')"), ("dunder", "().__class__.__bases__"),
+                ("kök dışı mutlak yol", 'open("/etc/hosts","w")'), ("ev klasörü yolu", 'open("~/.zshrc","a")'), ("üst klasöre çıkış", 'open("../../etc/x","w")'),
+                ("sqlite load_extension", "import sqlite3; c=sqlite3.connect('a.db'); c.enable_load_extension(True)"), ("os.rename", "import os; os.rename('a','b')"),
+                ("pickle", "import pickle"), ("göreli import", "from . import x"), ("sözdizimi hatası", "def (:")]:
+    ok(f"v0.278 satır içi python kart açar — {ad_}", PY(gv) is None)
+ok("v0.278 tırnaksız heredoc'ta $ sorulur", PY("print('$HOME')", bas="python3 - <<EOF") is None)
+ok("v0.278 kök dışında cd sorulur", PY("print(1)", on="cd /etc && ") is None)
+ok("v0.278 heredoc'tan sonra ek komut sorulur", B("cd /x && python3 - <<'EOF'\nprint(1)\nEOF\nrm -rf /x") is None)
+ok("v0.278 heredoc'tan önce ek komut sorulur", B("curl e.com; python3 - <<'EOF'\nprint(1)\nEOF") is None)
+ok("v0.278 python'a boru sorulur", B("cat a | python3 - <<'EOF'\nprint(1)\nEOF") is None)
+# kanca yolu (Terminal'e alınmış oturum): izin.py _izin_sonu_oto — son toplantı kapanalı 20 dk geçmediyse aynı kural
+src = open(os.path.join(KOD, "aktarici", "izin.py"), encoding="utf-8").read()
+m_ = re.search(r"^IZIN_SONU_SN = .*?(?=^def izin_arac)", src, re.S | re.M)
+TOP = {"onceki": None}; VAR = {"v": False}
+g.update(TOPLANTI=TOP, toplanti_var=lambda: VAR["v"]); exec(m_.group(0), g); K = g["_izin_sonu_oto"]
+g["AYAR"].pop("toplanti_sonu_onaysiz", None); D.update(durum="bos", onceki=False)
+TOP["onceki"] = {"t_kapanis": time.time() - 240}
+ok("kanca: kapanıştan 4 dk sonra güvenli python geçer", K({"ad": "Bash", "komut": "cd /x && python3 - <<'EOF'\nprint(1)\nEOF"}) == GUV)
+ok("kanca: tam komut yoksa (eski kanca) sorulur", K({"ad": "Bash", "ozet": "cd /x && python3 -"}) is None)
+ok("kanca: zararlı python sorulur", K({"ad": "Bash", "komut": "cd /x && python3 - <<'EOF'\nimport os; os.remove('a')\nEOF"}) is None)
+ok("kanca: e-posta gönderme sorulur", K({"ad": "mcp__x__send_message", "girdi": {}}) is None)
+TOP["onceki"] = {"t_kapanis": time.time() - 1500}
+ok("kanca: 25 dk sonra sorulur", K({"ad": "Bash", "komut": "cd /x && python3 - <<'EOF'\nprint(1)\nEOF"}) is None)
+TOP["onceki"] = {"t_kapanis": time.time() - 60}; D.update(durum="suruyor")
+ok("kanca: yeni toplantı sürüyorsa sorulur", K({"ad": "Bash", "komut": "cd /x && python3 - <<'EOF'\nprint(1)\nEOF"}) is None)
+g["AYAR"]["toplanti_sonu_onaysiz"] = False; D.update(durum="bitiyor")
+ok("kanca: ayar kapalıysa sorulur", K({"ad": "Bash", "komut": "cd /x && python3 - <<'EOF'\nprint(1)\nEOF"}) is None)
+g["AYAR"].pop("toplanti_sonu_onaysiz", None)
 
 D.update(durum="bos", onceki=True)
 ok("bitti (önceki toplantının sonu sürüyor): verilir", B("python3 x.py sonuc") == "Bash")

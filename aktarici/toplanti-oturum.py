@@ -506,12 +506,69 @@ def _topo_sonu_mcp_okuma(ad):  # toplantı sonunda sorulmadan geçecek MCP arac�
     return bool(p & {"get", "list", "query", "compare", "search", "fetch", "read", "describe", "lookup", "find", "view"}) and not (p & BILGI_YAZMA) and not BILGI_RISK_RX.search(k)
 def topo_toplanti_sonu():  # yeni toplantı açılmışsa (algılandı/sürüyor) sorulur
     d = toplanti_durum(); return AYAR.get("toplanti_sonu_onaysiz") is not False and (d == "bitiyor" or (d == "bos" and onceki_sonu_suruyor()))
-def _topo_sonu_oto(ad, gi):  # toplantı sonunda sorulmadan verilecekse günlük açıklaması, değilse None
-    if not topo_toplanti_sonu(): return None
+# v0.278.0 (kullanıcı, 28 Aralık: "zararsız olanları sormadan geçir"): toplantı sonunda rapor/özet/kayıt dosyalarını düzenleyen satır içi Python
+# (`[cd <güvenli kök> &&] python3 [-B…] - <<'EOF' … EOF` ya da `python3 -c '…'`) sorulmaz — yalnız: tek komut, güvenli kökte; kod ayrıştırılır (ast):
+# ağ/süreç/ham bellek modülü yok, silme/çalıştırma çağrısı yok (os.remove, rmtree, system, exec, eval, __import__ …), dosya yolu sabitleri güvenli kökte
+# (mutlak ya da ~ yol kök içinde; ".." yok). Şüphede None → kart. Kök ve hassas dosya kuralı _topo_yazma_guvenli ile aynı.
+TOPO_PY_YASAK_MODUL = {"subprocess", "socket", "urllib", "urllib2", "urllib3", "http", "requests", "httpx", "aiohttp", "ftplib", "smtplib", "poplib", "imaplib", "telnetlib",
+                       "ssl", "ctypes", "cffi", "multiprocessing", "asyncio", "pty", "webbrowser", "importlib", "runpy", "code", "codeop", "pickle", "marshal", "shelve", "paramiko",
+                       "xmlrpc", "socketserver", "selectors", "signal", "resource", "mmap", "pexpect", "sh", "plumbum", "keyring", "getpass", "tempfile", "zipimport", "builtins"}
+TOPO_PY_YASAK_AD = {"eval", "exec", "compile", "__import__", "breakpoint", "globals", "locals", "vars", "getattr", "setattr", "delattr", "input"}
+TOPO_PY_YASAK_OZ = {"system", "popen", "spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe", "posix_spawn", "posix_spawnp", "execl", "execle",
+                    "execlp", "execlpe", "execv", "execve", "execvp", "execvpe", "fork", "forkpty", "kill", "killpg", "remove", "unlink", "rmdir", "removedirs", "rmtree", "chmod",
+                    "chown", "lchown", "symlink", "link", "chdir", "putenv", "unsetenv", "startfile", "truncate", "move", "rename", "replace", "copytree"}  # os/shutil/posix üstünde
+TOPO_PY_YASAK_HER = {"unlink", "rmdir", "rmtree", "symlink_to", "hardlink_to", "load_extension", "enable_load_extension", "system", "popen", "write_bytes", "chmod", "lchmod"}  # her nesnede (Path, sqlite)
+TOPO_PY_SISTEM_MODUL = {"os", "shutil", "posix", "nt", "pathlib"}
+TOPO_PY_HEREDOC_RX = re.compile(r"\A\s*(?:cd\s+(\"[^\"\n]+\"|'[^'\n]+'|[^\s;&|]+)\s*&&\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:/usr/bin/)?python3?(?:\.\d+)?((?:\s+-[BIEsSuOq]+)*)\s+-\s*<<-?\s*(['\"]?)(\w+)\3[ \t]*\n(.*)\n\4[ \t]*\Z", re.S)
+TOPO_PY_C_RX = re.compile(r"\A\s*(?:cd\s+(\"[^\"\n]+\"|'[^'\n]+'|[^\s;&|]+)\s*&&\s*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:/usr/bin/)?python3?(?:\.\d+)?((?:\s+-[BIEsSuOq]+)*)\s+-c\s+'([^']*)'\s*\Z", re.S)
+def _topo_sonu_python_guvenli(c):
+    c = str(c or "")
+    if len(c) > 40000 or "\0" in c: return False
+    m = TOPO_PY_HEREDOC_RX.match(c); kod = None
+    if m: dz, kod = m.group(1), m.group(5)
+    else:
+        m = TOPO_PY_C_RX.match(c)
+        if m: dz, kod = m.group(1), m.group(3)
+    if kod is None: return False
+    if m.re is TOPO_PY_HEREDOC_RX and m.group(3) == "" and re.search(r"[`$]", kod): return False  # tırnaksız heredoc: kabuk gövdeyi genişletir
+    kokler = _topo_yazma_kokler(); ic = lambda g: any(g == k or g.startswith(k + os.sep) for k in kokler)
+    cwd = os.path.realpath(os.path.expanduser(str(AYAR["calisma"]))) if AYAR.get("calisma") else None
+    if dz:
+        d = os.path.expanduser(dz.strip("\"'"))
+        cwd = os.path.realpath(d if os.path.isabs(d) else os.path.join(cwd or "/nonexistent", d))
+    if not cwd or not ic(cwd): return False
+    try:
+        import ast
+        agac = ast.parse(kod)
+    except (SyntaxError, ValueError, RecursionError): return False
+    for n in ast.walk(agac):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            adlar = [a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]
+            if getattr(n, "level", 0) or any((x or "").split(".")[0] in TOPO_PY_YASAK_MODUL for x in adlar): return False
+            if isinstance(n, ast.ImportFrom) and any(a.name in TOPO_PY_YASAK_OZ | TOPO_PY_YASAK_HER | TOPO_PY_YASAK_AD for a in n.names): return False
+            if isinstance(n, ast.Import) and any(a.asname and a.name.split(".")[0] in TOPO_PY_SISTEM_MODUL for a in n.names): return False  # takma adla os/shutil: denetim izini kaybeder
+        elif isinstance(n, ast.Name) and n.id in TOPO_PY_YASAK_AD: return False
+        elif isinstance(n, ast.Attribute):
+            if n.attr.startswith("__") or n.attr in TOPO_PY_YASAK_HER: return False
+            if n.attr in TOPO_PY_YASAK_OZ and isinstance(n.value, ast.Name) and n.value.id in TOPO_PY_SISTEM_MODUL: return False
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+            v = n.value
+            if "\n" in v or len(v) > 400: continue  # metin gövdesi (özet paragrafı), yol değil
+            if ".." in v.split("/") : return False
+            if v.startswith(("/", "~")):
+                g = os.path.realpath(os.path.expanduser(v))
+                if not ic(g) or (os.path.isfile(g) and not _topo_yazma_guvenli(g)) or _topo_hassas(g): return False
+        elif isinstance(n, ast.JoinedStr):
+            for x in n.values:
+                if isinstance(x, ast.Constant) and isinstance(x.value, str) and x.value.startswith(("/", "~")) and not ic(os.path.realpath(os.path.expanduser(x.value))): return False
+    return True
+def _topo_sonu_oto(ad, gi, pencere=None):  # toplantı sonunda sorulmadan verilecekse günlük açıklaması, değilse None; pencere: çağıran toplantı sonunu kendisi belirlediyse (kanca yolu)
+    if not (topo_toplanti_sonu() if pencere is None else pencere): return None
     if ad.startswith("mcp__"):  # G1: yalnız okuma araçları; öbürleri (örn. outlook_create_filter, update_file) kartla sorulur
         return None if TOPO_SONU_MCP_RISK_RX.search(ad.split("__")[-1]) or not _topo_sonu_mcp_okuma(ad) else ad
     if ad not in TOPO_SONU_ARAC: return None
     if ad in ("Write", "Edit", "MultiEdit", "NotebookEdit") and not _topo_yazma_guvenli(gi.get("file_path") or gi.get("notebook_path"), os.path.realpath(os.path.expanduser(str(AYAR["calisma"]))) if AYAR.get("calisma") else None): return None  # G1: güvenli kök dışı/gizli/betik dosyası sorulur
+    if ad == "Bash" and _topo_sonu_python_guvenli(gi.get("command")): return "Bash (satır içi python, güvenli kökte)"
     if ad == "Bash" and (TOPO_SONU_RISK_RX.search(str(gi.get("command") or "")) or _topo_sonu_bash_supheli(gi.get("command"))): return None
     return ad
 # 6 Kasım (5 Kasım ölçümü, testler/gecikme-olcum-20261105.md: `find` için 113 sn izin beklendi, oturum o sürede 13 olayı kuyrukta tuttu): salt okuyan kabuk

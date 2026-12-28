@@ -125,6 +125,18 @@ def izin_kaynak_view():
     return [{"koken": k, "durum": v["durum"], "age_s": round(now - v["t"])} for k, v in IZIN_KAYNAK.items() if now - v["t"] < IZIN_KAYNAK_SN] or None
 # --- K1: toplantı oturumunun riskli aracı (Claude Code PreToolUse kancası: toplanti-claude.py izin-kanca → POST /izin-iste, anahtarlı). Kanca
 # yalnız riskli araçlar için sorar; karar gelene kadar bekler (en çok IZIN_BEKLE_SN), cevap yoksa Claude Code kendi onay sorusuna düşer.
+IZIN_SONU_SN = 1200  # son toplantı kapandıktan sonra kanca yolunda toplantı sonu kuralının geçerli olduğu süre (GOSTER_SN ile aynı)
+def _izin_sonu_oto(p):  # kanca isteği toplantı sonu kuralıyla sorulmadan geçecekse günlük açıklaması, değilse None
+    if "_topo_sonu_oto" not in globals() or AYAR.get("toplanti_sonu_onaysiz") is False: return None
+    pencere = topo_toplanti_sonu()
+    if not pencere and not toplanti_var() and toplanti_durum() in ("bos", "bitti"):
+        o = TOPLANTI.get("onceki") or {}
+        pencere = bool(o.get("t_kapanis")) and time.time() - float(o["t_kapanis"]) < IZIN_SONU_SN
+    if not pencere: return None
+    ad = str(p.get("ad") or ""); gi = {"command": str(p.get("komut") or "")} if ad == "Bash" else dict(p.get("girdi") or {}) if isinstance(p.get("girdi"), dict) else {}
+    if ad == "Bash" and not gi["command"]: return None  # eski kanca tam komutu göndermez: sorulur
+    if ad.startswith("mcp__") and "_topo_sonu_mcp_okuma" not in globals(): return None
+    return _topo_sonu_oto(ad, gi, pencere=True)
 def izin_arac(p):
     arac = " ".join(str(p.get("arac") or "").split())[:80]; ozet = " ".join(str(p.get("ozet") or "").split())[:240]
     if not arac: return {"ok": False, "err": "arac"}
@@ -133,6 +145,13 @@ def izin_arac(p):
         try: kc = topo_chrome_karar(str(p.get("ad") or ""), p.get("girdi"))
         except Exception: kc = None
         if kc: return {"ok": True, "id": None, "karar": "onaylandi" if kc == "allow" else "reddedildi", "arka": arka}
+    # v0.278.0 (kullanıcı, 28 Aralık: "zararsız olanları sormadan geçir"): Terminal'e alınmış toplantı oturumu da (kanca yolu) toplantı sonu kuralına uyar —
+    # toplantı bitiyor/sonu sürüyor ya da son toplantı kapanalı IZIN_SONU_SN geçmediyse ve yeni toplantı yoksa _topo_sonu_oto kart açmadan geçirir.
+    try: sonu = _izin_sonu_oto(p)
+    except Exception: sonu = None
+    if sonu:
+        _izin_kayit({"id": None, "tur": "arac", "ne": sonu, "durum": "onaylandi", "kaynak": "toplanti_sonu_oto"}); print(f"İZİN: toplantı sonu, kendiliğinden (kanca) — {sonu}")
+        return {"ok": True, "id": None, "karar": "onaylandi", "arka": arka}
     # v0.277.1 (kullanıcı, 28 Aralık: "toplantı bitince «şunu yapmak istiyorum..» şeklinde sesli soruya gerek yok, sadece onay kutusu"): toplantı oturumunun
     # araç izni hiçbir zaman sesle sorulmaz — yalnız kart / Claude bölümünde Onayla-Reddet (toplantı bittikten sonra rapor hazırlanırken de).
     iid = izin_iste("arac", izin_metni(p.get("ad") or arac, p.get("girdi"), p.get("aciklama")), {"arac": arac, "ozet": ozet}, sesli=False, oturum=arka)  # komut yalnız ayrıntıda/kayıtta

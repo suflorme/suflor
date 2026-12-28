@@ -3015,7 +3015,8 @@ def izin_kanca_cmd():
     try:
         # v0.112.2: kart düz cümleyle (ad, girdi, açıklama); komut yalnız ozet'te (kayıt)
         req = urllib.request.Request(A.relay + "/izin-iste", data=json.dumps({"arac": arac, "ozet": " ".join(ozet.split())[:240], "ad": ad, "aciklama": gi.get("description"),
-                                                                            "girdi": {k: v for k, v in gi.items() if k in ("to", "recipient", "recipients", "subject", "summary", "title", "url")}}).encode(), method="POST",
+                                                                            "girdi": {k: v for k, v in gi.items() if k in ("to", "recipient", "recipients", "subject", "summary", "title", "url")},
+                                                                            **({"komut": c[:40000]} if ad == "Bash" else {})}).encode(), method="POST",
                                      headers={"Content-Type": "application/json"})
         r = json.load(urllib.request.urlopen(req, timeout=200))
     except Exception: r = {}
